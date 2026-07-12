@@ -1,0 +1,36 @@
+# Beispiel-Fixierung (Story 2.6): kuratierte Spiele, die nur
+# `squadvector-pipeline build --beispiel` als eigene Build-Phase (nach den
+# Panel-Phasen, vor dem DQ-Gate) datenstand-konsistent auf live bzw.
+# anstehend fixiert. Regulaere Builds und der Raw-Cache bleiben unberuehrt.
+#
+# Fixierungstag ist Samstag, der 2026-05-09 (Europe/Berlin): 17 Spiele in
+# vier Wettbewerben (Bundesliga, Premier League, LaLiga, Serie A) — eine
+# Tagesliste zeigt damit beendet, live und anstehend nebeneinander samt
+# kuratierter Wettbewerbs-Sortierung (Gutachter-Demo).
+#
+# Schema-Asymmetrie ist gewollt (Story 2.6): `live` ist genau EIN Spiel
+# (Mapping, per Spec ein einziger live-Belegfall), `anstehend` eine Liste.
+# Mehrere live-Spiele zuzulassen waere eine bewusste Schema-Aenderung
+# (Validator in pipeline/.../snapshot/beispiel.py mit anpassen), kein
+# Versehen dieser Datei.
+
+live:
+  # VfL Wolfsburg - Bayern München (Bundesliga, 33. Spieltag, Anstoss
+  # 2026-05-09 16:30 UTC = 18:30 Berlin): das einzige Bundesliga-Spiel im
+  # Abendfenster des Tages — zur fixierten Minute sind die 15:30-Spiele des
+  # Spieltags bereits beendet, der Tag bleibt zeitlich stimmig. Das Spiel
+  # traegt Events, Momentum, Statistiken und echte Aufstellungen; das Tor
+  # in Minute 56 liefert zur fixierten Minute 63 (2. Halbzeit) einen echten
+  # Zwischenstand (0:1) statt 0:0.
+  game_id: 4634535
+  minute:
+    period: 2
+    minute: 63
+
+anstehend:
+  # Atlético de Madrid - Celta de Vigo (LaLiga, 35. Spieltag, gleicher
+  # Kalendertag 2026-05-09, Anstosszeit im Bestand unbekannt): plausibler
+  # spaeter Abendanstoss nach der fixierten Minute. Events, Statistiken,
+  # Momentum und Aufstellungen werden entfernt, Tore werden NULL — die
+  # typisierten Absencen (Aufstellungen/Vorhersage: no_prediction) greifen.
+  - game_id: 4646011

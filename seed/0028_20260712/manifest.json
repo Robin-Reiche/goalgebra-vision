@@ -1,0 +1,471 @@
+{
+  "beispiel_fixierung": {
+    "hinweis": "cutoff_utc ist der reale Build-Stichtag; die Fixierung ist eine kuratierte Demo-Ueberlagerung des Belegtags aus configs/beispiel_fixierung.yaml, kein Datenstand dieses Stichtags.",
+    "spiele": [
+      {
+        "game_id": 4634535,
+        "minute": {
+          "added": null,
+          "minute": 63,
+          "period": 2
+        },
+        "ziel_status": "live",
+        "zwischenstand": {
+          "auswaerts": 1,
+          "heim": 0
+        }
+      },
+      {
+        "game_id": 4646011,
+        "ziel_status": "anstehend"
+      }
+    ],
+    "uebersprungen": []
+  },
+  "coverage": {
+    "combinations": 32,
+    "fehlt": 0,
+    "rows": 254,
+    "teilweise": 25,
+    "voll": 7
+  },
+  "cutoff_utc": "2026-07-12T18:05:41.043972+00:00",
+  "dq": {
+    "findings": {
+      "kritisch": 0,
+      "unkritisch": 0
+    },
+    "gate": "bestanden",
+    "scope": [
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "meta.coverage"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.player"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.club"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.game"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.competition"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.source_map_player"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.source_map_club"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "core.source_map_game"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "stats.game_weather"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "stats.match_stats"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "stats.game_event"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "stats.game_momentum"
+      },
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "stats.game_lineup"
+      },
+      {
+        "check_type": "minutes_sum",
+        "reason": "Tabelle stats.player_season_stats existiert im Snapshot nicht.",
+        "status": "nicht_anwendbar",
+        "target": "stats.player_season_stats.minutes"
+      },
+      {
+        "check_type": "null_semantics",
+        "reason": "Tabelle stats.player_season_stats existiert im Snapshot nicht.",
+        "status": "nicht_anwendbar",
+        "target": "stats.player_season_stats.minutes"
+      },
+      {
+        "check_type": "outliers",
+        "reason": null,
+        "status": "geprueft",
+        "target": "meta.coverage.fill_rate"
+      }
+    ]
+  },
+  "mapping": {
+    "decisions_applied": 1,
+    "decisions_orphaned": 0,
+    "duplicates": {
+      "club": 0,
+      "competition": 0,
+      "game": 0,
+      "player": 0
+    },
+    "pairs": {
+      "espn-transfermarkt": {
+        "club": {
+          "auto": 12,
+          "manual": 1,
+          "review": 4,
+          "total": 20,
+          "unmatched": 3
+        },
+        "game": {
+          "auto": 266,
+          "manual": 0,
+          "review": 0,
+          "total": 612,
+          "unmatched": 346
+        }
+      },
+      "reep-transfermarkt": {
+        "club": {
+          "auto": 176,
+          "manual": 0,
+          "review": 0,
+          "total": 176,
+          "unmatched": 1
+        },
+        "player": {
+          "auto": 5475,
+          "manual": 0,
+          "review": 0,
+          "total": 6414,
+          "unmatched": 939
+        }
+      }
+    },
+    "queue": {
+      "audit_sample": 100,
+      "review": 4
+    },
+    "raw_files": [
+      {
+        "datei": "players.csv.gz",
+        "geladen": "2026-07-12T02:00:42.143022+00:00",
+        "groesse_bytes": 4125713,
+        "quelle": "transfermarkt",
+        "requests": 0,
+        "stand": "Sat, 11 Jul 2026 12:43:11 GMT"
+      },
+      {
+        "datei": "clubs.csv.gz",
+        "geladen": "2026-07-12T02:00:42.306081+00:00",
+        "groesse_bytes": 48683,
+        "quelle": "transfermarkt",
+        "requests": 0,
+        "stand": "Sat, 11 Jul 2026 12:43:02 GMT"
+      },
+      {
+        "datei": "games.csv.gz",
+        "geladen": "2026-07-11 22:04:15.644430+00:00",
+        "groesse_bytes": 4707840,
+        "quelle": "transfermarkt",
+        "requests": 0,
+        "stand": "Sat, 11 Jul 2026 12:43:09 GMT"
+      },
+      {
+        "datei": "competitions.csv.gz",
+        "geladen": "2026-07-12T08:53:50.657598+00:00",
+        "groesse_bytes": 2139,
+        "quelle": "transfermarkt",
+        "requests": 0,
+        "stand": "Sat, 11 Jul 2026 12:43:03 GMT"
+      },
+      {
+        "datei": "people.csv",
+        "geladen": "2026-07-12T02:00:55.664030+00:00",
+        "groesse_bytes": 66058367,
+        "quelle": "reep",
+        "requests": 0,
+        "stand": null
+      },
+      {
+        "datei": "teams.csv",
+        "geladen": "2026-07-12T02:00:56.734633+00:00",
+        "groesse_bytes": 4142459,
+        "quelle": "reep",
+        "requests": 0,
+        "stand": null
+      }
+    ],
+    "register": {
+      "club": 176,
+      "game": 8908,
+      "player": 6414
+    },
+    "samples": [
+      {
+        "auto_total": 278,
+        "sample_size": 50,
+        "source_pair": "espn-transfermarkt"
+      },
+      {
+        "auto_total": 5651,
+        "sample_size": 50,
+        "source_pair": "reep-transfermarkt"
+      }
+    ]
+  },
+  "parameters": {
+    "competitions": {
+      "display_names": {
+        "ES1": "LaLiga"
+      },
+      "display_order": [
+        "L1",
+        "L2",
+        "L3",
+        "GB1",
+        "ES1",
+        "IT1",
+        "FR1"
+      ]
+    },
+    "coverage": {
+      "teilweise": 0.3,
+      "voll": 0.9
+    },
+    "dq": {
+      "duplicates": {
+        "max_duplicates": 0,
+        "severity": "kritisch",
+        "targets": [
+          {
+            "key_columns": [
+              "source",
+              "league",
+              "season",
+              "reader",
+              "field"
+            ],
+            "table": "meta.coverage"
+          },
+          {
+            "key_columns": [
+              "player_id"
+            ],
+            "table": "core.player"
+          },
+          {
+            "key_columns": [
+              "club_id"
+            ],
+            "table": "core.club"
+          },
+          {
+            "key_columns": [
+              "game_id"
+            ],
+            "table": "core.game"
+          },
+          {
+            "key_columns": [
+              "code"
+            ],
+            "table": "core.competition"
+          },
+          {
+            "key_columns": [
+              "source",
+              "source_entity_id"
+            ],
+            "table": "core.source_map_player"
+          },
+          {
+            "key_columns": [
+              "source",
+              "source_entity_id"
+            ],
+            "table": "core.source_map_club"
+          },
+          {
+            "key_columns": [
+              "source",
+              "source_entity_id"
+            ],
+            "table": "core.source_map_game"
+          },
+          {
+            "key_columns": [
+              "game_id"
+            ],
+            "table": "stats.game_weather"
+          },
+          {
+            "key_columns": [
+              "game_id",
+              "periode"
+            ],
+            "table": "stats.match_stats"
+          },
+          {
+            "key_columns": [
+              "game_id",
+              "event_id"
+            ],
+            "table": "stats.game_event"
+          },
+          {
+            "key_columns": [
+              "game_id",
+              "minute"
+            ],
+            "table": "stats.game_momentum"
+          },
+          {
+            "key_columns": [
+              "game_id",
+              "player_id"
+            ],
+            "table": "stats.game_lineup"
+          }
+        ]
+      },
+      "minutes_sum": {
+        "severity": "unkritisch",
+        "targets": [
+          {
+            "max_minutes": 6000,
+            "min_minutes": 0,
+            "minutes_column": "minutes",
+            "player_column": "player_id",
+            "season_column": "season",
+            "table": "stats.player_season_stats"
+          }
+        ]
+      },
+      "null_semantics": {
+        "severity": "unkritisch",
+        "targets": [
+          {
+            "column": "minutes",
+            "max_zero_share": 0.25,
+            "table": "stats.player_season_stats"
+          }
+        ]
+      },
+      "outliers": {
+        "severity": "unkritisch",
+        "targets": [
+          {
+            "column": "fill_rate",
+            "max": 1.0,
+            "min": 0.0,
+            "severity": "kritisch",
+            "table": "meta.coverage"
+          }
+        ]
+      }
+    },
+    "game_events": {
+      "request_budget": 40
+    },
+    "mapping": {
+      "audit_sample_size": 50,
+      "fuzzy": {
+        "auto": 0.92,
+        "margin": 0.04,
+        "review": 0.8,
+        "weights": {
+          "birthdate": 0.2,
+          "club": 0.1,
+          "name": 0.7
+        }
+      },
+      "register": {
+        "competitions": [
+          "GB1",
+          "ES1",
+          "L1",
+          "IT1",
+          "FR1",
+          "L2",
+          "L3"
+        ],
+        "min_season": 2021
+      }
+    },
+    "match_stats": {
+      "fuzzy_threshold": 0.8,
+      "request_budget": 40
+    },
+    "momentum": {
+      "fenster_minuten": 10,
+      "gewichte": {
+        "karte": 0.5,
+        "tor": 1.0,
+        "wechsel": 0.2
+      },
+      "glaettung_minuten": 3
+    },
+    "snapshot_keep_last": 5
+  },
+  "schema_version": 1,
+  "snapshot_id": "0028_20260712",
+  "sources": [
+    {
+      "coverage_rows": 240,
+      "cutoff_utc": "2026-07-11T22:44:14.057251+00:00",
+      "source": "clubelo"
+    },
+    {
+      "coverage_rows": 14,
+      "cutoff_utc": "2026-07-12T04:27:36.470052+00:00",
+      "source": "espn"
+    },
+    {
+      "coverage_rows": 0,
+      "cutoff_utc": "2026-07-11T22:03:57.251685+00:00",
+      "source": "sofascore"
+    },
+    {
+      "coverage_rows": 0,
+      "cutoff_utc": "2026-07-11T22:04:23.152666+00:00",
+      "source": "transfermarkt"
+    }
+  ]
+}

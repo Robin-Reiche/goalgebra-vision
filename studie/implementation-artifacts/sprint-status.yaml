@@ -41,7 +41,7 @@
 # - Retrospective appends its action items to action_items; sprint-status surfaces open ones
 
 generated: 2026-07-11
-last_updated: 2026-07-12 (Story 2.5 done via Umsetzungs-Lauf-Loop)
+last_updated: 2026-07-12 (Epic 2 komplett done via Umsetzungs-Lauf-Loop)
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
@@ -57,13 +57,13 @@ development_status:
   1-6-quellenuebergreifendes-id-mapping-mit-pruef-queue: done
   1-7-job-infrastruktur-und-nutzergesteuerter-refresh: done
   epic-1-retrospective: optional
-  epic-2: in-progress
+  epic-2: done
   2-1-spieldaten-ingest-und-tagesliste-mit-datums-navigation-und-status-filter: done
   2-2-spieldetail-grundgeruest-spielkopf-statusabhaengige-tabs-h2h-und-form: done
   2-3-chart-basisschicht-und-match-statistiken-mit-perioden-filter: done
   2-4-event-timeline-und-momentum-graph: done
   2-5-pitch-koordinatensystem-spielfeld-grafik-und-reale-aufstellungen: done
-  2-6-beispiel-snapshot-als-kanonische-test-fixture-des-match-centers: backlog
+  2-6-beispiel-snapshot-als-kanonische-test-fixture-des-match-centers: done
   epic-2-retrospective: optional
   epic-3: backlog
   3-1-spieler-profilseite-mit-profilkopf-soft-facts-und-absenz-slots: backlog

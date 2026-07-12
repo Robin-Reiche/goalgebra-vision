@@ -12,7 +12,9 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.4", "httpx>=0.28"]
+# squadvector-pipeline nur fuer Tests: der Seed-Integrationstest importiert
+# den seed_import der Pipeline, der Serving-Code selbst nie.
+dev = ["pytest>=8.4", "httpx>=0.28", "squadvector-pipeline"]
 
 [build-system]
 requires = ["hatchling"]
@@ -23,3 +25,4 @@ packages = ["src/squadvector_api"]
 
 [tool.uv.sources]
 squadvector-core = { workspace = true }
+squadvector-pipeline = { workspace = true }

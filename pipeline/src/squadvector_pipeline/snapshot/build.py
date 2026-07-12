@@ -50,6 +50,11 @@ from ..mapping import run_mapping_step
 from ..mapping.engine import validate_mapping_config
 from . import SnapshotError
 from .activate import VERSION_PATTERN, activate, fsync_dir, snapshots_dir, staging_dir
+from .beispiel import (
+    BEISPIEL_CONFIG_FILENAME,
+    load_beispiel_config,
+    run_beispiel_step,
+)
 from .dq import run_dq_gate, validate_dq_config
 from .game_events import (
     run_game_events_step,
@@ -557,6 +562,7 @@ def build_snapshot(
     phase_callback: PhaseCallback | None = None,
     failed_sources: Iterable[str] = (),
     hold_lock: bool = True,
+    beispiel: bool = False,
 ) -> BuildResult:
     """Baut einen Snapshot aus dem inventarisierten Roh-Bestand und aktiviert ihn.
 
@@ -573,10 +579,19 @@ def build_snapshot(
     kennzeichnet Quellen des Refresh-Laufs als source_failed in der
     Coverage. ``hold_lock=False`` nur, wenn der Aufrufer das Pipeline-Lock
     bereits haelt (flock via zweitem fd wuerde sonst gegen sich selbst
-    verweigern).
+    verweigern). ``beispiel=True`` (Story 2.6, nur ``build --beispiel``)
+    schaltet die Beispiel-Fixierung als eigene Phase nach den Lineups und
+    vor dem DQ-Gate frei; regulaere Builds bleiben unberuehrt.
     """
     cutoff = datetime.now(timezone.utc)  # Build-Start = globaler Stichtag (einzige Uhr)
     domain = load_domain_config()
+    # Kaputte Fixierungs-Config bricht VOR dem Build ab (I/O-Matrix), nie
+    # erst in der Phase — dieselbe Haerte wie load_domain_config.
+    beispiel_config = (
+        load_beispiel_config(get_configs_dir() / BEISPIEL_CONFIG_FILENAME)
+        if beispiel
+        else None
+    )
 
     inventory_db = data_dir / "raw" / "inventory" / "inventory.duckdb"
     if not inventory_db.is_file():
@@ -672,35 +687,55 @@ def build_snapshot(
         # TM-Datei degradiert nur die Aufstellungen, bricht nie den Build.
         _phase("lineups", True)
         run_lineups_step(build_dir / SNAPSHOT_DB_FILENAME, data_dir)
+        # Beispiel-Fixierung (Story 2.6): NUR bei build --beispiel, nach den
+        # Panel-Phasen und vor dem DQ-Gate — die fixierten Spiele werden
+        # mitgeprueft, der Raw-Cache bleibt unangetastet.
+        beispiel_summary = None
+        if beispiel_config is not None:
+            _phase("beispiel-fixierung", True)
+            beispiel_summary = run_beispiel_step(
+                build_dir / SNAPSHOT_DB_FILENAME, beispiel_config
+            )
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
         _phase("dq-gate", True)
         dq_result = run_dq_gate(build_dir / SNAPSHOT_DB_FILENAME, domain["dq"])
-        manifest = _write_manifest(
-            build_dir,
-            {
-                "snapshot_id": snapshot_id,
-                "schema_version": SNAPSHOT_SCHEMA_VERSION,
-                "cutoff_utc": cutoff.isoformat(),
-                "sources": sources,
-                "coverage": coverage_summary,
-                "dq": dq_result.summary(),
-                "mapping": mapping_summary,
-                "parameters": {
-                    "coverage": {
-                        "voll": float(domain["coverage"]["voll"]),
-                        "teilweise": float(domain["coverage"]["teilweise"]),
-                    },
-                    "snapshot_keep_last": int(domain["snapshot_keep_last"]),
-                    "dq": domain["dq"],
-                    "mapping": domain["mapping"],
-                    "competitions": domain["competitions"],
-                    "match_stats": domain["match_stats"],
-                    "game_events": domain["game_events"],
-                    "momentum": domain["momentum"],
+        manifest_data: dict[str, Any] = {
+            "snapshot_id": snapshot_id,
+            "schema_version": SNAPSHOT_SCHEMA_VERSION,
+            "cutoff_utc": cutoff.isoformat(),
+            "sources": sources,
+            "coverage": coverage_summary,
+            "dq": dq_result.summary(),
+            "mapping": mapping_summary,
+            "parameters": {
+                "coverage": {
+                    "voll": float(domain["coverage"]["voll"]),
+                    "teilweise": float(domain["coverage"]["teilweise"]),
                 },
+                "snapshot_keep_last": int(domain["snapshot_keep_last"]),
+                "dq": domain["dq"],
+                "mapping": domain["mapping"],
+                "competitions": domain["competitions"],
+                "match_stats": domain["match_stats"],
+                "game_events": domain["game_events"],
+                "momentum": domain["momentum"],
             },
-        )
+        }
+        # Manifest-Ausweis der Fixierung (Story 2.6): nur im Beispiel-Build,
+        # regulaere Manifeste tragen den Schluessel nie. Der hinweis benennt
+        # die gewollte Diskrepanz zwischen Stichtag und Fixierungstag.
+        if beispiel_summary is not None:
+            manifest_data["beispiel_fixierung"] = {
+                **beispiel_summary,
+                "hinweis": (
+                    "cutoff_utc ist der reale Build-Stichtag; die Fixierung "
+                    "ist eine kuratierte Demo-Ueberlagerung des Belegtags "
+                    "aus configs/beispiel_fixierung.yaml, kein Datenstand "
+                    "dieses Stichtags."
+                ),
+            }
+        manifest = _write_manifest(build_dir, manifest_data)
 
         # DQ-Gate (AD-2): kritische Befunde blockieren vor dem rename — das
         # Verzeichnis bleibt in .staging/ (fuer die API unsichtbar, der

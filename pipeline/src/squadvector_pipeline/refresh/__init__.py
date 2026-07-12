@@ -230,6 +230,14 @@ def run_refresh(
         print(message, file=sys.stderr)
         return 1
 
+    # Erwartungs-Anker (Story 2.6): der Refresh baut immer regulaer — der
+    # kuratierte Demo-Zustand lebt nur in der markierten Beispiel-Version.
+    log.info(
+        "Refresh: der aktivierte Snapshot %s ist ein Regulaer-Build ohne "
+        "Beispiel-Fixierung; die markierte Beispiel-Version (example.json) "
+        "bleibt unberuehrt.",
+        result.snapshot_id,
+    )
     message = f"Refresh abgeschlossen: Snapshot {result.snapshot_id} gebaut und aktiviert."
     if failed:
         message += (

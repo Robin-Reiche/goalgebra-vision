@@ -47,9 +47,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Coverage-Report anzeigen (aus data/raw/inventory/inventory.duckdb)",
     )
 
-    sub.add_parser(
+    build = sub.add_parser(
         "build",
         help="Snapshot aus dem inventarisierten Roh-Bestand bauen und atomar aktivieren",
+    )
+    build.add_argument(
+        "--beispiel",
+        action="store_true",
+        help=(
+            "Beispiel-Fixierung anwenden (configs/beispiel_fixierung.yaml): "
+            "kuratierte Spiele werden auf live bzw. anstehend fixiert (Story 2.6)"
+        ),
     )
 
     mark = sub.add_parser(
@@ -342,7 +350,7 @@ def _resolve_data_dir() -> "Path | None":
         return None
 
 
-def _cmd_build() -> int:
+def _cmd_build(args: argparse.Namespace) -> int:
     import duckdb
 
     from squadvector_core.schema import ManifestError
@@ -355,7 +363,7 @@ def _cmd_build() -> int:
     if data_dir is None:
         return 2
     try:
-        result = build_snapshot(data_dir)
+        result = build_snapshot(data_dir, beispiel=args.beispiel)
     except (PipelineLockError, SnapshotError, ManifestError, OSError, duckdb.Error) as exc:
         print(f"Snapshot-Build fehlgeschlagen: {exc}", file=sys.stderr)
         return 1
@@ -506,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "inventory-report":
         return _cmd_inventory_report()
     if args.command == "build":
-        return _cmd_build()
+        return _cmd_build(args)
     if args.command == "mark-example":
         return _cmd_mark_example(args)
     if args.command == "seed-import":

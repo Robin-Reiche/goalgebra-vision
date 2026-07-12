@@ -82,24 +82,30 @@ function ZeitZelle({ spiel }: { spiel: GameRow }) {
 function SpielZeile({ spiel }: { spiel: GameRow }) {
   const mitErgebnis = spiel.home_goals !== null && spiel.away_goals !== null;
   return (
-    // Keine Zeilen-Links: die Spieldetail-Route kommt in Story 2.2.
-    <li className="grid grid-cols-[3.25rem_1fr_auto_1fr] items-center gap-s4 border-b border-hairline py-s2">
-      <ZeitZelle spiel={spiel} />
-      <span className="truncate text-right text-body text-text-primary">
-        {spiel.home_name ?? "Unbekannt"}
-      </span>
-      <span
-        className={cn(
-          "num min-w-9 text-center text-body",
-          mitErgebnis ? "font-medium text-text-primary" : "text-text-muted"
-        )}
+    // Zeilen-Link aufs Spieldetail (Story 2.2): als Anker öffnet Enter die
+    // fokussierte Zeile nativ, der Fokus-Ring kommt global (UX-DR16).
+    <li className="border-b border-hairline">
+      <Link
+        href={`/spiele/${spiel.game_id}`}
+        className="grid grid-cols-[3.25rem_1fr_auto_1fr] items-center gap-s4 py-s2 transition-colors duration-fast hover:bg-recess"
       >
-        {mitErgebnis ? `${spiel.home_goals}:${spiel.away_goals}` : "–:–"}
-      </span>
-      <span className="truncate text-body text-text-primary">
-        {spiel.away_name ?? "Unbekannt"}
-      </span>
-      <span className="sr-only">Status: {STATUS_LABELS[spiel.status]}</span>
+        <ZeitZelle spiel={spiel} />
+        <span className="truncate text-right text-body text-text-primary">
+          {spiel.home_name ?? "Unbekannt"}
+        </span>
+        <span
+          className={cn(
+            "num min-w-9 text-center text-body",
+            mitErgebnis ? "font-medium text-text-primary" : "text-text-muted"
+          )}
+        >
+          {mitErgebnis ? `${spiel.home_goals}:${spiel.away_goals}` : "–:–"}
+        </span>
+        <span className="truncate text-body text-text-primary">
+          {spiel.away_name ?? "Unbekannt"}
+        </span>
+        <span className="sr-only">Status: {STATUS_LABELS[spiel.status]}</span>
+      </Link>
     </li>
   );
 }

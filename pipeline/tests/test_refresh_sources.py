@@ -316,6 +316,7 @@ def test_build_phase_contract_dq_gate_is_point_of_no_return(data_dir):
     assert calls == [
         ("ingest", True),
         ("mapping", True),
+        ("wetter", True),
         ("dq-gate", True),
         ("aktivierung", False),
     ]

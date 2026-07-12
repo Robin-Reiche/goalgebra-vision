@@ -51,6 +51,7 @@ from ..mapping.engine import validate_mapping_config
 from . import SnapshotError
 from .activate import VERSION_PATTERN, activate, fsync_dir, snapshots_dir, staging_dir
 from .dq import run_dq_gate, validate_dq_config
+from .weather import GEOCODES_FILENAME, load_stadion_geocodes, run_weather_step
 
 log = logging.getLogger("squadvector.snapshot")
 
@@ -601,6 +602,17 @@ def build_snapshot(
                 str(k): str(v)
                 for k, v in (domain["competitions"].get("display_names") or {}).items()
             },
+        )
+        # Wetter je Spiel (Story 2.2): nach dem Mapping (kickoff_utc liegt
+        # in core.game), vor dem DQ-Gate — stats.game_weather wird
+        # mitgeprueft. Eine kaputte Geocode-Datei bricht ab (Validierung),
+        # ein nicht erreichbares Open-Meteo degradiert nur das Wetter.
+        _phase("wetter", True)
+        run_weather_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            load_stadion_geocodes(get_configs_dir() / GEOCODES_FILENAME),
+            cutoff=cutoff,
         )
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.

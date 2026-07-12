@@ -102,6 +102,9 @@ dq:
         key_columns: [source, source_entity_id]
       - table: core.source_map_game
         key_columns: [source, source_entity_id]
+      # Wetter je Spiel (Story 2.2): genau eine Zeile je game_id.
+      - table: stats.game_weather
+        key_columns: [game_id]
   # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
   # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
   # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).

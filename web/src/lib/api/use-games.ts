@@ -9,6 +9,12 @@ export type GamesResponse = components["schemas"]["GamesResponse"];
 export type GamesGroup = components["schemas"]["GamesGroup"];
 export type GameRow = components["schemas"]["GameRow"];
 export type GameStatus = GameRow["status"];
+export type GameDetailResponse = components["schemas"]["GameDetailResponse"];
+export type GameDetailData = components["schemas"]["GameDetailData"];
+export type GameWeather = components["schemas"]["GameWeather"];
+export type H2hEntry = components["schemas"]["H2hEntry"];
+export type TeamForm = components["schemas"]["TeamForm"];
+export type FormAusgang = components["schemas"]["FormEntry"]["ausgang"];
 
 /**
  * Tagesliste eines Europe/Berlin-Kalendertages (Story 2.1). Status und
@@ -19,6 +25,21 @@ export function useGames(date: string) {
   return useQuery({
     queryKey: ["games", date],
     queryFn: () => fetchApi<GamesResponse>(`/api/games?date=${date}`),
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Spieldetail (Story 2.2): Spielkopf, Wetter, H2H, Form und die typisierten
+ * Panel-Slots der Tabs. Eine unbekannte ID antwortet als 404 problem+json,
+ * fetchApi wirft dann die deutsche detail-Meldung.
+ */
+export function useGameDetail(gameId: string) {
+  return useQuery({
+    queryKey: ["games", "detail", gameId],
+    queryFn: () =>
+      fetchApi<GameDetailResponse>(`/api/games/${encodeURIComponent(gameId)}`),
     retry: 1,
     refetchOnWindowFocus: false,
   });

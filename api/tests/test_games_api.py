@@ -33,13 +33,22 @@ def _write_manifest(snap_dir, version=VERSION):
     )
 
 
-def _make_games_snapshot(data_dir, version=VERSION, with_games=True, with_new_columns=True):
+def _make_games_snapshot(
+    data_dir,
+    version=VERSION,
+    with_games=True,
+    with_new_columns=True,
+    with_weather=True,
+):
     """Fixture nach dem _make_snapshot-Muster, erweitert um Spieldaten.
 
     Berlin-Tag 2026-05-09 (CEST, UTC+2): ein beendetes und ein Mitternachts-
     Randspiel in L1, ein Live-Spiel in GB1, ein anstehendes TM-historisches
     Spiel ohne Anstosszeit in FR1 (unkonfiguriert) plus ein Spiel am
-    2026-05-16 als juengster Spieltag.
+    2026-05-16 als juengster Spieltag. Fuer das Spieldetail (Story 2.2)
+    kommen core.club (Stadion), sechs beendete Bayern-Leverkusen-Duelle
+    (H2H/Form) und stats.game_weather dazu (``with_weather=False`` baut den
+    Alt-Snapshot ohne Wetter-Tabelle).
     """
     snap_dir = data_dir / "snapshots" / version
     (snap_dir / "models").mkdir(parents=True)
@@ -110,8 +119,56 @@ def _make_games_snapshot(data_dir, version=VERSION, with_games=True, with_new_co
                 [9001, "L1", 2025, "34. Spieltag", "2026-05-16", 27, 15,
                  "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
                  None, None, "2026-05-16 13:30:00", "anstehend", None, None, None],
+                # Sechs beendete Duelle Bayern-Leverkusen (beide
+                # Orientierungen) vor dem 09.05.2026: H2H nimmt die
+                # juengsten 5, das aelteste (8101) faellt raus.
+                [8101, "L1", 2023, "29. Spieltag", "2024-04-13", 15, 27,
+                 "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
+                 0, 3, "2024-04-13 13:30:00", "beendet", None, None, None],
+                [8102, "L1", 2024, "5. Spieltag", "2024-09-28", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 1, 1, "2024-09-28 16:30:00", "beendet", None, None, None],
+                [8103, "L1", 2024, "22. Spieltag", "2025-02-15", 15, 27,
+                 "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
+                 0, 0, "2025-02-15 14:30:00", "beendet", None, None, None],
+                [8104, "L1", 2024, "28. Spieltag", "2025-04-06", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 2, 1, "2025-04-06 15:30:00", "beendet", None, None, None],
+                [8105, "L1", 2025, "1. Spieltag", "2025-08-23", 15, 27,
+                 "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
+                 2, 2, "2025-08-23 13:30:00", "beendet", None, None, None],
+                [8106, "L1", 2025, "12. Spieltag", "2025-11-30", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 4, 0, "2025-11-30 16:30:00", "beendet", None, None, None],
             ],
         )
+        # Vereinsregister fuers Stadion im Spielkopf (LEFT JOIN, Story 2.2).
+        con.execute(
+            "CREATE TABLE core.club (club_id BIGINT, name VARCHAR, "
+            "club_code VARCHAR, competition_id VARCHAR, stadium_name VARCHAR, "
+            "last_season BIGINT)"
+        )
+        con.execute(
+            "INSERT INTO core.club VALUES "
+            "(27, 'FC Bayern München', 'fc-bayern-munchen', 'L1', 'Allianz Arena', 2025), "
+            "(15, 'Bayer 04 Leverkusen', 'bayer-04-leverkusen', 'L1', 'BayArena', 2025), "
+            "(281, 'Manchester City', 'manchester-city', 'GB1', 'Etihad Stadium', 2025)"
+        )
+        if with_weather:
+            con.execute(
+                "CREATE TABLE stats.game_weather (game_id BIGINT, "
+                "temperatur_c DOUBLE, niederschlag_mm DOUBLE, "
+                "wind_kmh DOUBLE, quelle VARCHAR)"
+            )
+            con.execute(
+                "INSERT INTO stats.game_weather VALUES "
+                # Voll gefuellt (beendetes Spiel des Berlin-Tags).
+                "(1001, 14.2, 0.3, 11.5, 'open-meteo-archive'), "
+                # Einzelwert fehlt: Temperatur NULL bleibt null (nie 0).
+                "(1002, NULL, 0.0, 21.0, 'open-meteo-archive'), "
+                # Alles NULL: verhaelt sich wie keine Zeile (wetter: null).
+                "(4001, NULL, NULL, NULL, 'open-meteo-archive')"
+            )
     finally:
         con.close()
     _write_manifest(snap_dir, version)

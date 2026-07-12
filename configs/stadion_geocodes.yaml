@@ -1,0 +1,92 @@
+# Kuratierte Stadion-Geocodes (Story 2.2): Wetter-Join je Heimspiel.
+#
+# Scope: die Heimvereine aller Spiele mit kickoff_utc im aktiven Bestand
+# (Stand Snapshot 0013_20260712: 13 Bundesliga-Vereine, 266 Kickoff-Spiele).
+# Schluessel ist die kanonische Transfermarkt-club_id (core.club.club_id).
+# Stadtgenauigkeit reicht: Open-Meteo snappt ohnehin auf den Gitterpunkt
+# (ERA5 ~25 km). lat/lon in WGS84-Dezimalgrad.
+#
+# Der Build validiert diese Datei (Wertebereiche, Pflichtfelder) und laesst
+# Spiele ohne Geocode kommentarlos ohne Wetterzeile (NULL heisst unbekannt).
+# Vereine ohne mit hoher Sicherheit bestimmbaren Stadionstandort werden
+# ausgelassen, nie geraten.
+
+stadien:
+  # FC Bayern München — Allianz Arena, München-Fröttmaning.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  27:
+    stadion: Allianz Arena
+    lat: 48.2188
+    lon: 11.6247
+  # Borussia Dortmund — SIGNAL IDUNA PARK (Westfalenstadion), Dortmund.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  16:
+    stadion: SIGNAL IDUNA PARK
+    lat: 51.4926
+    lon: 7.4517
+  # Borussia Mönchengladbach — Stadion im Borussia-Park, Mönchengladbach.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  18:
+    stadion: Stadion im Borussia-Park
+    lat: 51.1746
+    lon: 6.3855
+  # Eintracht Frankfurt — Deutsche Bank Park (Waldstadion), Frankfurt am Main.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  24:
+    stadion: Deutsche Bank Park
+    lat: 50.0686
+    lon: 8.6455
+  # FC St. Pauli — Millerntor-Stadion, Hamburg-St. Pauli.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  35:
+    stadion: Millerntor-Stadion
+    lat: 53.5546
+    lon: 9.9677
+  # SC Freiburg — Europa-Park Stadion, Freiburg im Breisgau (Wolfswinkel).
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  60:
+    stadion: Europa-Park Stadion
+    lat: 48.0206
+    lon: 7.8298
+  # VfB Stuttgart — MHPArena (Neckarstadion), Stuttgart-Bad Cannstatt.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  79:
+    stadion: MHPArena Stuttgart
+    lat: 48.7922
+    lon: 9.2320
+  # VfL Bochum — Vonovia Ruhrstadion, Bochum.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  80:
+    stadion: Vonovia Ruhrstadion
+    lat: 51.4899
+    lon: 7.2367
+  # VfL Wolfsburg — Volkswagen Arena, Wolfsburg.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  82:
+    stadion: Volkswagen Arena
+    lat: 52.4327
+    lon: 10.8039
+  # 1. FC Union Berlin — Stadion An der Alten Försterei, Berlin-Köpenick.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  89:
+    stadion: Stadion An der Alten Försterei
+    lat: 52.4575
+    lon: 13.5681
+  # FC Augsburg — WWK ARENA, Augsburg.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  167:
+    stadion: WWK ARENA
+    lat: 48.3231
+    lon: 10.8862
+  # Holstein Kiel — Holstein-Stadion, Kiel.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  269:
+    stadion: Holstein-Stadion
+    lat: 54.3492
+    lon: 10.1236
+  # RB Leipzig — Red Bull Arena (Zentralstadion), Leipzig.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  23826:
+    stadion: Red Bull Arena
+    lat: 51.3459
+    lon: 12.3482

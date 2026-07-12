@@ -26,7 +26,7 @@ from typing import Any, AsyncIterator, Literal
 from zoneinfo import ZoneInfo
 
 import duckdb
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -283,6 +283,111 @@ class GamesData(BaseModel):
 
 class GamesResponse(BaseModel):
     data: GamesData | None
+    meta: ResponseMeta
+
+
+# --- Spieldetail (Story 2.2): Spielkopf, Wetter, H2H, Form, Panel-Slots -----
+
+STATS_NOT_COVERED_TEXT = (
+    "Für dieses Spiel sind noch keine Match-Statistiken im Datenbestand: "
+    "die Befüllung folgt in einer späteren Ausbaustufe."
+)
+STATS_NOT_COVERED_TEXT_ANSTEHEND = (
+    "Match-Statistiken entstehen erst nach Anpfiff: für dieses Spiel liegen "
+    "noch keine vor."
+)
+STATS_NOT_COVERED_TEXT_LIVE = (
+    "Das Spiel läuft noch: Match-Statistiken sind noch nicht im "
+    "Datenbestand."
+)
+LINEUPS_NOT_COVERED_TEXT = (
+    "Für dieses Spiel sind noch keine Aufstellungen im Datenbestand: "
+    "die Befüllung folgt in einer späteren Ausbaustufe."
+)
+LINEUPS_NOT_COVERED_TEXT_ANSTEHEND = (
+    "Die Aufstellungen werden erst kurz vor Anpfiff bekannt: für dieses "
+    "Spiel liegen noch keine vor."
+)
+
+
+class GameWeather(BaseModel):
+    """Wetter zur Kickoff-Stunde (Open-Meteo, im Build vorberechnet).
+
+    NULL-Felder bleiben null (unbekannt, nie 0); das UI zeigt die Zeile nur,
+    wenn mindestens ein Wert vorliegt, fehlende Einzelwerte entfallen
+    kommentarlos. ``quelle`` weist die Herkunft aus (archive vs forecast).
+    """
+
+    temperatur_c: float | None
+    niederschlag_mm: float | None
+    wind_kmh: float | None
+    quelle: str | None
+
+
+class PanelSlot(BaseModel):
+    """Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur
+    befuellenden Story null, ``absence`` traegt die deutsche Erklaerung."""
+
+    data: None = None
+    absence: Absence
+
+
+class H2hEntry(BaseModel):
+    """Ein frueheres Duell beider Vereine (nur beendete Spiele)."""
+
+    game_id: int
+    datum: str | None
+    home_club_id: int | None
+    home_name: str | None
+    away_club_id: int | None
+    away_name: str | None
+    home_goals: int | None
+    away_goals: int | None
+
+
+class FormEntry(BaseModel):
+    """Ausgang eines beendeten Spiels aus Team-Perspektive (S/U/N)."""
+
+    game_id: int
+    datum: str | None
+    ausgang: Literal["S", "U", "N"]
+
+
+class TeamForm(BaseModel):
+    """Form eines Teams: die letzten 5 beendeten Spiele vor diesem Spiel,
+    chronologisch (aeltestes zuerst, juengstes rechts am Chip-Band)."""
+
+    club_id: int | None
+    name: str | None
+    spiele: list[FormEntry]
+
+
+class GameDetailData(BaseModel):
+    """Spieldetail: ``spiel`` traegt den Spielkopf-Kern (Story-2.1-Zeile),
+    daneben Wettbewerbs-Kontext, Stadion, Wetter, H2H, Form und die
+    typisierten Panel-Slots der Tabs (Absence-Vertrag)."""
+
+    spiel: GameRow
+    wettbewerb_code: str | None
+    wettbewerb_name: str | None
+    wettbewerb_country: str | None
+    saison: int | None
+    spieltag: str | None
+    datum: str | None
+    stadion: str | None
+    wetter: GameWeather | None
+    h2h: list[H2hEntry]
+    # Immer gesetzt (nie null): _team_form liefert auch ohne club_id ein
+    # TeamForm mit leerer Spieleliste — das UI braucht keine Null-Zweige.
+    form_heim: TeamForm
+    form_auswaerts: TeamForm
+    statistiken: PanelSlot
+    aufstellungen: PanelSlot
+    vorhersage: VorhersageSlot
+
+
+class GameDetailResponse(BaseModel):
+    data: GameDetailData | None
     meta: ResponseMeta
 
 
@@ -1006,6 +1111,240 @@ def get_games(
     except (ValueError, TypeError) as exc:
         return GamesResponse(data=None, meta=_response_meta(_refused_state(state, exc)))
     return GamesResponse(data=data, meta=_response_meta(state))
+
+
+def _as_iso_date(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, (date, datetime)):
+        return value.strftime("%Y-%m-%d")
+    return str(value)
+
+
+def _team_form(
+    con: duckdb.DuckDBPyConnection,
+    club_id: Any,
+    name: str | None,
+    *,
+    game_id: int,
+    game_date: Any,
+) -> TeamForm:
+    """Die letzten 5 beendeten Spiele des Teams VOR diesem Spiel als S/U/N.
+
+    "Vor" heisst: aelteres Quell-Kalenderdatum (date <= Quell-Kalenderdatum),
+    das Spiel selbst zaehlt nie mit — die Form beschreibt den Stand zum
+    Spielzeitpunkt, fuer anstehende Spiele ist das automatisch der juengste
+    Stand. Ein anderes Spiel am selben Kalendertag kann dabei mitzaehlen,
+    auch wenn es spaeter angepfiffen wurde — eine bewusste Naeherung,
+    Doppeltermine sind im Fussball praktisch inexistent. Nur Spiele mit
+    beiden Endstaenden zaehlen (NULL heisst unbekannt, nie 0:0). Liefert
+    immer ein TeamForm, nie None (ohne club_id mit leerer Spieleliste).
+    """
+    if club_id is None:
+        return TeamForm(club_id=None, name=name, spiele=[])
+    rows = con.execute(
+        """
+        SELECT game_id, date, home_club_id, home_goals, away_goals
+        FROM core.game
+        WHERE status = 'beendet' AND game_id != ?
+          AND (home_club_id = ? OR away_club_id = ?)
+          AND (? IS NULL OR date <= ?)
+          AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+        ORDER BY date DESC, game_id DESC
+        LIMIT 5
+        """,
+        [game_id, club_id, club_id, game_date, game_date],
+    ).fetchall()
+    entries = []
+    for row_id, row_date, home_id, home_goals, away_goals in rows:
+        eigene, gegner = (
+            (home_goals, away_goals) if home_id == club_id else (away_goals, home_goals)
+        )
+        ausgang = "S" if eigene > gegner else "N" if eigene < gegner else "U"
+        entries.append(
+            FormEntry(game_id=int(row_id), datum=_as_iso_date(row_date), ausgang=ausgang)
+        )
+    # Chronologisch (aeltestes zuerst): das Chip-Band liest links -> rechts.
+    entries.reverse()
+    return TeamForm(
+        club_id=int(club_id),
+        name=name,
+        spiele=entries,
+    )
+
+
+@app.get(
+    "/api/games/{game_id}",
+    response_model=GameDetailResponse,
+    summary="Spieldetail: Spielkopf, Wetter, H2H, Form, Panel-Slots",
+    responses=_PROBLEM_RESPONSES,
+)
+def get_game_detail(
+    game_id: int = PathParam(
+        ge=1,
+        le=2**63 - 1,
+        description="Kanonische Transfermarkt-game_id",
+    ),
+) -> GameDetailResponse:
+    state = snapshot.get_state()
+    if not state.is_active:
+        return GameDetailResponse(data=None, meta=_response_meta(state))
+    try:
+        con = snapshot.open_connection(state)
+        try:
+            row = con.execute(
+                """
+                SELECT g.game_id, g.kickoff_utc, g.status,
+                       g.minute_period, g.minute, g.minute_added,
+                       g.home_club_id, g.home_club_name,
+                       g.away_club_id, g.away_club_name,
+                       g.home_goals, g.away_goals,
+                       g.competition_id, c.name, c.country,
+                       g.season, g.round, g.date, hc.stadium_name
+                FROM core.game g
+                LEFT JOIN core.competition c ON c.code = g.competition_id
+                LEFT JOIN core.club hc ON hc.club_id = g.home_club_id
+                WHERE g.game_id = ?
+                """,
+                [game_id],
+            ).fetchone()
+            if row is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Unbekanntes Spiel '{game_id}'.",
+                )
+            game_date = row[17]
+            # Wetter einzeln abfangen (I/O-Matrix): ein Alt-Snapshot ohne
+            # stats.game_weather verliert nur die Wetterzeile, nie die Seite.
+            try:
+                # Das DQ-Gate garantiert genau eine Wetterzeile je Spiel;
+                # das ORDER BY ist nur eine Determinismus-Sicherung, falls
+                # ein Snapshot diese Zusicherung doch einmal verletzt.
+                weather_row = con.execute(
+                    "SELECT temperatur_c, niederschlag_mm, wind_kmh, quelle "
+                    "FROM stats.game_weather WHERE game_id = ? "
+                    "ORDER BY quelle LIMIT 1",
+                    [game_id],
+                ).fetchone()
+            except (duckdb.CatalogException, duckdb.BinderException):
+                weather_row = None
+            # H2H: die letzten 5 frueheren Duelle (beide Orientierungen, nur
+            # beendete Spiele mit beiden Endstaenden, wie _team_form),
+            # weniger als 5 ohne Auffuellung. "Frueher" heisst date <=
+            # Quell-Kalenderdatum: ein spaeteres Duell am selben Kalendertag
+            # kann mitzaehlen — bewusste Naeherung, Doppeltermine sind im
+            # Fussball praktisch inexistent.
+            h2h_rows = con.execute(
+                """
+                SELECT game_id, date, home_club_id, home_club_name,
+                       away_club_id, away_club_name, home_goals, away_goals
+                FROM core.game
+                WHERE status = 'beendet' AND game_id != ?
+                  AND ((home_club_id = ? AND away_club_id = ?)
+                       OR (home_club_id = ? AND away_club_id = ?))
+                  AND (? IS NULL OR date <= ?)
+                  AND home_goals IS NOT NULL AND away_goals IS NOT NULL
+                ORDER BY date DESC, game_id DESC
+                LIMIT 5
+                """,
+                [
+                    game_id,
+                    row[6], row[8],
+                    row[8], row[6],
+                    game_date, game_date,
+                ],
+            ).fetchall()
+            form_heim = _team_form(
+                con, row[6], row[7], game_id=game_id, game_date=game_date
+            )
+            form_auswaerts = _team_form(
+                con, row[8], row[9], game_id=game_id, game_date=game_date
+            )
+        finally:
+            con.close()
+    except (duckdb.CatalogException, duckdb.BinderException):
+        # Alt-Snapshot von vor Story 2.1 ohne Spieltabellen: definierte
+        # Verweigerung mit Handlungsanleitung, nie ein 500er.
+        return GameDetailResponse(data=None, meta=_games_missing_meta())
+    except duckdb.Error as exc:
+        return GameDetailResponse(data=None, meta=_response_meta(_refused_state(state, exc)))
+
+    # Unerwartete Zellwerte sind definierte Verweigerungszustaende, nie 500.
+    try:
+        spiel = _game_row(row[:12])
+        wetter = None
+        if weather_row is not None:
+            # Eine kaputte Wetterzeile degradiert nur die Wetterzeile, nie
+            # die Seite — der umgebende Verweigerungspfad bleibt fuer alles
+            # andere zustaendig.
+            try:
+                werte = (
+                    _finite_or_none(weather_row[0]),
+                    _finite_or_none(weather_row[1]),
+                    _finite_or_none(weather_row[2]),
+                )
+                # Zeile nur mit mindestens einem Wert (sonst wie "kein Wetter").
+                if any(wert is not None for wert in werte):
+                    wetter = GameWeather(
+                        temperatur_c=werte[0],
+                        niederschlag_mm=werte[1],
+                        wind_kmh=werte[2],
+                        quelle=weather_row[3],
+                    )
+            except (ValueError, TypeError):
+                wetter = None
+        h2h = [
+            H2hEntry(
+                game_id=int(h[0]),
+                datum=_as_iso_date(h[1]),
+                home_club_id=None if h[2] is None else int(h[2]),
+                home_name=h[3],
+                away_club_id=None if h[4] is None else int(h[4]),
+                away_name=h[5],
+                home_goals=None if h[6] is None else int(h[6]),
+                away_goals=None if h[7] is None else int(h[7]),
+            )
+            for h in h2h_rows
+        ]
+        # Statusabhaengig sind nur die Texte (Design Note): der Code bleibt
+        # not_covered, bis die Stories 2.3/2.5 bzw. Epic 5 Daten liefern.
+        # 'live' bekommt bei den Statistiken einen eigenen Text (das Spiel
+        # laeuft noch), die Aufstellungen teilen sich den beendet-Text.
+        if spiel.status == "anstehend":
+            stats_text = STATS_NOT_COVERED_TEXT_ANSTEHEND
+            lineups_text = LINEUPS_NOT_COVERED_TEXT_ANSTEHEND
+        elif spiel.status == "live":
+            stats_text = STATS_NOT_COVERED_TEXT_LIVE
+            lineups_text = LINEUPS_NOT_COVERED_TEXT
+        else:
+            stats_text = STATS_NOT_COVERED_TEXT
+            lineups_text = LINEUPS_NOT_COVERED_TEXT
+        data = GameDetailData(
+            spiel=spiel,
+            wettbewerb_code=None if row[12] is None else str(row[12]),
+            wettbewerb_name=row[13],
+            wettbewerb_country=row[14],
+            saison=None if row[15] is None else int(row[15]),
+            spieltag=row[16],
+            datum=_as_iso_date(game_date),
+            stadion=row[18],
+            wetter=wetter,
+            h2h=h2h,
+            form_heim=form_heim,
+            form_auswaerts=form_auswaerts,
+            statistiken=PanelSlot(
+                absence=Absence(code="not_covered", erklaerung=stats_text)
+            ),
+            aufstellungen=PanelSlot(
+                absence=Absence(code="not_covered", erklaerung=lineups_text)
+            ),
+            vorhersage=VorhersageSlot(
+                absence=Absence(code="no_prediction", erklaerung=NO_PREDICTION_TEXT)
+            ),
+        )
+    except (ValueError, TypeError) as exc:
+        return GameDetailResponse(data=None, meta=_response_meta(_refused_state(state, exc)))
+    return GameDetailResponse(data=data, meta=_response_meta(state))
 
 
 def _store_latest_decisions() -> dict:

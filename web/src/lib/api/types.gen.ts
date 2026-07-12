@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spieldetail: Spielkopf, Wetter, H2H, Form, Panel-Slots */
+        get: operations["get_game_detail_api_games__game_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -345,6 +362,57 @@ export interface components {
             target: string;
         };
         /**
+         * FormEntry
+         * @description Ausgang eines beendeten Spiels aus Team-Perspektive (S/U/N).
+         */
+        FormEntry: {
+            /**
+             * Ausgang
+             * @enum {string}
+             */
+            ausgang: "S" | "U" | "N";
+            /** Datum */
+            datum: string | null;
+            /** Game Id */
+            game_id: number;
+        };
+        /**
+         * GameDetailData
+         * @description Spieldetail: ``spiel`` traegt den Spielkopf-Kern (Story-2.1-Zeile),
+         *     daneben Wettbewerbs-Kontext, Stadion, Wetter, H2H, Form und die
+         *     typisierten Panel-Slots der Tabs (Absence-Vertrag).
+         */
+        GameDetailData: {
+            aufstellungen: components["schemas"]["PanelSlot"];
+            /** Datum */
+            datum: string | null;
+            form_auswaerts: components["schemas"]["TeamForm"];
+            form_heim: components["schemas"]["TeamForm"];
+            /** H2H */
+            h2h: components["schemas"]["H2hEntry"][];
+            /** Saison */
+            saison: number | null;
+            spiel: components["schemas"]["GameRow"];
+            /** Spieltag */
+            spieltag: string | null;
+            /** Stadion */
+            stadion: string | null;
+            statistiken: components["schemas"]["PanelSlot"];
+            vorhersage: components["schemas"]["VorhersageSlot"];
+            /** Wettbewerb Code */
+            wettbewerb_code: string | null;
+            /** Wettbewerb Country */
+            wettbewerb_country: string | null;
+            /** Wettbewerb Name */
+            wettbewerb_name: string | null;
+            wetter: components["schemas"]["GameWeather"] | null;
+        };
+        /** GameDetailResponse */
+        GameDetailResponse: {
+            data: components["schemas"]["GameDetailData"] | null;
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /**
          * GameMinute
          * @description Spielminute als Tupel (Periode, Minute, Zusatzminute), z. B. (1, 45, 2)
          *     aus ESPN displayClock "45'+2'". Nur bei Status live gesetzt; null heisst
@@ -389,6 +457,24 @@ export interface components {
             vorhersage: components["schemas"]["VorhersageSlot"] | null;
         };
         /**
+         * GameWeather
+         * @description Wetter zur Kickoff-Stunde (Open-Meteo, im Build vorberechnet).
+         *
+         *     NULL-Felder bleiben null (unbekannt, nie 0); das UI zeigt die Zeile nur,
+         *     wenn mindestens ein Wert vorliegt, fehlende Einzelwerte entfallen
+         *     kommentarlos. ``quelle`` weist die Herkunft aus (archive vs forecast).
+         */
+        GameWeather: {
+            /** Niederschlag Mm */
+            niederschlag_mm: number | null;
+            /** Quelle */
+            quelle: string | null;
+            /** Temperatur C */
+            temperatur_c: number | null;
+            /** Wind Kmh */
+            wind_kmh: number | null;
+        };
+        /**
          * GamesData
          * @description Tagesliste eines Berlin-Tages; ``juengster_spieltag`` ist das juengste
          *     Datum mit Spielen im Snapshot (Leerzustands-Aktion).
@@ -421,6 +507,28 @@ export interface components {
         GamesResponse: {
             data: components["schemas"]["GamesData"] | null;
             meta: components["schemas"]["ResponseMeta"];
+        };
+        /**
+         * H2hEntry
+         * @description Ein frueheres Duell beider Vereine (nur beendete Spiele).
+         */
+        H2hEntry: {
+            /** Away Club Id */
+            away_club_id: number | null;
+            /** Away Goals */
+            away_goals: number | null;
+            /** Away Name */
+            away_name: string | null;
+            /** Datum */
+            datum: string | null;
+            /** Game Id */
+            game_id: number;
+            /** Home Club Id */
+            home_club_id: number | null;
+            /** Home Goals */
+            home_goals: number | null;
+            /** Home Name */
+            home_name: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -714,6 +822,16 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /**
+         * PanelSlot
+         * @description Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur
+         *     befuellenden Story null, ``absence`` traegt die deutsche Erklaerung.
+         */
+        PanelSlot: {
+            absence: components["schemas"]["Absence"];
+            /** Data */
+            data?: null;
+        };
+        /**
          * ResponseMeta
          * @description Envelope-Meta jeder Response (AD-7): Snapshot-Bezug und Datenstand.
          *
@@ -752,6 +870,19 @@ export interface components {
         SourcesResponse: {
             data: components["schemas"]["SourcesData"] | null;
             meta: components["schemas"]["ResponseMeta"];
+        };
+        /**
+         * TeamForm
+         * @description Form eines Teams: die letzten 5 beendeten Spiele vor diesem Spiel,
+         *     chronologisch (aeltestes zuerst, juengstes rechts am Chip-Band).
+         */
+        TeamForm: {
+            /** Club Id */
+            club_id: number | null;
+            /** Name */
+            name: string | null;
+            /** Spiele */
+            spiele: components["schemas"]["FormEntry"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -934,6 +1065,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GamesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_game_detail_api_games__game_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Kanonische Transfermarkt-game_id */
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameDetailResponse"];
                 };
             };
             /** @description Validation Error */

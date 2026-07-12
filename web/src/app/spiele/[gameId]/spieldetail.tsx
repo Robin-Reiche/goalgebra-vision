@@ -11,23 +11,29 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGameDetail, type GameDetailData } from "@/lib/api/use-games";
 import { cn } from "@/lib/utils";
 
+import { AufstellungenTabSkeleton } from "./aufstellungen-skeleton";
 import { DetailsTab } from "./details-tab";
 import { Spielkopf } from "./spielkopf";
 import { StatistikenTabSkeleton } from "./statistiken-skeleton";
 
-// Statistiken-Tab lazy (next/dynamic): das Chart-Bündel (recharts) bleibt
-// aus dem Seiten-Bundle, bis der Tab-Inhalt gebraucht wird; bis dahin
-// steht das Skeleton in Ziel-Geometrie (kein Layout-Sprung).
+// Chart-Tabs lazy (next/dynamic): die Chart-Bündel (recharts bzw.
+// d3-scale) bleiben aus dem Seiten-Bundle, bis der Tab-Inhalt gebraucht
+// wird; bis dahin steht je ein Skeleton in Ziel-Geometrie (kein
+// Layout-Sprung).
 const StatistikenTab = dynamic(
   () => import("./statistiken-tab").then((modul) => modul.StatistikenTab),
   { loading: () => <StatistikenTabSkeleton /> }
 );
+const AufstellungenTab = dynamic(
+  () => import("./aufstellungen-tab").then((modul) => modul.AufstellungenTab),
+  { loading: () => <AufstellungenTabSkeleton /> }
+);
 
-/** Minimale Fehlergrenze um den lazy geladenen Statistiken-Tab: schlägt
- * der Chunk-Load (oder ein Render-Fehler im Tab) fehl, degradiert nur der
+/** Minimale Fehlergrenze um einen lazy geladenen Tab: schlägt der
+ * Chunk-Load (oder ein Render-Fehler im Tab) fehl, degradiert nur der
  * Tab zur Gapbox, nie die ganze Seite. */
-class StatistikenFehlergrenze extends Component<
-  { children: ReactNode },
+class TabFehlergrenze extends Component<
+  { children: ReactNode; title: string; description: string },
   { fehler: boolean }
 > {
   state = { fehler: false };
@@ -41,8 +47,8 @@ class StatistikenFehlergrenze extends Component<
       return (
         <EmptyState
           className="mt-s4"
-          title="Statistiken nicht ladbar"
-          description="Der Statistiken-Bereich konnte nicht geladen werden. Die Seite neu laden und erneut versuchen."
+          title={this.props.title}
+          description={this.props.description}
         />
       );
     }
@@ -137,15 +143,20 @@ function GeladenesDetail({ data }: { data: GameDetailData }) {
           <DetailsTab data={data} />
         </TabsContent>
         <TabsContent value="statistiken" className="mt-s6">
-          <StatistikenFehlergrenze>
+          <TabFehlergrenze
+            title="Statistiken nicht ladbar"
+            description="Der Statistiken-Bereich konnte nicht geladen werden. Die Seite neu laden und erneut versuchen."
+          >
             <StatistikenTab data={data} />
-          </StatistikenFehlergrenze>
+          </TabFehlergrenze>
         </TabsContent>
         <TabsContent value="aufstellungen" className="mt-s6">
-          <AbsencePanel
-            title="Noch keine Aufstellungen"
-            erklaerung={data.aufstellungen.absence.erklaerung}
-          />
+          <TabFehlergrenze
+            title="Aufstellungen nicht ladbar"
+            description="Der Aufstellungen-Bereich konnte nicht geladen werden. Die Seite neu laden und erneut versuchen."
+          >
+            <AufstellungenTab data={data} />
+          </TabFehlergrenze>
         </TabsContent>
         <TabsContent value="vorhersage" className="mt-s6">
           <AbsencePanel

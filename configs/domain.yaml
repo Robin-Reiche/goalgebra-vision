@@ -151,6 +151,9 @@ dq:
       # Momentum (Story 2.4): genau ein Wert je Spiel und Minute.
       - table: stats.game_momentum
         key_columns: [game_id, minute]
+      # Aufstellungen (Story 2.5): genau eine Zeile je Spiel und Spieler.
+      - table: stats.game_lineup
+        key_columns: [game_id, player_id]
   # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
   # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
   # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).

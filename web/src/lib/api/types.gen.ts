@@ -249,6 +249,88 @@ export interface components {
             /** Verfuegbar */
             verfuegbar?: string | null;
         };
+        /**
+         * AufstellungSpieler
+         * @description Ein Startelf-Spieler auf der Spielfeld-Grafik.
+         *
+         *     x/y sind kanonische Pitch-Koordinaten aus dem Build (105 x 68 Meter,
+         *     Ursprung unten links, match-absolut, AR-14) — die API rechnet nichts
+         *     um. x/y null heisst keine ableitbare Position: das UI rendert den
+         *     Spieler in einer Restreihe, nie an erfundener Stelle.
+         *     ``angriffsrichtung`` weist die Konvention der Grafik je Zeile aus
+         *     (Heim greift nach rechts an). ``rating`` ist ein typisiertes
+         *     Absence-Objekt (AR-11): Epic 4 fuellt den vorgesehenen Chip-Slot am
+         *     Marker ohne UI-Umbau.
+         */
+        AufstellungSpieler: {
+            /** Angriffsrichtung */
+            angriffsrichtung: ("rechts" | "links") | null;
+            /** Kapitaen */
+            kapitaen: boolean;
+            /** Name */
+            name: string | null;
+            /** Nummer */
+            nummer: number | null;
+            /** Player Id */
+            player_id: number | null;
+            /** Position Label */
+            position_label: string | null;
+            rating: components["schemas"]["Absence"];
+            /** X */
+            x: number | null;
+            /** Y */
+            y: number | null;
+        };
+        /**
+         * AufstellungenData
+         * @description Aufstellungen beider Teams: Formation (TM-Freitext wie "4-2-3-1"),
+         *     Startelf mit Pitch-Koordinaten, Bank mit Einwechselminuten, Herkunft.
+         */
+        AufstellungenData: {
+            /** Bank Auswaerts */
+            bank_auswaerts: components["schemas"]["BankSpieler"][];
+            /** Bank Heim */
+            bank_heim: components["schemas"]["BankSpieler"][];
+            /** Formation Auswaerts */
+            formation_auswaerts: string | null;
+            /** Formation Heim */
+            formation_heim: string | null;
+            /** Quelle */
+            quelle: string;
+            /** Startelf Auswaerts */
+            startelf_auswaerts: components["schemas"]["AufstellungSpieler"][];
+            /** Startelf Heim */
+            startelf_heim: components["schemas"]["AufstellungSpieler"][];
+        };
+        /**
+         * AufstellungenSlot
+         * @description Aufstellungen-Slot (Absence-Vertrag): genau eines von data/absence.
+         */
+        AufstellungenSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["AufstellungenData"] | null;
+        };
+        /**
+         * BankSpieler
+         * @description Ein Bank-Spieler unter der Grafik; ``einwechsel_minute`` kommt aus
+         *     stats.game_event (Wechsel-Zeilen via player_in_id), null heisst nicht
+         *     eingewechselt oder unbekannt, nie 0 (AR-17).
+         */
+        BankSpieler: {
+            /** Einwechsel Minute */
+            einwechsel_minute: number | null;
+            /** Kapitaen */
+            kapitaen: boolean;
+            /** Name */
+            name: string | null;
+            /** Nummer */
+            nummer: number | null;
+            /** Player Id */
+            player_id: number | null;
+            /** Position Label */
+            position_label: string | null;
+            rating: components["schemas"]["Absence"];
+        };
         /** CoverageData */
         CoverageData: {
             /** Rows */
@@ -387,7 +469,7 @@ export interface components {
          *     typisierten Panel-Slots der Tabs (Absence-Vertrag).
          */
         GameDetailData: {
-            aufstellungen: components["schemas"]["PanelSlot"];
+            aufstellungen: components["schemas"]["AufstellungenSlot"];
             /** Datum */
             datum: string | null;
             form_auswaerts: components["schemas"]["TeamForm"];
@@ -862,16 +944,6 @@ export interface components {
             minute: number;
             /** Spieler Name */
             spieler_name: string | null;
-        };
-        /**
-         * PanelSlot
-         * @description Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur
-         *     befuellenden Story null, ``absence`` traegt die deutsche Erklaerung.
-         */
-        PanelSlot: {
-            absence: components["schemas"]["Absence"];
-            /** Data */
-            data?: null;
         };
         /**
          * ResponseMeta

@@ -313,11 +313,26 @@ STATS_SOURCE_FAILED_TEXT = (
 )
 LINEUPS_NOT_COVERED_TEXT = (
     "Für dieses Spiel sind noch keine Aufstellungen im Datenbestand: "
-    "die Befüllung folgt in einer späteren Ausbaustufe."
+    "der Aufstellungs-Backfill läuft schrittweise, spätere Datenstände "
+    "können sie ergänzen."
 )
-LINEUPS_NOT_COVERED_TEXT_ANSTEHEND = (
-    "Die Aufstellungen werden erst kurz vor Anpfiff bekannt: für dieses "
-    "Spiel liegen noch keine vor."
+# Anstehende Spiele (Story 2.5): kein leeres Spielfeld, sondern die
+# typisierte no_prediction-Absence — die Aufstellungs-Prognose folgt in
+# Epic 7 und füllt den Slot ohne UI-Umbau.
+LINEUPS_NO_PREDICTION_TEXT = (
+    "Die Aufstellungen werden erst kurz vor Anpfiff bekannt: eine "
+    "Aufstellungs-Prognose folgt in einer späteren Ausbaustufe."
+)
+LINEUPS_SOURCE_FAILED_TEXT = (
+    "Für dieses Spiel liegen Aufstellungen im Datenbestand, sie lassen "
+    "sich aber nicht lesen. Ein neuer Build (squadvector-pipeline build) "
+    "schreibt den Bestand neu."
+)
+# Rating je Aufstellungs-Spieler (AR-11): typisiertes Absence-Objekt, bis
+# Epic 4 das SV-Rating liefert — der Chip-Slot am Marker bleibt vorgesehen.
+RATING_ABSENCE_TEXT = (
+    "SV-Rating folgt: die Spieler-Bewertung entsteht in einer späteren "
+    "Ausbaustufe."
 )
 # Timeline-Absence-Texte (Story 2.4): statusabhängig wie die Statistiken.
 # Anstehende Spiele bekommen laut UI gar keine Timeline-Sektion — die API
@@ -355,12 +370,73 @@ class GameWeather(BaseModel):
     quelle: str | None
 
 
-class PanelSlot(BaseModel):
-    """Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur
-    befuellenden Story null, ``absence`` traegt die deutsche Erklaerung."""
+# --- Aufstellungen (Story 2.5): Pitch-Slots, Bank, Wechselminuten -----------
 
-    data: None = None
-    absence: Absence
+
+class AufstellungSpieler(BaseModel):
+    """Ein Startelf-Spieler auf der Spielfeld-Grafik.
+
+    x/y sind kanonische Pitch-Koordinaten aus dem Build (105 x 68 Meter,
+    Ursprung unten links, match-absolut, AR-14) — die API rechnet nichts
+    um. x/y null heisst keine ableitbare Position: das UI rendert den
+    Spieler in einer Restreihe, nie an erfundener Stelle.
+    ``angriffsrichtung`` weist die Konvention der Grafik je Zeile aus
+    (Heim greift nach rechts an). ``rating`` ist ein typisiertes
+    Absence-Objekt (AR-11): Epic 4 fuellt den vorgesehenen Chip-Slot am
+    Marker ohne UI-Umbau."""
+
+    player_id: int | None
+    name: str | None
+    nummer: int | None
+    kapitaen: bool
+    position_label: str | None
+    x: float | None
+    y: float | None
+    angriffsrichtung: Literal["rechts", "links"] | None
+    rating: Absence
+
+
+class BankSpieler(BaseModel):
+    """Ein Bank-Spieler unter der Grafik; ``einwechsel_minute`` kommt aus
+    stats.game_event (Wechsel-Zeilen via player_in_id), null heisst nicht
+    eingewechselt oder unbekannt, nie 0 (AR-17)."""
+
+    player_id: int | None
+    name: str | None
+    nummer: int | None
+    kapitaen: bool
+    position_label: str | None
+    einwechsel_minute: int | None
+    rating: Absence
+
+
+class AufstellungenData(BaseModel):
+    """Aufstellungen beider Teams: Formation (TM-Freitext wie "4-2-3-1"),
+    Startelf mit Pitch-Koordinaten, Bank mit Einwechselminuten, Herkunft."""
+
+    formation_heim: str | None
+    formation_auswaerts: str | None
+    startelf_heim: list[AufstellungSpieler]
+    startelf_auswaerts: list[AufstellungSpieler]
+    bank_heim: list[BankSpieler]
+    bank_auswaerts: list[BankSpieler]
+    quelle: str
+
+
+class AufstellungenSlot(BaseModel):
+    """Aufstellungen-Slot (Absence-Vertrag): genau eines von data/absence."""
+
+    data: AufstellungenData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "AufstellungenSlot":
+        # Absence-Vertrag (AD-7) erzwungen im Schema: nie beides, nie keines.
+        if (self.data is None) == (self.absence is None):
+            raise ValueError(
+                "AufstellungenSlot braucht genau eines von data/absence."
+            )
+        return self
 
 
 # --- Match-Statistiken (Story 2.3): Perioden mit Kategorien-Reihen ----------
@@ -549,7 +625,7 @@ class GameDetailData(BaseModel):
     timeline: TimelineSlot
     # null heisst: Sektion ausblenden (FR-8), bewusst keine Absence.
     momentum: MomentumData | None
-    aufstellungen: PanelSlot
+    aufstellungen: AufstellungenSlot
     vorhersage: VorhersageSlot
 
 
@@ -1504,6 +1580,204 @@ def _timeline_slot(
     return TimelineSlot(absence=Absence(code="not_covered", erklaerung=erklaerung))
 
 
+_LINEUP_TYPEN = ("startelf", "bank")
+
+
+def _rating_absence() -> Absence:
+    """Rating-Absence je Spieler (AR-11): Epic 4 fuellt data ohne UI-Umbau."""
+    return Absence(code="no_prediction", erklaerung=RATING_ABSENCE_TEXT)
+
+
+def _aufstellungen_data(
+    rows: list[tuple],
+    formationen: tuple[Any, Any],
+    wechsel_minuten: dict[int, int],
+) -> AufstellungenData:
+    """AufstellungenData aus stats.game_lineup-Zeilen (mit Namens-Join).
+
+    Unfug (unbekannter typ, fehlende Herkunft, kaputte Zellen) wirft
+    ValueError/TypeError — der Aufrufer degradiert dann nur den Slot
+    (source_failed), nie die Seite. Zeilen ohne Heim/Auswaerts-Zuordnung
+    werden uebersprungen (keiner Seite zuordenbar, AR-5: nie geraten);
+    Koordinaten ausserhalb von [0,105]x[0,68] werden NULL (Restreihe),
+    nie erfunden.
+    """
+    startelf: dict[bool, list[AufstellungSpieler]] = {True: [], False: []}
+    bank: dict[bool, list[BankSpieler]] = {True: [], False: []}
+    quellen: list[str] = []
+    gesehen: set[tuple[bool, int]] = set()
+    for row in rows:
+        (
+            player_id, name, heim, typ, position_label, nummer, kapitaen,
+            x, y, angriffsrichtung, quelle,
+        ) = row
+        if typ not in _LINEUP_TYPEN:
+            raise ValueError(f"unbekannter Aufstellungs-Typ {typ!r}")
+        if quelle is None:
+            raise ValueError("Aufstellungszeile ohne Herkunfts-Angabe")
+        if str(quelle) not in quellen:
+            quellen.append(str(quelle))
+        if heim is None:
+            continue  # Seite unbekannt: auf keiner Haelfte darstellbar
+        pid = None if player_id is None else int(player_id)
+        # Duplikat-Guard (keep first): doppelte Snapshot-Zeilen desselben
+        # Spielers je Seite erzeugen sonst doppelte Marker und doppelte
+        # React-Keys — das DQ-Gate schuetzt den Build, nicht das Serving.
+        if pid is not None:
+            schluessel = (bool(heim), pid)
+            if schluessel in gesehen:
+                continue
+            gesehen.add(schluessel)
+        nummer_int = None if nummer is None else int(nummer)
+        if typ == "bank":
+            bank[bool(heim)].append(
+                BankSpieler(
+                    player_id=pid,
+                    name=None if name is None else str(name),
+                    nummer=nummer_int,
+                    kapitaen=bool(kapitaen),
+                    position_label=position_label,
+                    einwechsel_minute=(
+                        wechsel_minuten.get(pid) if pid is not None else None
+                    ),
+                    rating=_rating_absence(),
+                )
+            )
+            continue
+        x_f = _finite_or_none(x)
+        y_f = _finite_or_none(y)
+        # Unfug-Koordinate (I/O-Matrix): ausserhalb des kanonischen
+        # Wertebereichs wird das Paar NULL (Restreihe), nie geklemmt
+        # serviert — der Build haette geklemmt, der Bestand ist unplausibel.
+        if (
+            x_f is None
+            or y_f is None
+            or not 0 <= x_f <= 105
+            or not 0 <= y_f <= 68
+        ):
+            x_f = None
+            y_f = None
+        richtung = angriffsrichtung if angriffsrichtung in ("rechts", "links") else None
+        startelf[bool(heim)].append(
+            AufstellungSpieler(
+                player_id=pid,
+                name=None if name is None else str(name),
+                nummer=nummer_int,
+                kapitaen=bool(kapitaen),
+                position_label=position_label,
+                x=x_f,
+                y=y_f,
+                angriffsrichtung=richtung,
+                rating=_rating_absence(),
+            )
+        )
+    # Stabile Reihenfolge: Startelf je Team vom eigenen Tor zur Spitze —
+    # Heim (greift nach rechts an) aufsteigend nach x, Auswaerts gespiegelt
+    # absteigend nach x; Restreihe ohne Koordinate zuletzt. Die Grafik
+    # positioniert ohnehin ueber x/y, die Reihenfolge traegt die sr-only-
+    # Datentabelle; Bank nach Nummer.
+    for seite in (True, False):
+        faktor = 1.0 if seite else -1.0
+        startelf[seite].sort(
+            key=lambda s, faktor=faktor: (
+                s.x is None,
+                faktor * (s.x if s.x is not None else 0.0),
+                s.y if s.y is not None else 0.0,
+                s.nummer if s.nummer is not None else 1000,
+            )
+        )
+        bank[seite].sort(
+            key=lambda s: (
+                s.nummer is None,
+                s.nummer if s.nummer is not None else 0,
+                s.player_id if s.player_id is not None else 0,
+            )
+        )
+    return AufstellungenData(
+        formation_heim=None if formationen[0] is None else str(formationen[0]),
+        formation_auswaerts=None if formationen[1] is None else str(formationen[1]),
+        startelf_heim=startelf[True],
+        startelf_auswaerts=startelf[False],
+        bank_heim=bank[True],
+        bank_auswaerts=bank[False],
+        quelle=", ".join(quellen),
+    )
+
+
+def _aufstellungen_slot(
+    data: AufstellungenData | None,
+    kaputt: bool,
+    verfuegbar: str | None,
+    status: str,
+) -> AufstellungenSlot:
+    """Aufstellungen-Slot: data nur mit mindestens einer Startelf-Zeile,
+    sonst statusabhaengige Absence — eine reine Bank (keine Startelf im
+    Bestand) waere ein leeres Spielfeld, nie eine "Aufstellung".
+
+    Kaputter Bestand wird ehrlich als source_failed ausgewiesen; anstehende
+    Spiele bekommen no_prediction (Aufstellungs-Prognose folgt, Epic 7),
+    sonst not_covered mit der Zeile "Verfügbar: …" (UX-DR3).
+    """
+    if data is not None and (data.startelf_heim or data.startelf_auswaerts):
+        return AufstellungenSlot(data=data)
+    if kaputt:
+        return AufstellungenSlot(
+            absence=Absence(
+                code="source_failed", erklaerung=LINEUPS_SOURCE_FAILED_TEXT
+            )
+        )
+    if status == "anstehend":
+        return AufstellungenSlot(
+            absence=Absence(
+                code="no_prediction", erklaerung=LINEUPS_NO_PREDICTION_TEXT
+            )
+        )
+    return AufstellungenSlot(
+        absence=Absence(
+            code="not_covered",
+            erklaerung=LINEUPS_NOT_COVERED_TEXT,
+            verfuegbar=verfuegbar,
+        )
+    )
+
+
+# Memo der "Verfügbar: …"-Zeile fuer den Aufstellungen-Slot je Snapshot:
+# der DISTINCT-Scan ueber stats.game_lineup (Millionen Zeilen) ist zu teuer
+# fuer jeden Request. Genau ein Eintrag (der aktive Snapshot, dessen
+# Bestand unveraenderlich ist) — ein Snapshot-Wechsel verdraengt den alten
+# Schluessel.
+_LINEUPS_VERFUEGBAR_MEMO: dict[str | None, str | None] = {}
+
+
+def _lineups_verfuegbar(
+    con: duckdb.DuckDBPyConnection, snapshot_id: str | None
+) -> str | None:
+    """Verfuegbar-Zeile (UX-DR3) der Ligen/Saisons mit Lineup-Zeilen im
+    Snapshot, memoisiert je snapshot_id (siehe _LINEUPS_VERFUEGBAR_MEMO).
+    """
+    if snapshot_id in _LINEUPS_VERFUEGBAR_MEMO:
+        return _LINEUPS_VERFUEGBAR_MEMO[snapshot_id]
+    try:
+        rows = con.execute(
+            """
+            SELECT DISTINCT
+                   coalesce(c.name, g.competition_id) AS liga,
+                   g.season
+            FROM stats.game_lineup gl
+            JOIN core.game g ON g.game_id = gl.game_id
+            LEFT JOIN core.competition c
+              ON c.code = g.competition_id
+            ORDER BY liga, g.season
+            """
+        ).fetchall()
+    except (duckdb.CatalogException, duckdb.BinderException):
+        rows = []
+    zeile = _verfuegbar_zeile(rows)
+    _LINEUPS_VERFUEGBAR_MEMO.clear()
+    _LINEUPS_VERFUEGBAR_MEMO[snapshot_id] = zeile
+    return zeile
+
+
 def _momentum_data(
     rows: list[tuple], events: list[TimelineEvent]
 ) -> MomentumData | None:
@@ -1682,6 +1956,45 @@ def get_game_detail(
                 ).fetchall()
             except (duckdb.CatalogException, duckdb.BinderException):
                 momentum_rows = []
+            # Formationen (Story 2.5) einzeln abfangen: die Spalten sind neu
+            # in core.game — ein Alt-Snapshot ohne sie verliert nur die
+            # Formations-Anzeige, nie die Spielkopf-Abfrage oben.
+            try:
+                formation_row = con.execute(
+                    "SELECT home_formation, away_formation FROM core.game "
+                    "WHERE game_id = ?",
+                    [game_id],
+                ).fetchone()
+            except (duckdb.CatalogException, duckdb.BinderException):
+                formation_row = None
+            # Aufstellungen (Story 2.5) einzeln abfangen: ein Alt-Snapshot
+            # ohne stats.game_lineup degradiert nur den Aufstellungen-Slot
+            # zur Absence, nie die Seite.
+            try:
+                lineup_rows = con.execute(
+                    """
+                    SELECT l.player_id, p.name, l.heim, l.typ,
+                           l.position_label, l.nummer, l.kapitaen,
+                           l.x, l.y, l.angriffsrichtung, l.quelle
+                    FROM stats.game_lineup l
+                    LEFT JOIN core.player p ON p.player_id = l.player_id
+                    WHERE l.game_id = ?
+                    ORDER BY l.typ, l.heim DESC, l.nummer NULLS LAST,
+                             l.player_id
+                    """,
+                    [game_id],
+                ).fetchall()
+            except (duckdb.CatalogException, duckdb.BinderException):
+                lineup_rows = []
+            # "Verfügbar: …" fuer den Aufstellungen-Slot (UX-DR3), nie fuer
+            # anstehende Spiele (deren Prognose-Text steht allein). Auch
+            # mit Lineup-Zeilen holen: der zusammengesetzte Slot kann
+            # trotzdem leer enden (nur Bank, alle Zeilen uebersprungen)
+            # und faellt dann in die Absence — memoisiert je Snapshot ist
+            # das nach dem ersten Request praktisch gratis.
+            lineups_verfuegbar: str | None = None
+            if row[2] not in (None, "anstehend"):
+                lineups_verfuegbar = _lineups_verfuegbar(con, state.snapshot_id)
             # H2H: die letzten 5 frueheren Duelle (beide Orientierungen, nur
             # beendete Spiele mit beiden Endstaenden, wie _team_form),
             # weniger als 5 ohne Auffuellung. "Frueher" heisst date <=
@@ -1762,20 +2075,17 @@ def get_game_detail(
         ]
         # Statusabhaengig sind nur die Texte (Design Note): der Code bleibt
         # not_covered. Statistiken fuellt Story 2.3 (der Text greift nur noch
-        # ohne match_stats-Zeilen), Aufstellungen folgt 2.5, Vorhersage Epic 5.
-        # 'live' bekommt bei den Statistiken einen eigenen Text (das Spiel
-        # laeuft noch), die Aufstellungen teilen sich den beendet-Text.
+        # ohne match_stats-Zeilen), Vorhersage folgt Epic 5. 'live' bekommt
+        # bei den Statistiken einen eigenen Text (das Spiel laeuft noch);
+        # die Aufstellungs-Absencen entscheidet _aufstellungen_slot.
         if spiel.status == "anstehend":
             stats_text = STATS_NOT_COVERED_TEXT_ANSTEHEND
-            lineups_text = LINEUPS_NOT_COVERED_TEXT_ANSTEHEND
             timeline_text = TIMELINE_NOT_COVERED_TEXT_ANSTEHEND
         elif spiel.status == "live":
             stats_text = STATS_NOT_COVERED_TEXT_LIVE
-            lineups_text = LINEUPS_NOT_COVERED_TEXT
             timeline_text = TIMELINE_NOT_COVERED_TEXT_LIVE
         else:
             stats_text = STATS_NOT_COVERED_TEXT
-            lineups_text = LINEUPS_NOT_COVERED_TEXT
             timeline_text = TIMELINE_NOT_COVERED_TEXT
         # Kaputte Event-Zeilen degradieren nur den Timeline-Slot (source_
         # failed) und ziehen keine Tor-Marker in die Momentum-Reihe.
@@ -1790,6 +2100,36 @@ def get_game_detail(
             momentum = _momentum_data(momentum_rows, timeline_events)
         except (ValueError, TypeError):
             momentum = None
+        # Einwechselminuten (Story 2.5) aus den Wechsel-Events (nie aus den
+        # Lineups): erste bekannte Minute je eingewechseltem Spieler. Eine
+        # kaputte Timeline liefert leere Events — Bank ohne Minute (NULL,
+        # nie 0), der Aufstellungen-Slot bleibt intakt.
+        wechsel_minuten: dict[int, int] = {}
+        for event in timeline_events:
+            if (
+                event.typ == "wechsel"
+                and event.spieler_ein is not None
+                and event.spieler_ein.player_id is not None
+                and event.minute is not None
+            ):
+                wechsel_minuten.setdefault(
+                    event.spieler_ein.player_id, event.minute
+                )
+        # Kaputte Aufstellungszeilen degradieren nur den Slot (source_failed).
+        lineups_kaputt = False
+        try:
+            aufstellungen_data = (
+                _aufstellungen_data(
+                    lineup_rows,
+                    formation_row if formation_row is not None else (None, None),
+                    wechsel_minuten,
+                )
+                if lineup_rows
+                else None
+            )
+        except (ValueError, TypeError):
+            aufstellungen_data = None
+            lineups_kaputt = True
         data = GameDetailData(
             spiel=spiel,
             wettbewerb_code=None if row[12] is None else str(row[12]),
@@ -1808,8 +2148,11 @@ def get_game_detail(
             ),
             timeline=_timeline_slot(timeline_events, timeline_kaputt, timeline_text),
             momentum=momentum,
-            aufstellungen=PanelSlot(
-                absence=Absence(code="not_covered", erklaerung=lineups_text)
+            aufstellungen=_aufstellungen_slot(
+                aufstellungen_data,
+                lineups_kaputt,
+                lineups_verfuegbar,
+                spiel.status,
             ),
             vorhersage=VorhersageSlot(
                 absence=Absence(code="no_prediction", erklaerung=NO_PREDICTION_TEXT)

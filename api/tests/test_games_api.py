@@ -42,6 +42,8 @@ def _make_games_snapshot(
     with_match_stats=True,
     with_events=True,
     with_momentum=True,
+    with_formations=True,
+    with_lineups=True,
 ):
     """Fixture nach dem _make_snapshot-Muster, erweitert um Spieldaten.
 
@@ -59,7 +61,13 @@ def _make_games_snapshot(
     (transfermarkt, flache Minuten) plus stats.game_momentum fuer 1001
     (eigene-berechnung) und 8106 (sofascore-graph ohne Events);
     ``with_events=False``/``with_momentum=False`` bauen Alt-Snapshots ohne
-    die jeweilige Tabelle.
+    die jeweilige Tabelle. Story 2.5: core.game traegt Formationen fuer
+    1001 (``with_formations=False`` baut den Alt-Snapshot ohne die zwei
+    Spalten), stats.game_lineup traegt fuer 1001 Startelf (inkl. einer
+    Restreihen-Zeile mit x/y NULL und einem Spieler ohne core.player-
+    Eintrag), Bank (504 wird laut Event 1001_002 in Minute 78
+    eingewechselt) und Kapitaene (``with_lineups=False`` baut den
+    Alt-Snapshot ohne die Tabelle).
     """
     snap_dir = data_dir / "snapshots" / version
     (snap_dir / "models").mkdir(parents=True)
@@ -98,62 +106,80 @@ def _make_games_snapshot(
                 "status VARCHAR, minute_period BIGINT, minute BIGINT, "
                 "minute_added BIGINT"
             )
+        if with_new_columns and with_formations:
+            # Formationen (Story 2.5): mit with_formations=False entsteht
+            # der Alt-Snapshot ohne die zwei neuen Spalten.
+            columns += ", home_formation VARCHAR, away_formation VARCHAR"
         con.execute(f"CREATE TABLE core.game ({columns})")
         if not with_new_columns:
             return snap_dir
+        games_rows = [
+            # Beendet, 15:30 Berlin; Formationen fuer den Aufstellungen-Slot.
+            [1001, "L1", 2025, "33. Spieltag", "2026-05-09", 27, 15,
+             "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+             2, 1, "2026-05-09 13:30:00", "beendet", None, None, None,
+             "4-2-3-1", "3-4-3"],
+            # Berlin-Mitternachts-Rand: 22:30 UTC am 08.05. = 00:30 Berlin am 09.05.
+            [1002, "L1", 2025, "33. Spieltag", "2026-05-08", 16, 24,
+             "Borussia Dortmund", "VfB Stuttgart", "domestic_league",
+             None, None, "2026-05-08 22:30:00", "anstehend", None, None, None,
+             None, None],
+            # Gegenprobe: 22:30 UTC am 09.05. = 00:30 Berlin am 10.05. — nicht im Tag.
+            [1003, "L1", 2025, "34. Spieltag", "2026-05-09", 24, 16,
+             "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
+             None, None, "2026-05-09 22:30:00", "anstehend", None, None, None,
+             None, None],
+            # Live mit Minuten-Tupel und aktuellem Spielstand.
+            [2001, "GB1", 2025, "Matchday 36", "2026-05-09", 281, 31,
+             "Manchester City", "Liverpool", "domestic_league",
+             1, 0, "2026-05-09 14:00:00", "live", 2, 72, None, None, None],
+            # TM-historisch ohne Anstosszeit (kickoff NULL, nie 00:00).
+            [3001, "FR1", 2025, "Journée 33", "2026-05-09", 583, 162,
+             "Paris Saint-Germain", "AS Monaco", "domestic_league",
+             None, None, None, "anstehend", None, None, None, None, None],
+            # Unkonfigurierter Wettbewerb fuer die Alphabet-Reihenfolge.
+            [4001, "ES1", 2025, "Jornada 35", "2026-05-09", 418, 131,
+             "Real Madrid", "FC Barcelona", "domestic_league",
+             3, 3, "2026-05-09 19:00:00", "beendet", None, None, None,
+             None, None],
+            # Juengster Spieltag im Snapshot: 16.05. (Berlin).
+            [9001, "L1", 2025, "34. Spieltag", "2026-05-16", 27, 15,
+             "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+             None, None, "2026-05-16 13:30:00", "anstehend", None, None, None,
+             None, None],
+            # Sechs beendete Duelle Bayern-Leverkusen (beide
+            # Orientierungen) vor dem 09.05.2026: H2H nimmt die
+            # juengsten 5, das aelteste (8101) faellt raus.
+            [8101, "L1", 2023, "29. Spieltag", "2024-04-13", 15, 27,
+             "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
+             0, 3, "2024-04-13 13:30:00", "beendet", None, None, None,
+             None, None],
+            [8102, "L1", 2024, "5. Spieltag", "2024-09-28", 27, 15,
+             "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+             1, 1, "2024-09-28 16:30:00", "beendet", None, None, None,
+             None, None],
+            [8103, "L1", 2024, "22. Spieltag", "2025-02-15", 15, 27,
+             "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
+             0, 0, "2025-02-15 14:30:00", "beendet", None, None, None,
+             None, None],
+            [8104, "L1", 2024, "28. Spieltag", "2025-04-06", 27, 15,
+             "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+             2, 1, "2025-04-06 15:30:00", "beendet", None, None, None,
+             None, None],
+            [8105, "L1", 2025, "1. Spieltag", "2025-08-23", 15, 27,
+             "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
+             2, 2, "2025-08-23 13:30:00", "beendet", None, None, None,
+             None, None],
+            [8106, "L1", 2025, "12. Spieltag", "2025-11-30", 27, 15,
+             "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+             4, 0, "2025-11-30 16:30:00", "beendet", None, None, None,
+             None, None],
+        ]
+        if not with_formations:
+            games_rows = [row[:17] for row in games_rows]
+        platzhalter = ", ".join("?" for _ in games_rows[0])
         con.executemany(
-            "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                # Beendet, 15:30 Berlin.
-                [1001, "L1", 2025, "33. Spieltag", "2026-05-09", 27, 15,
-                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 2, 1, "2026-05-09 13:30:00", "beendet", None, None, None],
-                # Berlin-Mitternachts-Rand: 22:30 UTC am 08.05. = 00:30 Berlin am 09.05.
-                [1002, "L1", 2025, "33. Spieltag", "2026-05-08", 16, 24,
-                 "Borussia Dortmund", "VfB Stuttgart", "domestic_league",
-                 None, None, "2026-05-08 22:30:00", "anstehend", None, None, None],
-                # Gegenprobe: 22:30 UTC am 09.05. = 00:30 Berlin am 10.05. — nicht im Tag.
-                [1003, "L1", 2025, "34. Spieltag", "2026-05-09", 24, 16,
-                 "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
-                 None, None, "2026-05-09 22:30:00", "anstehend", None, None, None],
-                # Live mit Minuten-Tupel und aktuellem Spielstand.
-                [2001, "GB1", 2025, "Matchday 36", "2026-05-09", 281, 31,
-                 "Manchester City", "Liverpool", "domestic_league",
-                 1, 0, "2026-05-09 14:00:00", "live", 2, 72, None],
-                # TM-historisch ohne Anstosszeit (kickoff NULL, nie 00:00).
-                [3001, "FR1", 2025, "Journée 33", "2026-05-09", 583, 162,
-                 "Paris Saint-Germain", "AS Monaco", "domestic_league",
-                 None, None, None, "anstehend", None, None, None],
-                # Unkonfigurierter Wettbewerb fuer die Alphabet-Reihenfolge.
-                [4001, "ES1", 2025, "Jornada 35", "2026-05-09", 418, 131,
-                 "Real Madrid", "FC Barcelona", "domestic_league",
-                 3, 3, "2026-05-09 19:00:00", "beendet", None, None, None],
-                # Juengster Spieltag im Snapshot: 16.05. (Berlin).
-                [9001, "L1", 2025, "34. Spieltag", "2026-05-16", 27, 15,
-                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 None, None, "2026-05-16 13:30:00", "anstehend", None, None, None],
-                # Sechs beendete Duelle Bayern-Leverkusen (beide
-                # Orientierungen) vor dem 09.05.2026: H2H nimmt die
-                # juengsten 5, das aelteste (8101) faellt raus.
-                [8101, "L1", 2023, "29. Spieltag", "2024-04-13", 15, 27,
-                 "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
-                 0, 3, "2024-04-13 13:30:00", "beendet", None, None, None],
-                [8102, "L1", 2024, "5. Spieltag", "2024-09-28", 27, 15,
-                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 1, 1, "2024-09-28 16:30:00", "beendet", None, None, None],
-                [8103, "L1", 2024, "22. Spieltag", "2025-02-15", 15, 27,
-                 "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
-                 0, 0, "2025-02-15 14:30:00", "beendet", None, None, None],
-                [8104, "L1", 2024, "28. Spieltag", "2025-04-06", 27, 15,
-                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 2, 1, "2025-04-06 15:30:00", "beendet", None, None, None],
-                [8105, "L1", 2025, "1. Spieltag", "2025-08-23", 15, 27,
-                 "Bayer 04 Leverkusen", "FC Bayern München", "domestic_league",
-                 2, 2, "2025-08-23 13:30:00", "beendet", None, None, None],
-                [8106, "L1", 2025, "12. Spieltag", "2025-11-30", 27, 15,
-                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 4, 0, "2025-11-30 16:30:00", "beendet", None, None, None],
-            ],
+            f"INSERT INTO core.game VALUES ({platzhalter})", games_rows
         )
         # Vereinsregister fuers Stadion im Spielkopf (LEFT JOIN, Story 2.2).
         con.execute(
@@ -245,6 +271,38 @@ def _make_games_snapshot(
                 # 8106: graph-Fallback ohne Event-Zeilen (Marker leer).
                 "(8106, 1, 5, 'sofascore'), "
                 "(8106, 90.5, -35, 'sofascore')"
+            )
+        if with_lineups:
+            con.execute(
+                "CREATE TABLE stats.game_lineup (game_id BIGINT, "
+                "player_id BIGINT, club_id BIGINT, heim BOOLEAN, "
+                "typ VARCHAR, position_label VARCHAR, nummer BIGINT, "
+                "kapitaen BOOLEAN, x DOUBLE, y DOUBLE, "
+                "angriffsrichtung VARCHAR, quelle VARCHAR)"
+            )
+            con.execute(
+                "INSERT INTO stats.game_lineup VALUES "
+                # Heim-Startelf (verkuerzt): 510 ohne core.player-Eintrag im
+                # Tor (LEFT-JOIN-Miss, Name bleibt null), Kane als Kapitaen.
+                "(1001, 510, 27, TRUE, 'startelf', 'Goalkeeper', 1, FALSE, "
+                "5.25, 34.0, 'rechts', 'transfermarkt'), "
+                "(1001, 503, 27, TRUE, 'startelf', 'Attacking Midfield', 42, "
+                "FALSE, 36.75, 22.67, 'rechts', 'transfermarkt'), "
+                "(1001, 501, 27, TRUE, 'startelf', 'Centre-Forward', 9, "
+                "TRUE, 47.25, 34.0, 'rechts', 'transfermarkt'), "
+                # Restreihen-Fall: Startelf ohne ableitbare Koordinate
+                "(1001, 512, 27, TRUE, 'startelf', 'Mystery Role', 30, "
+                "FALSE, NULL, NULL, 'rechts', 'transfermarkt'), "
+                # Heim-Bank: 504 wird laut Event 1001_002 in Minute 78
+                # eingewechselt.
+                "(1001, 504, 27, TRUE, 'bank', 'Attacking Midfield', 25, "
+                "FALSE, NULL, NULL, 'rechts', 'transfermarkt'), "
+                # Auswaerts: gespiegelte Koordinaten, Angriffsrichtung links.
+                "(1001, 601, 15, FALSE, 'startelf', 'Defensive Midfield', "
+                "34, TRUE, 78.75, 34.0, 'links', 'transfermarkt'), "
+                # Auswaerts-Bank ohne Einwechslung: Minute bleibt NULL.
+                "(1001, 610, 15, FALSE, 'bank', 'Centre-Forward', 40, "
+                "FALSE, NULL, NULL, 'links', 'transfermarkt')"
             )
         if with_match_stats:
             con.execute(
@@ -443,16 +501,19 @@ def test_dst_shortened_berlin_day_bucketing(isolated_data_dir):
     )
     try:
         con.executemany(
-            "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO core.game VALUES "
+            "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 # 21:30 UTC = 23:30 Berlin (CEST): noch im 29.03.
                 [5001, "L1", 2025, "27. Spieltag", "2026-03-29", 27, 15,
                  "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 None, None, "2026-03-29 21:30:00", "anstehend", None, None, None],
+                 None, None, "2026-03-29 21:30:00", "anstehend", None, None, None,
+                 None, None],
                 # 22:30 UTC = 00:30 Berlin am 30.03.: nicht mehr im Tag.
                 [5002, "L1", 2025, "27. Spieltag", "2026-03-29", 24, 16,
                  "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
-                 None, None, "2026-03-29 22:30:00", "anstehend", None, None, None],
+                 None, None, "2026-03-29 22:30:00", "anstehend", None, None, None,
+                 None, None],
             ],
         )
     finally:
@@ -488,7 +549,7 @@ def test_null_competition_id_gets_defined_group(isolated_data_dir):
         con.execute(
             "INSERT INTO core.game VALUES (6001, NULL, 2025, NULL, '2026-05-09', "
             "1, 2, 'Heim', 'Gast', NULL, NULL, NULL, "
-            "'2026-05-09 10:00:00', 'anstehend', NULL, NULL, NULL)"
+            "'2026-05-09 10:00:00', 'anstehend', NULL, NULL, NULL, NULL, NULL)"
         )
     finally:
         con.close()
@@ -506,16 +567,18 @@ def test_juengster_spieltag_ignores_fixtures_beyond_cutoff(isolated_data_dir):
     )
     try:
         con.executemany(
-            "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO core.game VALUES "
+            "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 # Fixture nach dem Stichtag (CUTOFF 2026-07-12): mit Anstosszeit ...
                 [7001, "L1", 2026, "1. Spieltag", "2026-08-15", 27, 15,
                  "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
-                 None, None, "2026-08-15 13:30:00", "anstehend", None, None, None],
+                 None, None, "2026-08-15 13:30:00", "anstehend", None, None, None,
+                 None, None],
                 # ... und TM-historisch ohne Anstosszeit.
                 [7002, "L1", 2026, "2. Spieltag", "2026-08-22", 24, 16,
                  "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
-                 None, None, None, "anstehend", None, None, None],
+                 None, None, None, "anstehend", None, None, None, None, None],
             ],
         )
     finally:

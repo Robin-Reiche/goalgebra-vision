@@ -121,22 +121,25 @@ def test_upcoming_game_has_kickoff_absences_and_h2h_incl_latest(isolated_data_di
         "datum": "2026-05-09",
         "ausgang": "S",
     }
-    # Statusabhaengige Absence-Texte (anstehend), Codes bleiben stabil.
+    # Statusabhaengige Absence-Texte (anstehend), Codes bleiben stabil;
+    # Aufstellungen sind seit Story 2.5 fuer anstehende Spiele die
+    # no_prediction-Absence (Prognose folgt Epic 7).
     assert data["statistiken"]["absence"]["code"] == "not_covered"
     assert "Anpfiff" in data["statistiken"]["absence"]["erklaerung"]
-    assert data["aufstellungen"]["absence"]["code"] == "not_covered"
+    assert data["aufstellungen"]["absence"]["code"] == "no_prediction"
     assert data["vorhersage"]["absence"]["code"] == "no_prediction"
 
 
 def test_finished_game_absence_slots_are_german_not_covered(isolated_data_dir):
-    """Aufstellungen (Story 2.5 offen) und Vorhersage bleiben Absencen;
-    die Statistiken von 1001 traegt seit Story 2.3 der data-Zweig."""
+    """Vorhersage bleibt Absence; ein beendetes Spiel ohne Lineup-Zeilen
+    (8106) traegt die Aufstellungen-Absence not_covered — die Statistiken
+    und Aufstellungen von 1001 tragen seit 2.3/2.5 der data-Zweig."""
     _activate(isolated_data_dir)
-    data = _detail(1001).json()["data"]
+    data = _detail(8106).json()["data"]
     slot = data["aufstellungen"]
     assert slot["data"] is None
     assert slot["absence"]["code"] == "not_covered"
-    assert "späteren Ausbaustufe" in slot["absence"]["erklaerung"]
+    assert "Aufstellungen" in slot["absence"]["erklaerung"]
     assert data["vorhersage"]["absence"]["code"] == "no_prediction"
     assert "Vorhersage" in data["vorhersage"]["absence"]["erklaerung"]
 
@@ -348,7 +351,8 @@ def test_h2h_skips_finished_duel_with_null_goals(isolated_data_dir):
             "INSERT INTO core.game VALUES "
             "(8107, 'L1', 2025, '20. Spieltag', '2026-01-15', 15, 27, "
             "'Bayer 04 Leverkusen', 'FC Bayern München', 'domestic_league', "
-            "NULL, NULL, '2026-01-15 19:30:00', 'beendet', NULL, NULL, NULL)"
+            "NULL, NULL, '2026-01-15 19:30:00', 'beendet', NULL, NULL, NULL, "
+            "NULL, NULL)"
         )
     finally:
         con.close()
@@ -607,4 +611,236 @@ def test_timeline_slot_schema_erzwingt_genau_eines():
         TimelineSlot(
             data=TimelineData(events=[]),
             absence=Absence(code="not_covered", erklaerung="x"),
+        )
+
+
+# --- Aufstellungen (Story 2.5) -----------------------------------------------
+
+
+def test_aufstellungen_data_mit_formation_startelf_bank_und_wechselminute(
+    isolated_data_dir,
+):
+    """Beendetes Spiel mit Lineups: Formation je Team, Startelf mit
+    kanonischen Koordinaten und Angriffsrichtung, Bank mit
+    Einwechselminute aus stats.game_event (nie aus den Lineups)."""
+    _activate(isolated_data_dir)
+    slot = _detail(1001).json()["data"]["aufstellungen"]
+    assert slot["absence"] is None
+    data = slot["data"]
+    assert data["formation_heim"] == "4-2-3-1"
+    assert data["formation_auswaerts"] == "3-4-3"
+    assert data["quelle"] == "transfermarkt"
+    heim = {s["player_id"]: s for s in data["startelf_heim"]}
+    assert set(heim) == {510, 503, 501, 512}
+    kane = heim[501]
+    assert (kane["name"], kane["nummer"], kane["kapitaen"]) == (
+        "Harry Kane", 9, True,
+    )
+    assert (kane["x"], kane["y"]) == (47.25, 34.0)
+    assert kane["angriffsrichtung"] == "rechts"
+    assert kane["position_label"] == "Centre-Forward"
+    # Auswaerts gespiegelt: Angriffsrichtung links, x in der rechten Haelfte.
+    xhaka = data["startelf_auswaerts"][0]
+    assert xhaka["player_id"] == 601
+    assert xhaka["angriffsrichtung"] == "links"
+    assert xhaka["x"] == 78.75
+    # Bank: 504 laut Event 1001_002 in Minute 78 eingewechselt, 610 ohne
+    # Wechsel-Event bleibt NULL (nie 0).
+    bank_heim = {s["player_id"]: s for s in data["bank_heim"]}
+    assert bank_heim[504]["einwechsel_minute"] == 78
+    assert bank_heim[504]["name"] == "Thomas Müller"
+    bank_gast = {s["player_id"]: s for s in data["bank_auswaerts"]}
+    assert bank_gast[610]["einwechsel_minute"] is None
+
+
+def test_aufstellungen_startelf_ohne_koordinate_bleibt_null(isolated_data_dir):
+    """Startelf-Zeile ohne ableitbare Koordinate: x/y null (Restreihe im
+    UI), nie eine erfundene Position; Spieler ohne core.player-Zeile
+    behaelt die kanonische ID ohne Namen (AR-5)."""
+    _activate(isolated_data_dir)
+    data = _detail(1001).json()["data"]["aufstellungen"]["data"]
+    heim = {s["player_id"]: s for s in data["startelf_heim"]}
+    rest = heim[512]
+    assert (rest["x"], rest["y"]) == (None, None)
+    # Restreihe steht in der Liste hinten (Grafik-Reihenfolge Tor -> Spitze).
+    assert data["startelf_heim"][-1]["player_id"] == 512
+    torwart = heim[510]
+    assert torwart["name"] is None  # kein core.player-Eintrag: Referenz ohne Name
+
+
+def test_aufstellungen_rating_ist_typisierte_absence(isolated_data_dir):
+    """Das Rating je Spieler ist ein typisiertes Absence-Objekt (AR-11):
+    Epic 4 fuellt den vorgesehenen Chip-Slot ohne UI-Umbau."""
+    _activate(isolated_data_dir)
+    data = _detail(1001).json()["data"]["aufstellungen"]["data"]
+    for liste in ("startelf_heim", "startelf_auswaerts", "bank_heim", "bank_auswaerts"):
+        for spieler in data[liste]:
+            assert spieler["rating"]["code"] == "no_prediction"
+            assert "SV-Rating folgt" in spieler["rating"]["erklaerung"]
+
+
+def test_anstehendes_spiel_aufstellungen_no_prediction(isolated_data_dir):
+    """Anstehendes Spiel: Absence no_prediction mit Prognose-Text, nie
+    eine leere Grafik."""
+    _activate(isolated_data_dir)
+    slot = _detail(9001).json()["data"]["aufstellungen"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "no_prediction"
+    assert "Prognose" in slot["absence"]["erklaerung"]
+    assert slot["absence"]["verfuegbar"] is None
+
+
+def test_beendetes_spiel_ohne_lineups_not_covered_mit_verfuegbar(isolated_data_dir):
+    """Beendetes Spiel ohne Lineup-Zeilen: not_covered mit der Zeile
+    'Verfügbar: …' (UX-DR3) aus den Ligen mit Lineup-Zeilen im Snapshot."""
+    _activate(isolated_data_dir)
+    absence = _detail(8106).json()["data"]["aufstellungen"]["absence"]
+    assert absence["code"] == "not_covered"
+    assert absence["verfuegbar"] == "Verfügbar: Bundesliga 2025/26"
+
+
+def test_nur_bank_zeilen_sind_absence_mit_verfuegbar(isolated_data_dir):
+    """Spiel, dessen Lineup-Zeilen nur Bank sind: nie eine leere Grafik —
+    der Slot faellt in not_covered und traegt die Zeile 'Verfügbar: …'
+    (UX-DR3), obwohl Zeilen im Bestand existieren."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute(
+            "DELETE FROM stats.game_lineup "
+            "WHERE game_id = 1001 AND typ = 'startelf'"
+        )
+    finally:
+        con.close()
+    response = _detail(1001)
+    assert response.status_code == 200
+    slot = response.json()["data"]["aufstellungen"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert slot["absence"]["verfuegbar"] == "Verfügbar: Bundesliga 2025/26"
+
+
+def test_nur_uebersprungene_zeilen_sind_absence_mit_verfuegbar(isolated_data_dir):
+    """Alle Lineup-Zeilen ohne Heim/Auswaerts-Zuordnung (werden beim
+    Zusammensetzen uebersprungen): der leere Slot ist not_covered mit der
+    Zeile 'Verfügbar: …', nie ein leeres Spielfeld."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute(
+            "UPDATE stats.game_lineup SET heim = NULL WHERE game_id = 1001"
+        )
+    finally:
+        con.close()
+    slot = _detail(1001).json()["data"]["aufstellungen"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert slot["absence"]["verfuegbar"] == "Verfügbar: Bundesliga 2025/26"
+
+
+def test_alt_snapshot_ohne_lineup_tabelle_degradiert_nur_slot(isolated_data_dir):
+    """Alt-Snapshot ohne stats.game_lineup: Absence statt Fehler, der Rest
+    der Seite bleibt intakt (kein 500)."""
+    _activate(isolated_data_dir, with_lineups=False)
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["aufstellungen"]["data"] is None
+    assert data["aufstellungen"]["absence"]["code"] == "not_covered"
+    assert data["aufstellungen"]["absence"]["verfuegbar"] is None
+    assert data["stadion"] == "Allianz Arena"
+    assert len(data["h2h"]) == 5
+
+
+def test_alt_snapshot_ohne_formationsspalten_behaelt_lineups(isolated_data_dir):
+    """core.game ohne die neuen Formationsspalten: der Formation-SELECT ist
+    separat abgesichert — die Startelf rendert weiter (Koordinaten kommen
+    aus stats.game_lineup), Formationen bleiben null, kein 500."""
+    _activate(isolated_data_dir, with_formations=False)
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    slot = data["aufstellungen"]
+    assert slot["data"] is not None
+    assert slot["data"]["formation_heim"] is None
+    assert slot["data"]["formation_auswaerts"] is None
+    assert len(slot["data"]["startelf_heim"]) == 4
+    assert data["spiel"]["home_goals"] == 2  # Spielkopf intakt
+
+
+def test_kaputte_lineup_zeile_degradiert_nur_den_slot(isolated_data_dir):
+    """Unfug-Typ in stats.game_lineup: Aufstellungen werden source_failed,
+    die Seite antwortet 200 und der Rest bleibt intakt."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute(
+            "UPDATE stats.game_lineup SET typ = 'unfug' WHERE game_id = 1001"
+        )
+    finally:
+        con.close()
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    absence = data["aufstellungen"]["absence"]
+    assert absence["code"] == "source_failed"
+    assert "nicht lesen" in absence["erklaerung"]
+    assert data["stadion"] == "Allianz Arena"
+    assert data["timeline"]["data"] is not None
+
+
+def test_unfug_koordinate_wird_null_nie_erfunden(isolated_data_dir):
+    """Koordinaten ausserhalb von [0,105]x[0,68] im Bestand: das Paar wird
+    null (Restreihe), nie geklemmt serviert oder erfunden (I/O-Matrix)."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute(
+            "UPDATE stats.game_lineup SET x = 300.0 "
+            "WHERE game_id = 1001 AND player_id = 501"
+        )
+    finally:
+        con.close()
+    data = _detail(1001).json()["data"]["aufstellungen"]["data"]
+    kane = {s["player_id"]: s for s in data["startelf_heim"]}[501]
+    assert (kane["x"], kane["y"]) == (None, None)
+
+
+def test_aufstellungen_slot_schema_erzwingt_genau_eines():
+    """Absence-Vertrag im Schema (AD-7): weder beides noch keines."""
+    import pytest
+    from pydantic import ValidationError
+
+    from squadvector_api.main import Absence, AufstellungenData, AufstellungenSlot
+
+    leer = AufstellungenData(
+        formation_heim=None,
+        formation_auswaerts=None,
+        startelf_heim=[],
+        startelf_auswaerts=[],
+        bank_heim=[],
+        bank_auswaerts=[],
+        quelle="transfermarkt",
+    )
+    with pytest.raises(ValidationError):
+        AufstellungenSlot()
+    with pytest.raises(ValidationError):
+        AufstellungenSlot(
+            data=leer, absence=Absence(code="not_covered", erklaerung="x")
         )

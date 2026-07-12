@@ -62,7 +62,9 @@ def test_build_writes_register_source_maps_and_reports(data_dir):
     result = build_snapshot(data_dir)
     con = _open(data_dir, result.snapshot_id)
     try:
-        assert con.execute("SELECT count(*) FROM core.player").fetchone()[0] == 2
+        # 2 Register-Spieler plus 2 Lineup-Nachtraege (Story 2.5: Spieler 20
+        # und 21 aus der game_lineups-Fixture, AR-5-Muster).
+        assert con.execute("SELECT count(*) FROM core.player").fetchone()[0] == 4
         assert con.execute("SELECT count(*) FROM core.club").fetchone()[0] == 2
         assert con.execute("SELECT count(*) FROM core.game").fetchone()[0] == 1
         # core.competition (Story 2.1): Register-Scope mit kuratierter Sortierung.

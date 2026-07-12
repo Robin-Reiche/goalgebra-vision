@@ -37,6 +37,287 @@
         "title": "Absence",
         "type": "object"
       },
+      "AufstellungSpieler": {
+        "description": "Ein Startelf-Spieler auf der Spielfeld-Grafik.\n\nx/y sind kanonische Pitch-Koordinaten aus dem Build (105 x 68 Meter,\nUrsprung unten links, match-absolut, AR-14) — die API rechnet nichts\num. x/y null heisst keine ableitbare Position: das UI rendert den\nSpieler in einer Restreihe, nie an erfundener Stelle.\n``angriffsrichtung`` weist die Konvention der Grafik je Zeile aus\n(Heim greift nach rechts an). ``rating`` ist ein typisiertes\nAbsence-Objekt (AR-11): Epic 4 fuellt den vorgesehenen Chip-Slot am\nMarker ohne UI-Umbau.",
+        "properties": {
+          "angriffsrichtung": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rechts",
+                  "links"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angriffsrichtung"
+          },
+          "kapitaen": {
+            "title": "Kapitaen",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nummer"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "position_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Label"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/Absence"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "nummer",
+          "kapitaen",
+          "position_label",
+          "x",
+          "y",
+          "angriffsrichtung",
+          "rating"
+        ],
+        "title": "AufstellungSpieler",
+        "type": "object"
+      },
+      "AufstellungenData": {
+        "description": "Aufstellungen beider Teams: Formation (TM-Freitext wie \"4-2-3-1\"),\nStartelf mit Pitch-Koordinaten, Bank mit Einwechselminuten, Herkunft.",
+        "properties": {
+          "bank_auswaerts": {
+            "items": {
+              "$ref": "#/components/schemas/BankSpieler"
+            },
+            "title": "Bank Auswaerts",
+            "type": "array"
+          },
+          "bank_heim": {
+            "items": {
+              "$ref": "#/components/schemas/BankSpieler"
+            },
+            "title": "Bank Heim",
+            "type": "array"
+          },
+          "formation_auswaerts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formation Auswaerts"
+          },
+          "formation_heim": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formation Heim"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "startelf_auswaerts": {
+            "items": {
+              "$ref": "#/components/schemas/AufstellungSpieler"
+            },
+            "title": "Startelf Auswaerts",
+            "type": "array"
+          },
+          "startelf_heim": {
+            "items": {
+              "$ref": "#/components/schemas/AufstellungSpieler"
+            },
+            "title": "Startelf Heim",
+            "type": "array"
+          }
+        },
+        "required": [
+          "formation_heim",
+          "formation_auswaerts",
+          "startelf_heim",
+          "startelf_auswaerts",
+          "bank_heim",
+          "bank_auswaerts",
+          "quelle"
+        ],
+        "title": "AufstellungenData",
+        "type": "object"
+      },
+      "AufstellungenSlot": {
+        "description": "Aufstellungen-Slot (Absence-Vertrag): genau eines von data/absence.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AufstellungenData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "AufstellungenSlot",
+        "type": "object"
+      },
+      "BankSpieler": {
+        "description": "Ein Bank-Spieler unter der Grafik; ``einwechsel_minute`` kommt aus\nstats.game_event (Wechsel-Zeilen via player_in_id), null heisst nicht\neingewechselt oder unbekannt, nie 0 (AR-17).",
+        "properties": {
+          "einwechsel_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einwechsel Minute"
+          },
+          "kapitaen": {
+            "title": "Kapitaen",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nummer"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "position_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Label"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/Absence"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "nummer",
+          "kapitaen",
+          "position_label",
+          "einwechsel_minute",
+          "rating"
+        ],
+        "title": "BankSpieler",
+        "type": "object"
+      },
       "CoverageData": {
         "properties": {
           "rows": {
@@ -362,7 +643,7 @@
         "description": "Spieldetail: ``spiel`` traegt den Spielkopf-Kern (Story-2.1-Zeile),\ndaneben Wettbewerbs-Kontext, Stadion, Wetter, H2H, Form und die\ntypisierten Panel-Slots der Tabs (Absence-Vertrag).",
         "properties": {
           "aufstellungen": {
-            "$ref": "#/components/schemas/PanelSlot"
+            "$ref": "#/components/schemas/AufstellungenSlot"
           },
           "datum": {
             "anyOf": [
@@ -1859,23 +2140,6 @@
           "spieler_name"
         ],
         "title": "MomentumTor",
-        "type": "object"
-      },
-      "PanelSlot": {
-        "description": "Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur\nbefuellenden Story null, ``absence`` traegt die deutsche Erklaerung.",
-        "properties": {
-          "absence": {
-            "$ref": "#/components/schemas/Absence"
-          },
-          "data": {
-            "title": "Data",
-            "type": "null"
-          }
-        },
-        "required": [
-          "absence"
-        ],
-        "title": "PanelSlot",
         "type": "object"
       },
       "ResponseMeta": {

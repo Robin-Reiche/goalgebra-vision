@@ -56,6 +56,7 @@ from .game_events import (
     validate_game_events_config,
     validate_momentum_config,
 )
+from .lineups import run_lineups_step
 from .match_stats import (
     REPLACEMENTS_FILENAME,
     load_teamname_replacements,
@@ -665,6 +666,12 @@ def build_snapshot(
             momentum_config=domain["momentum"],
             fuzzy_threshold=float(domain["match_stats"]["fuzzy_threshold"]),
         )
+        # Aufstellungen (Story 2.5): nach den Events, vor dem DQ-Gate —
+        # stats.game_lineup wird mitgeprueft (Duplikat-Target in der
+        # dq-Sektion, die als Parameter im Manifest steht). Ein Ausfall der
+        # TM-Datei degradiert nur die Aufstellungen, bricht nie den Build.
+        _phase("lineups", True)
+        run_lineups_step(build_dir / SNAPSHOT_DB_FILENAME, data_dir)
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
         _phase("dq-gate", True)

@@ -24,6 +24,10 @@ export type TimelineEvent = components["schemas"]["TimelineEvent"];
 export type SpielerRef = components["schemas"]["SpielerRef"];
 export type MomentumData = components["schemas"]["MomentumData"];
 export type MomentumTor = components["schemas"]["MomentumTor"];
+export type AufstellungenSlot = components["schemas"]["AufstellungenSlot"];
+export type AufstellungenData = components["schemas"]["AufstellungenData"];
+export type AufstellungSpieler = components["schemas"]["AufstellungSpieler"];
+export type BankSpieler = components["schemas"]["BankSpieler"];
 
 /**
  * Tagesliste eines Europe/Berlin-Kalendertages (Story 2.1). Status und

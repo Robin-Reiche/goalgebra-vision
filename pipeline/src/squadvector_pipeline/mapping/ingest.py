@@ -337,6 +337,10 @@ def load_tm_players(
         if column not in frame.columns:
             frame = frame.with_columns(pl.lit(None, dtype=dtype).alias(column))
     frame = _ensure_date(frame, "date_of_birth")
+    # Rueckennummer (Story 2.5): das players-Register traegt keine Nummern —
+    # die Spalte startet NULL, die Lineups-Phase fuellt die juengste
+    # bekannte Nummer je Spieler aus game_lineups nach.
+    frame = frame.with_columns(pl.lit(None, dtype=pl.Int64).alias("rueckennummer"))
     # Typ-Drift-Guard: Filter-Spalten tolerant casten, bevor verglichen wird.
     frame = frame.with_columns(
         pl.col("current_club_domestic_competition_id").cast(pl.Utf8, strict=False),
@@ -362,6 +366,7 @@ def load_tm_players(
         pl.col("market_value_in_eur").cast(pl.Float64),
         pl.col("last_season").cast(pl.Int64),
         pl.col("player_code").cast(pl.Utf8),
+        pl.col("rueckennummer").cast(pl.Int64),
     )
     if not filtered.height:
         raise _empty_register_error(path.name)
@@ -419,6 +424,10 @@ def load_tm_games(
         # (unbekannt), nie 0.
         "home_club_goals": pl.Int64,
         "away_club_goals": pl.Int64,
+        # Formationen (Story 2.5, Katalog Z. 3639f): Freitext wie "4-2-3-1"
+        # oder "4-3-3 Attacking"; leere Zellen bleiben NULL.
+        "home_club_formation": pl.Utf8,
+        "away_club_formation": pl.Utf8,
     }
     for column, dtype in optional.items():
         if column not in frame.columns:
@@ -444,6 +453,8 @@ def load_tm_games(
         pl.col("competition_type").cast(pl.Utf8),
         pl.col("home_club_goals").cast(pl.Int64, strict=False).alias("home_goals"),
         pl.col("away_club_goals").cast(pl.Int64, strict=False).alias("away_goals"),
+        pl.col("home_club_formation").cast(pl.Utf8).alias("home_formation"),
+        pl.col("away_club_formation").cast(pl.Utf8).alias("away_formation"),
     )
     if not filtered.height:
         raise _empty_register_error(path.name)

@@ -1,0 +1,334 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { scaleLinear } from "d3-scale";
+
+import { cn } from "@/lib/utils";
+
+import {
+  ChartRahmen,
+  ChartTooltipPanel,
+  TeamLegende,
+  type DatentabelleZeile,
+} from "./chart-basis";
+
+/*
+ * Pitch (Story 2.5): wiederverwendbare Spielfeld-Grafik über D3-Scales.
+ * d3-scale wird ausschließlich hier (unter web/src/components/charts/)
+ * importiert — Feature-Code nutzt nur diesen Wrapper (Konvention der
+ * Chart-Basisschicht, siehe chart-basis.tsx).
+ *
+ * Koordinaten kommen fertig aus dem Snapshot (kanonisches Pitch-System
+ * AR-14: 105 x 68 Meter, Ursprung unten links, match-absolut): die Grafik
+ * rechnet nichts um, sie projiziert nur Meter auf Prozent der Fläche.
+ * Spieler ohne Koordinate (x/y null) rendern in einer Restreihe unter dem
+ * Feld — nie an erfundener Position.
+ */
+
+/** Ein Startelf-Spieler auf dem Feld; Koordinaten in Metern (105 x 68). */
+export type PitchSpieler = {
+  playerId: number | null;
+  name: string | null;
+  nummer: number | null;
+  kapitaen: boolean;
+  positionLabel: string | null;
+  x: number | null;
+  y: number | null;
+};
+
+// D3-Scales: Meter -> Prozent der Spielfeld-Fläche. Die y-Achse ist
+// invertiert (Snapshot-Ursprung unten links, CSS-Ursprung oben links).
+// clamp: Werte außerhalb des kanonischen Bereichs (egal welcher Aufrufer)
+// bleiben auf der Fläche statt aus der Grafik zu laufen.
+const xScale = scaleLinear([0, 105], [0, 100]).clamp(true);
+const yScale = scaleLinear([0, 68], [100, 0]).clamp(true);
+
+function spielerAnzeigeName(spieler: PitchSpieler): string {
+  if (spieler.name) {
+    return spieler.name;
+  }
+  return spieler.playerId !== null
+    ? `Spieler ${spieler.playerId}`
+    : "Unbekannt";
+}
+
+function markerLabel(spieler: PitchSpieler, teamName: string): string {
+  const teile = [spielerAnzeigeName(spieler)];
+  if (spieler.positionLabel) {
+    teile.push(spieler.positionLabel);
+  }
+  if (spieler.nummer !== null) {
+    teile.push(`Nummer ${spieler.nummer}`);
+  }
+  if (spieler.kapitaen) {
+    teile.push("Kapitän");
+  }
+  return `${teile.join(", ")} (${teamName})`;
+}
+
+/**
+ * Spieler-Marker: Kreis mit Rückennummer (die einzige Kreis-Ausnahme der
+ * Designsprache, num-Utility), Heim gefüllt in Akzent, Auswärts offen mit
+ * Stroke — nie Team-Farben. Mit kanonischer player_id ist der Marker ein
+ * Link auf /spieler/{player_id}; der Tooltip (Name, Position) öffnet bei
+ * Fokus UND Hover (nie hover-only), Escape schließt ihn (WCAG 1.4.13).
+ */
+function SpielerMarker({
+  spieler,
+  heim,
+  teamName,
+  style,
+  className,
+}: {
+  spieler: PitchSpieler;
+  heim: boolean;
+  teamName: string;
+  style?: CSSProperties;
+  className?: string;
+}) {
+  const [offen, setOffen] = useState(false);
+  const label = markerLabel(spieler, teamName);
+  const kreis = (
+    <span
+      aria-hidden
+      className={cn(
+        "num flex size-6 items-center justify-center rounded-full text-[11px] font-medium leading-none",
+        heim
+          ? "bg-accent text-white"
+          : "border-[1.5px] border-text-primary bg-surface-2 text-text-primary"
+      )}
+    >
+      {spieler.nummer ?? "–"}
+    </span>
+  );
+  const inhalt = (
+    <>
+      {kreis}
+      {/* Rating-Chip-Slot (Epic 4): die Position am Marker ist vorgesehen
+          und bleibt bis dahin leer — Epic 4 füllt sie ohne UI-Umbau. */}
+      <span data-slot="rating-chip" aria-hidden className="absolute -right-s2 -top-s2" />
+      {offen ? (
+        <span
+          aria-hidden
+          className="absolute bottom-full left-1/2 z-10 mb-s2 flex w-40 -translate-x-1/2 justify-center"
+        >
+          <ChartTooltipPanel className="max-w-[10rem] break-words text-center">
+            <span className="flex flex-col gap-s1">
+              <span className="font-medium">{spielerAnzeigeName(spieler)}</span>
+              {spieler.positionLabel ? (
+                <span className="text-text-secondary">{spieler.positionLabel}</span>
+              ) : null}
+              {spieler.kapitaen ? (
+                <span className="text-text-muted">Kapitän</span>
+              ) : null}
+            </span>
+          </ChartTooltipPanel>
+        </span>
+      ) : null}
+    </>
+  );
+  const geteilt = {
+    "aria-label": label,
+    style,
+    className: cn("relative inline-flex", className),
+    onFocus: () => setOffen(true),
+    onBlur: () => setOffen(false),
+    onMouseEnter: () => setOffen(true),
+    onMouseLeave: () => setOffen(false),
+    onKeyDown: (event: { key: string }) => {
+      if (event.key === "Escape") {
+        setOffen(false);
+      }
+    },
+  };
+  if (spieler.playerId === null) {
+    // Ohne kanonische ID kein Link (AR-5: nie falsch verlinken) — der
+    // Marker bleibt per Tastatur fokussierbar für den Tooltip; role="img"
+    // macht das aria-Label für Screenreader verlässlich lesbar.
+    return (
+      <span role="img" tabIndex={0} {...geteilt}>
+        {inhalt}
+      </span>
+    );
+  }
+  return (
+    <Link href={`/spieler/${spieler.playerId}`} {...geteilt}>
+      {inhalt}
+    </Link>
+  );
+}
+
+/** Spielfeldlinien in pitch-line-Token: Außenlinien, Mittellinie,
+ * Mittelkreis, Strafräume — Maße in Metern des viewBox-Systems. */
+function Spielfeldlinien() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 105 68"
+      preserveAspectRatio="none"
+      className="absolute inset-0 size-full"
+    >
+      <g
+        fill="none"
+        stroke="var(--color-pitch-line)"
+        strokeWidth={1.5}
+        vectorEffect="non-scaling-stroke"
+      >
+        <rect x={0.5} y={0.5} width={104} height={67} vectorEffect="non-scaling-stroke" />
+        <line x1={52.5} y1={0.5} x2={52.5} y2={67.5} vectorEffect="non-scaling-stroke" />
+        <circle cx={52.5} cy={34} r={9.15} vectorEffect="non-scaling-stroke" />
+        {/* Strafräume: 16,5 m tief, 40,32 m breit. */}
+        <rect x={0.5} y={13.84} width={16.5} height={40.32} vectorEffect="non-scaling-stroke" />
+        <rect x={88} y={13.84} width={16.5} height={40.32} vectorEffect="non-scaling-stroke" />
+      </g>
+    </svg>
+  );
+}
+
+/** Restreihe: Startelf-Spieler ohne ableitbare Koordinate stehen unter dem
+ * Feld statt an erfundener Position (NULL heißt unbekannt). */
+function Restreihe({
+  spieler,
+  heim,
+  teamName,
+}: {
+  spieler: PitchSpieler[];
+  heim: boolean;
+  teamName: string;
+}) {
+  if (spieler.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-s3">
+      <span className="text-meta text-text-muted">
+        Ohne Position auf der Grafik ({teamName}):
+      </span>
+      {spieler.map((eintrag, index) => (
+        <SpielerMarker
+          key={eintrag.playerId ?? `rest-${index}`}
+          spieler={eintrag}
+          heim={heim}
+          teamName={teamName}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Wiederverwendbare Spielfeld-Grafik (Story 2.5): Fläche und Linien in
+ * pitch-/pitch-line-Token, viewBox proportional zu 105 x 68, Marker beider
+ * Startelfen (Heim gefüllt in Akzent, Auswärts offen mit Stroke,
+ * Teamnamen-Legende, nie Team-Farben). ChartRahmen-Pflichten (aria-Label,
+ * sr-only-Datentabelle mit allen Spielern, Datenbasis-Zeile) inklusive.
+ */
+export function Pitch({
+  heimName,
+  auswaertsName,
+  startelfHeim,
+  startelfAuswaerts,
+  angriffsrichtungHeim,
+  legendeZusatz,
+  ariaLabel,
+  datenbasis,
+  quelle,
+}: {
+  heimName: string;
+  auswaertsName: string;
+  startelfHeim: PitchSpieler[];
+  startelfAuswaerts: PitchSpieler[];
+  /** Angriffsrichtung des Heimteams aus dem Snapshot ("rechts"/"links"),
+   * null heißt unbekannt — die Grafik rechnet nichts um. */
+  angriffsrichtungHeim: "rechts" | "links" | null;
+  /** Optionale Zusatzzeile unter der Legende (z. B. Formationen). */
+  legendeZusatz?: ReactNode;
+  ariaLabel: string;
+  datenbasis: string;
+  quelle: string;
+}) {
+  const platziert = (liste: PitchSpieler[]) =>
+    liste.filter((s) => s.x !== null && s.y !== null);
+  const rest = (liste: PitchSpieler[]) =>
+    liste.filter((s) => s.x === null || s.y === null);
+
+  const tabellenZeilen: DatentabelleZeile[] = [
+    ...startelfHeim.map((s): DatentabelleZeile => [
+      spielerAnzeigeName(s),
+      heimName,
+      s.nummer,
+      s.positionLabel,
+      s.kapitaen ? "Kapitän" : null,
+    ]),
+    ...startelfAuswaerts.map((s): DatentabelleZeile => [
+      spielerAnzeigeName(s),
+      auswaertsName,
+      s.nummer,
+      s.positionLabel,
+      s.kapitaen ? "Kapitän" : null,
+    ]),
+  ];
+
+  return (
+    <ChartRahmen
+      ariaLabel={ariaLabel}
+      legende={
+        <div className="flex flex-col gap-s2">
+          <TeamLegende heimName={heimName} auswaertsName={auswaertsName} />
+          {angriffsrichtungHeim ? (
+            <p className="text-meta text-text-muted">
+              {heimName} greift nach {angriffsrichtungHeim} an.
+            </p>
+          ) : null}
+          {legendeZusatz}
+        </div>
+      }
+      datenbasis={datenbasis}
+      quelle={quelle}
+      tabelle={{
+        beschreibung: ariaLabel,
+        spalten: ["Spieler", "Team", "Nummer", "Position", "Kapitän"],
+        zeilen: tabellenZeilen,
+      }}
+    >
+      <div className="flex flex-col gap-s4">
+        <div className="relative aspect-[105/68] w-full overflow-visible rounded-md bg-pitch">
+          <Spielfeldlinien />
+          {platziert(startelfHeim).map((spieler, index) => (
+            <SpielerMarker
+              key={spieler.playerId ?? `heim-${index}`}
+              spieler={spieler}
+              heim
+              teamName={heimName}
+              className="absolute -translate-x-1/2 -translate-y-1/2"
+              style={{
+                left: `${xScale(spieler.x as number)}%`,
+                top: `${yScale(spieler.y as number)}%`,
+              }}
+            />
+          ))}
+          {platziert(startelfAuswaerts).map((spieler, index) => (
+            <SpielerMarker
+              key={spieler.playerId ?? `gast-${index}`}
+              spieler={spieler}
+              heim={false}
+              teamName={auswaertsName}
+              className="absolute -translate-x-1/2 -translate-y-1/2"
+              style={{
+                left: `${xScale(spieler.x as number)}%`,
+                top: `${yScale(spieler.y as number)}%`,
+              }}
+            />
+          ))}
+        </div>
+        <Restreihe spieler={rest(startelfHeim)} heim teamName={heimName} />
+        <Restreihe
+          spieler={rest(startelfAuswaerts)}
+          heim={false}
+          teamName={auswaertsName}
+        />
+      </div>
+    </ChartRahmen>
+  );
+}

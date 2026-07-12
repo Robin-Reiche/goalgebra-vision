@@ -241,6 +241,21 @@ def seed_mapping_raw(data_dir) -> None:
         ],
     )
     _gz_csv(
+        tm / "game_lineups.csv.gz",
+        "game_lineups_id,date,game_id,player_id,club_id,player_name,type,"
+        "position,number,team_captain",
+        [
+            # Aufstellungs-Zeilen im Register-Spiel 500 (Story 2.5): die
+            # Lineups-Phase findet die Datei im Cache und laedt nichts nach
+            # (netzfrei). Spieler 10 existiert im Register, 20 wird
+            # nachgetragen.
+            "l1,2024-08-24,500,10,27,Jamal Musiala,starting_lineup,"
+            "Attacking Midfield,42,0",
+            "l2,2024-08-24,500,20,27,Manuel Neuer,starting_lineup,Goalkeeper,1,1",
+            "l3,2024-08-24,500,21,15,Ersatz Mann,substitutes,Centre-Forward,9,0",
+        ],
+    )
+    _gz_csv(
         tm / "competitions.csv.gz",
         "competition_id,competition_code,name,sub_type,type,country_id,"
         "country_name,domestic_league_code,confederation",

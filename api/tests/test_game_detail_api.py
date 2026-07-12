@@ -129,15 +129,144 @@ def test_upcoming_game_has_kickoff_absences_and_h2h_incl_latest(isolated_data_di
 
 
 def test_finished_game_absence_slots_are_german_not_covered(isolated_data_dir):
+    """Aufstellungen (Story 2.5 offen) und Vorhersage bleiben Absencen;
+    die Statistiken von 1001 traegt seit Story 2.3 der data-Zweig."""
     _activate(isolated_data_dir)
     data = _detail(1001).json()["data"]
-    for panel in ("statistiken", "aufstellungen"):
-        slot = data[panel]
-        assert slot["data"] is None
-        assert slot["absence"]["code"] == "not_covered"
-        assert "späteren Ausbaustufe" in slot["absence"]["erklaerung"]
+    slot = data["aufstellungen"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert "späteren Ausbaustufe" in slot["absence"]["erklaerung"]
     assert data["vorhersage"]["absence"]["code"] == "no_prediction"
     assert "Vorhersage" in data["vorhersage"]["absence"]["erklaerung"]
+
+
+def test_statistiken_data_traegt_alle_perioden_mit_quelle(isolated_data_dir):
+    """Spiel mit Perioden-Stats: data mit gesamt/1hz/2hz, Kategorien als
+    heim/auswaerts-Paare, xG mit eigener Quellspalte (AR-15)."""
+    _activate(isolated_data_dir)
+    slot = _detail(1001).json()["data"]["statistiken"]
+    assert slot["absence"] is None
+    perioden = slot["data"]["perioden"]
+    assert [p["periode"] for p in perioden] == ["gesamt", "1hz", "2hz"]
+    gesamt = {k["kategorie"]: k for k in perioden[0]["kategorien"]}
+    assert list(gesamt) == [
+        "ballbesitz_pct", "schuesse", "schuesse_aufs_tor", "ecken", "fouls", "xg",
+    ]
+    assert gesamt["ballbesitz_pct"]["label"] == "Ballbesitz"
+    assert (gesamt["ballbesitz_pct"]["heim"], gesamt["ballbesitz_pct"]["auswaerts"]) == (55.0, 45.0)
+    assert gesamt["schuesse"]["quelle"] == "sofascore"
+    assert (gesamt["xg"]["heim"], gesamt["xg"]["auswaerts"]) == (0.98, 1.37)
+    assert gesamt["xg"]["quelle"] == "sofascore"
+
+
+def test_statistiken_nur_gesamt_ohne_tote_optionen(isolated_data_dir):
+    """Nur Gesamtwerte: genau eine Periode in der Response; Ecken (beidseitig
+    NULL) fehlen komplett, einseitige Werte bleiben einseitig (nie 0)."""
+    _activate(isolated_data_dir)
+    perioden = _detail(4001).json()["data"]["statistiken"]["data"]["perioden"]
+    assert [p["periode"] for p in perioden] == ["gesamt"]
+    kategorien = {k["kategorie"]: k for k in perioden[0]["kategorien"]}
+    assert "ecken" not in kategorien
+    assert "xg" not in kategorien
+    assert kategorien["schuesse_aufs_tor"]["heim"] is None
+    assert kategorien["schuesse_aufs_tor"]["auswaerts"] == 1.0
+
+
+def test_spiel_ohne_stats_hat_absence_mit_verfuegbar_zeile(isolated_data_dir):
+    """Beendetes Spiel ohne match_stats-Zeilen: Absence not_covered mit
+    Erklaerung und der Zeile 'Verfügbar: …' (UX-DR3)."""
+    _activate(isolated_data_dir)
+    slot = _detail(8106).json()["data"]["statistiken"]
+    assert slot["data"] is None
+    absence = slot["absence"]
+    assert absence["code"] == "not_covered"
+    assert "Match-Statistiken" in absence["erklaerung"]
+    # Abgedeckt sind L1 (1001, Saison 2025) und ES1/'LaLiga' (4001).
+    assert absence["verfuegbar"] == "Verfügbar: Bundesliga 2025/26, LaLiga 2025/26"
+
+
+def test_alt_snapshot_ohne_match_stats_tabelle_degradiert_nur_slot(isolated_data_dir):
+    """Alt-Snapshot ohne stats.match_stats: Absence statt Fehler, der Rest
+    der Seite bleibt intakt (kein 500)."""
+    _activate(isolated_data_dir, with_match_stats=False)
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["statistiken"]["data"] is None
+    assert data["statistiken"]["absence"]["code"] == "not_covered"
+    assert data["statistiken"]["absence"]["verfuegbar"] is None
+    assert data["stadion"] == "Allianz Arena"
+    assert len(data["h2h"]) == 5
+
+
+def test_kaputte_stats_zeile_degradiert_nur_den_slot(isolated_data_dir):
+    """Unfug-Zelltyp in stats.match_stats: nur der Statistiken-Slot wird
+    zur Absence (source_failed, ehrlicher Text statt "noch keine"),
+    Spielkopf und H2H antworten weiter mit 200."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute("DROP TABLE stats.match_stats")
+        con.execute(
+            "CREATE TABLE stats.match_stats (game_id BIGINT, periode VARCHAR, "
+            "ballbesitz_pct_heim VARCHAR, ballbesitz_pct_auswaerts DOUBLE, "
+            "schuesse_heim BIGINT, schuesse_auswaerts BIGINT, "
+            "schuesse_aufs_tor_heim BIGINT, schuesse_aufs_tor_auswaerts BIGINT, "
+            "ecken_heim BIGINT, ecken_auswaerts BIGINT, "
+            "fouls_heim BIGINT, fouls_auswaerts BIGINT, "
+            "xg_heim DOUBLE, xg_auswaerts DOUBLE, "
+            "xg_quelle VARCHAR, quelle VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO stats.match_stats VALUES "
+            "(1001, 'gesamt', 'kaputt', 45, 14, 17, 5, 6, 5, 6, 11, 10, "
+            "0.98, 1.37, 'sofascore', 'sofascore')"
+        )
+    finally:
+        con.close()
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data is not None
+    assert data["statistiken"]["data"] is None
+    absence = data["statistiken"]["absence"]
+    assert absence["code"] == "source_failed"
+    assert "nicht lesen" in absence["erklaerung"]
+    assert "squadvector-pipeline build" in absence["erklaerung"]
+    assert data["stadion"] == "Allianz Arena"
+    assert len(data["h2h"]) == 5
+
+
+def test_statistiken_slot_schema_erzwingt_genau_eines():
+    """Absence-Vertrag im Schema (AD-7): weder beides noch keines von
+    data/absence ist konstruierbar."""
+    import pytest
+    from pydantic import ValidationError
+
+    from squadvector_api.main import Absence, StatistikenData, StatistikenSlot
+
+    with pytest.raises(ValidationError):
+        StatistikenSlot()
+    with pytest.raises(ValidationError):
+        StatistikenSlot(
+            data=StatistikenData(perioden=[]),
+            absence=Absence(code="not_covered", erklaerung="x"),
+        )
+
+
+def test_anstehendes_spiel_absence_ohne_verfuegbar_zeile(isolated_data_dir):
+    """Anstehende Spiele: der Text "entstehen erst nach Anpfiff" steht fuer
+    sich, die Zeile 'Verfügbar: …' bleibt beendet/live vorbehalten."""
+    _activate(isolated_data_dir)
+    absence = _detail(9001).json()["data"]["statistiken"]["absence"]
+    assert absence["code"] == "not_covered"
+    assert "Anpfiff" in absence["erklaerung"]
+    assert absence["verfuegbar"] is None
 
 
 def test_unknown_game_id_is_404_problem_json(isolated_data_dir):

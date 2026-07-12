@@ -30,7 +30,7 @@ from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from squadvector_api import __version__, snapshot
@@ -219,10 +219,13 @@ class Absence(BaseModel):
     """Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:
     ein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche
     Erklaerung kommt immer aus dem Backend, das Frontend rendert sie
-    unveraendert."""
+    unveraendert. ``verfuegbar`` ist die optionale Zeile "Verfügbar: …"
+    (UX-DR3): wo der Datenbestand das Panel tatsaechlich fuellen kann,
+    wiederverwendbar fuer alle Panels."""
 
     code: Literal["not_covered", "below_threshold", "source_failed", "no_prediction"]
     erklaerung: str
+    verfuegbar: str | None = None
 
 
 class VorhersageSlot(BaseModel):
@@ -290,7 +293,8 @@ class GamesResponse(BaseModel):
 
 STATS_NOT_COVERED_TEXT = (
     "Für dieses Spiel sind noch keine Match-Statistiken im Datenbestand: "
-    "die Befüllung folgt in einer späteren Ausbaustufe."
+    "der Statistik-Backfill läuft schrittweise, spätere Datenstände können "
+    "sie ergänzen."
 )
 STATS_NOT_COVERED_TEXT_ANSTEHEND = (
     "Match-Statistiken entstehen erst nach Anpfiff: für dieses Spiel liegen "
@@ -299,6 +303,13 @@ STATS_NOT_COVERED_TEXT_ANSTEHEND = (
 STATS_NOT_COVERED_TEXT_LIVE = (
     "Das Spiel läuft noch: Match-Statistiken sind noch nicht im "
     "Datenbestand."
+)
+# Kaputter Bestand ist kein fehlender Bestand: ehrlicher source_failed-Text
+# statt "noch keine Match-Statistiken".
+STATS_SOURCE_FAILED_TEXT = (
+    "Für dieses Spiel liegen Match-Statistiken im Datenbestand, sie lassen "
+    "sich aber nicht lesen. Ein neuer Build (squadvector-pipeline build) "
+    "schreibt den Bestand neu."
 )
 LINEUPS_NOT_COVERED_TEXT = (
     "Für dieses Spiel sind noch keine Aufstellungen im Datenbestand: "
@@ -330,6 +341,65 @@ class PanelSlot(BaseModel):
 
     data: None = None
     absence: Absence
+
+
+# --- Match-Statistiken (Story 2.3): Perioden mit Kategorien-Reihen ----------
+
+# Feste Kategorie-Reihenfolge und deutsche Labels der Balken-Gegenueberstellung;
+# Kategorien ohne Wert fehlen in der Response, nie 0 (AR-17).
+_STATS_KATEGORIEN: tuple[tuple[str, str], ...] = (
+    ("ballbesitz_pct", "Ballbesitz"),
+    ("schuesse", "Schüsse"),
+    ("schuesse_aufs_tor", "Schüsse aufs Tor"),
+    ("ecken", "Ecken"),
+    ("fouls", "Fouls"),
+    ("xg", "xG"),
+)
+_STATS_PERIODEN = ("gesamt", "1hz", "2hz")
+
+StatsKategorieName = Literal[
+    "ballbesitz_pct", "schuesse", "schuesse_aufs_tor", "ecken", "fouls", "xg"
+]
+
+
+class StatsKategorie(BaseModel):
+    """Eine Kategorien-Reihe der Gegenueberstellung: heim/auswaerts plus
+    Herkunft. Die xG-Reihe traegt ihre eigene Quelle (``xg_quelle`` der
+    Tabelle, AR-15) — Quellen werden nie innerhalb einer Kennzahl gemischt."""
+
+    kategorie: StatsKategorieName
+    label: str
+    heim: float | None
+    auswaerts: float | None
+    quelle: str
+
+
+class StatsPeriode(BaseModel):
+    """Kategorien-Reihen einer Periode; Perioden ohne Daten fehlen in der
+    Response (keine toten Filter-Optionen)."""
+
+    periode: Literal["gesamt", "1hz", "2hz"]
+    kategorien: list[StatsKategorie]
+
+
+class StatistikenData(BaseModel):
+    perioden: list[StatsPeriode]
+
+
+class StatistikenSlot(BaseModel):
+    """Statistiken-Slot (Absence-Vertrag): genau eines von data/absence."""
+
+    data: StatistikenData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "StatistikenSlot":
+        # Absence-Vertrag (AD-7) erzwungen im Schema: nie beides, nie keines.
+        if (self.data is None) == (self.absence is None):
+            raise ValueError(
+                "StatistikenSlot braucht genau eines von data/absence."
+            )
+        return self
 
 
 class H2hEntry(BaseModel):
@@ -381,7 +451,7 @@ class GameDetailData(BaseModel):
     # TeamForm mit leerer Spieleliste — das UI braucht keine Null-Zweige.
     form_heim: TeamForm
     form_auswaerts: TeamForm
-    statistiken: PanelSlot
+    statistiken: StatistikenSlot
     aufstellungen: PanelSlot
     vorhersage: VorhersageSlot
 
@@ -1173,6 +1243,102 @@ def _team_form(
     )
 
 
+def _verfuegbar_zeile(rows: list[tuple]) -> str | None:
+    """Deutsche Zeile "Verfügbar: …" aus (Liga, Saison)-Paaren mit
+    Statistik-Zeilen im Snapshot; None ohne jede Abdeckung.
+
+    Kaputte Einzelwerte werden uebersprungen: die Zeile ist Beiwerk der
+    Absence und darf den Slot nie zusaetzlich degradieren.
+    """
+    eintraege: list[str] = []
+    for liga, season in rows:
+        if liga is None:
+            continue
+        try:
+            jahr = None if season is None else int(season)
+        except (TypeError, ValueError):
+            continue
+        text = str(liga) if jahr is None else f"{liga} {jahr}/{(jahr + 1) % 100:02d}"
+        if text not in eintraege:
+            eintraege.append(text)
+    if not eintraege:
+        return None
+    return "Verfügbar: " + ", ".join(eintraege)
+
+
+def _stats_perioden(rows: list[tuple]) -> list[StatsPeriode]:
+    """StatsPeriode-Liste aus stats.match_stats-Zeilen eines Spiels.
+
+    Feste Reihenfolge gesamt/1hz/2hz; Perioden und Kategorien ohne Werte
+    fehlen (nie 0). Unfug (unbekannte Periode, kaputte Zellen, fehlende
+    Herkunft trotz Wert) wirft ValueError/TypeError — der Aufrufer
+    degradiert dann nur den Slot.
+    """
+    je_periode: dict[str, list[StatsKategorie]] = {}
+    for row in rows:
+        periode = row[0]
+        if periode not in _STATS_PERIODEN:
+            raise ValueError(f"unbekannte periode {periode!r}")
+        if periode in je_periode:
+            # Das DQ-Gate garantiert genau eine Zeile je (game_id, periode);
+            # ein Duplikat waere kaputter Bestand.
+            raise ValueError(f"doppelte periode {periode!r}")
+        xg_quelle, quelle = row[13], row[14]
+        kategorien: list[StatsKategorie] = []
+        for index, (key, label) in enumerate(_STATS_KATEGORIEN):
+            heim = _finite_or_none(row[1 + index * 2])
+            auswaerts = _finite_or_none(row[2 + index * 2])
+            if heim is None and auswaerts is None:
+                continue  # Kategorie ohne Wert fehlt in der Response
+            herkunft = xg_quelle if key == "xg" else quelle
+            if herkunft is None:
+                raise ValueError(f"Kategorie {key} ohne Herkunfts-Angabe")
+            kategorien.append(
+                StatsKategorie(
+                    kategorie=key,
+                    label=label,
+                    heim=heim,
+                    auswaerts=auswaerts,
+                    quelle=str(herkunft),
+                )
+            )
+        if kategorien:
+            je_periode[periode] = kategorien
+    return [
+        StatsPeriode(periode=periode, kategorien=je_periode[periode])
+        for periode in _STATS_PERIODEN
+        if periode in je_periode
+    ]
+
+
+def _statistiken_slot(
+    perioden: list[StatsPeriode],
+    kaputt: bool,
+    verfuegbar_rows: list[tuple],
+    erklaerung: str,
+) -> StatistikenSlot:
+    """Statistiken-Slot: data bei Perioden-Zeilen, sonst Absence mit
+    "Verfügbar: …"-Zeile. Kaputter Bestand (``kaputt``) wird ehrlich als
+    source_failed ausgewiesen, nie als "noch keine Match-Statistiken"."""
+    if perioden:
+        return StatistikenSlot(data=StatistikenData(perioden=perioden))
+    if kaputt:
+        return StatistikenSlot(
+            absence=Absence(
+                code="source_failed",
+                erklaerung=STATS_SOURCE_FAILED_TEXT,
+                verfuegbar=_verfuegbar_zeile(verfuegbar_rows),
+            )
+        )
+    return StatistikenSlot(
+        absence=Absence(
+            code="not_covered",
+            erklaerung=erklaerung,
+            verfuegbar=_verfuegbar_zeile(verfuegbar_rows),
+        )
+    )
+
+
 @app.get(
     "/api/games/{game_id}",
     response_model=GameDetailResponse,
@@ -1228,6 +1394,52 @@ def get_game_detail(
                 ).fetchone()
             except (duckdb.CatalogException, duckdb.BinderException):
                 weather_row = None
+            # Match-Statistiken (Story 2.3) einzeln abfangen: ein
+            # Alt-Snapshot ohne stats.match_stats degradiert nur den
+            # Statistiken-Slot zur Absence, nie die Seite.
+            try:
+                stats_rows = con.execute(
+                    "SELECT periode, "
+                    "ballbesitz_pct_heim, ballbesitz_pct_auswaerts, "
+                    "schuesse_heim, schuesse_auswaerts, "
+                    "schuesse_aufs_tor_heim, schuesse_aufs_tor_auswaerts, "
+                    "ecken_heim, ecken_auswaerts, "
+                    "fouls_heim, fouls_auswaerts, "
+                    "xg_heim, xg_auswaerts, xg_quelle, quelle "
+                    "FROM stats.match_stats WHERE game_id = ?",
+                    [game_id],
+                ).fetchall()
+            except (duckdb.CatalogException, duckdb.BinderException):
+                stats_rows = []
+            # Kaputte Zeilen degradieren nur diesen Slot — als source_failed
+            # (Bestand vorhanden, aber nicht lesbar), nie als not_covered.
+            stats_kaputt = False
+            try:
+                stats_perioden = _stats_perioden(stats_rows)
+            except (ValueError, TypeError):
+                stats_perioden = []
+                stats_kaputt = bool(stats_rows)
+            # "Verfügbar: …" (UX-DR3): welche Ligen/Saisons im Snapshot
+            # ueberhaupt Statistik-Zeilen tragen. Nur im Absence-Zweig
+            # abfragen (nie bei jedem Request) und nie fuer anstehende
+            # Spiele: deren Text "entstehen erst nach Anpfiff" steht allein.
+            verfuegbar_rows: list[tuple] = []
+            if not stats_perioden and row[2] != "anstehend":
+                try:
+                    verfuegbar_rows = con.execute(
+                        """
+                        SELECT DISTINCT
+                               coalesce(c.name, g.competition_id) AS liga,
+                               g.season
+                        FROM stats.match_stats ms
+                        JOIN core.game g ON g.game_id = ms.game_id
+                        LEFT JOIN core.competition c
+                          ON c.code = g.competition_id
+                        ORDER BY liga, g.season
+                        """
+                    ).fetchall()
+                except (duckdb.CatalogException, duckdb.BinderException):
+                    verfuegbar_rows = []
             # H2H: die letzten 5 frueheren Duelle (beide Orientierungen, nur
             # beendete Spiele mit beiden Endstaenden, wie _team_form),
             # weniger als 5 ohne Auffuellung. "Frueher" heisst date <=
@@ -1307,7 +1519,8 @@ def get_game_detail(
             for h in h2h_rows
         ]
         # Statusabhaengig sind nur die Texte (Design Note): der Code bleibt
-        # not_covered, bis die Stories 2.3/2.5 bzw. Epic 5 Daten liefern.
+        # not_covered. Statistiken fuellt Story 2.3 (der Text greift nur noch
+        # ohne match_stats-Zeilen), Aufstellungen folgt 2.5, Vorhersage Epic 5.
         # 'live' bekommt bei den Statistiken einen eigenen Text (das Spiel
         # laeuft noch), die Aufstellungen teilen sich den beendet-Text.
         if spiel.status == "anstehend":
@@ -1332,8 +1545,8 @@ def get_game_detail(
             h2h=h2h,
             form_heim=form_heim,
             form_auswaerts=form_auswaerts,
-            statistiken=PanelSlot(
-                absence=Absence(code="not_covered", erklaerung=stats_text)
+            statistiken=_statistiken_slot(
+                stats_perioden, stats_kaputt, verfuegbar_rows, stats_text
             ),
             aufstellungen=PanelSlot(
                 absence=Absence(code="not_covered", erklaerung=lineups_text)

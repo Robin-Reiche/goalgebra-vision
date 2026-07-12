@@ -36,6 +36,16 @@ competitions:
   display_order: [L1, GB1]
 """
 
+# Match-Statistiken (Story 2.3): der Build validiert Budget und Join-Schwelle.
+MATCH_STATS_SECTION_YAML = """\
+match_stats:
+  request_budget: 40
+  fuzzy_threshold: 0.80
+"""
+
+# Validierte match_stats-Sektion als dict (fuer direkte Step-Tests).
+MATCH_STATS_CONFIG = {"request_budget": 40, "fuzzy_threshold": 0.80}
+
 # Validierte mapping-Sektion als dict (fuer direkte run_ingest/Engine-Tests).
 MAPPING_CONFIG = {
     "fuzzy": {
@@ -91,6 +101,7 @@ def domain_yaml(
     dq_section: str = DQ_SECTION_YAML,
     mapping_section: str = MAPPING_SECTION_YAML,
     competitions_section: str = COMPETITIONS_SECTION_YAML,
+    match_stats_section: str = MATCH_STATS_SECTION_YAML,
 ) -> str:
     """domain.yaml-Inhalt fuer Test-Fixtures (Coverage-Grenzen wie im Repo)."""
     return (
@@ -99,6 +110,7 @@ def domain_yaml(
         + dq_section
         + mapping_section
         + competitions_section
+        + match_stats_section
     )
 
 

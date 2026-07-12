@@ -15,6 +15,10 @@ export type GameWeather = components["schemas"]["GameWeather"];
 export type H2hEntry = components["schemas"]["H2hEntry"];
 export type TeamForm = components["schemas"]["TeamForm"];
 export type FormAusgang = components["schemas"]["FormEntry"]["ausgang"];
+export type StatistikenSlot = components["schemas"]["StatistikenSlot"];
+export type StatsPeriode = components["schemas"]["StatsPeriode"];
+export type StatsKategorie = components["schemas"]["StatsKategorie"];
+export type StatsPeriodeName = StatsPeriode["periode"];
 
 /**
  * Tagesliste eines Europe/Berlin-Kalendertages (Story 2.1). Status und

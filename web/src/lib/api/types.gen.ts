@@ -234,7 +234,9 @@ export interface components {
          * @description Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:
          *     ein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche
          *     Erklaerung kommt immer aus dem Backend, das Frontend rendert sie
-         *     unveraendert.
+         *     unveraendert. ``verfuegbar`` ist die optionale Zeile "Verfügbar: …"
+         *     (UX-DR3): wo der Datenbestand das Panel tatsaechlich fuellen kann,
+         *     wiederverwendbar fuer alle Panels.
          */
         Absence: {
             /**
@@ -244,6 +246,8 @@ export interface components {
             code: "not_covered" | "below_threshold" | "source_failed" | "no_prediction";
             /** Erklaerung */
             erklaerung: string;
+            /** Verfuegbar */
+            verfuegbar?: string | null;
         };
         /** CoverageData */
         CoverageData: {
@@ -397,7 +401,7 @@ export interface components {
             spieltag: string | null;
             /** Stadion */
             stadion: string | null;
-            statistiken: components["schemas"]["PanelSlot"];
+            statistiken: components["schemas"]["StatistikenSlot"];
             vorhersage: components["schemas"]["VorhersageSlot"];
             /** Wettbewerb Code */
             wettbewerb_code: string | null;
@@ -870,6 +874,54 @@ export interface components {
         SourcesResponse: {
             data: components["schemas"]["SourcesData"] | null;
             meta: components["schemas"]["ResponseMeta"];
+        };
+        /** StatistikenData */
+        StatistikenData: {
+            /** Perioden */
+            perioden: components["schemas"]["StatsPeriode"][];
+        };
+        /**
+         * StatistikenSlot
+         * @description Statistiken-Slot (Absence-Vertrag): genau eines von data/absence.
+         */
+        StatistikenSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["StatistikenData"] | null;
+        };
+        /**
+         * StatsKategorie
+         * @description Eine Kategorien-Reihe der Gegenueberstellung: heim/auswaerts plus
+         *     Herkunft. Die xG-Reihe traegt ihre eigene Quelle (``xg_quelle`` der
+         *     Tabelle, AR-15) — Quellen werden nie innerhalb einer Kennzahl gemischt.
+         */
+        StatsKategorie: {
+            /** Auswaerts */
+            auswaerts: number | null;
+            /** Heim */
+            heim: number | null;
+            /**
+             * Kategorie
+             * @enum {string}
+             */
+            kategorie: "ballbesitz_pct" | "schuesse" | "schuesse_aufs_tor" | "ecken" | "fouls" | "xg";
+            /** Label */
+            label: string;
+            /** Quelle */
+            quelle: string;
+        };
+        /**
+         * StatsPeriode
+         * @description Kategorien-Reihen einer Periode; Perioden ohne Daten fehlen in der
+         *     Response (keine toten Filter-Optionen).
+         */
+        StatsPeriode: {
+            /** Kategorien */
+            kategorien: components["schemas"]["StatsKategorie"][];
+            /**
+             * Periode
+             * @enum {string}
+             */
+            periode: "gesamt" | "1hz" | "2hz";
         };
         /**
          * TeamForm

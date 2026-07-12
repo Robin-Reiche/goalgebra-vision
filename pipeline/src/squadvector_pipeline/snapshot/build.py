@@ -51,6 +51,12 @@ from ..mapping.engine import validate_mapping_config
 from . import SnapshotError
 from .activate import VERSION_PATTERN, activate, fsync_dir, snapshots_dir, staging_dir
 from .dq import run_dq_gate, validate_dq_config
+from .match_stats import (
+    REPLACEMENTS_FILENAME,
+    load_teamname_replacements,
+    run_match_stats_step,
+    validate_match_stats_config,
+)
 from .weather import GEOCODES_FILENAME, load_stadion_geocodes, run_weather_step
 
 log = logging.getLogger("squadvector.snapshot")
@@ -134,6 +140,8 @@ def load_domain_config() -> dict[str, Any]:
     validate_dq_config(data)
     # Mapping-Schwellen (FR-46, AR-13): gleiche Haerte wie dq.
     validate_mapping_config(data)
+    # Match-Statistiken (Story 2.3): Budget und Join-Schwelle, gleiche Haerte.
+    validate_match_stats_config(data)
     return data
 
 
@@ -457,10 +465,11 @@ def _write_snapshot_db(
             dq_json = json.dumps(domain["dq"], ensure_ascii=False)
             mapping_json = json.dumps(domain["mapping"], ensure_ascii=False)
             competitions_json = json.dumps(domain["competitions"], ensure_ascii=False)
+            match_stats_json = json.dumps(domain["match_stats"], ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             raise SnapshotError(
-                f"configs/domain.yaml: dq-/mapping-/competitions-Sektion nicht "
-                f"JSON-serialisierbar: {exc}"
+                f"configs/domain.yaml: dq-/mapping-/competitions-/match_stats-"
+                f"Sektion nicht JSON-serialisierbar: {exc}"
             ) from exc
         con.executemany(
             "INSERT INTO meta.parameters (key, value_json) VALUES (?, ?)",
@@ -473,6 +482,8 @@ def _write_snapshot_db(
                 # Kuratierte Wettbewerbs-Sortierung (Story 2.1): die API liest
                 # zur Laufzeit nur den Snapshot, nie die Live-Config.
                 ["competitions", competitions_json],
+                # Statistik-Budget und Join-Schwelle (Story 2.3, AR-13).
+                ["match_stats", match_stats_json],
             ],
         )
 
@@ -614,6 +625,16 @@ def build_snapshot(
             load_stadion_geocodes(get_configs_dir() / GEOCODES_FILENAME),
             cutoff=cutoff,
         )
+        # Match-Statistiken (Story 2.3): nach dem Wetter, vor dem DQ-Gate —
+        # stats.match_stats wird mitgeprueft. Sofascore-Ausfall degradiert
+        # nur die Statistiken (Zeilen fehlen, Logzeile), bricht nie den Build.
+        _phase("match-stats", True)
+        run_match_stats_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            load_teamname_replacements(get_configs_dir() / REPLACEMENTS_FILENAME),
+            config=domain["match_stats"],
+        )
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
         _phase("dq-gate", True)
@@ -637,6 +658,7 @@ def build_snapshot(
                     "dq": domain["dq"],
                     "mapping": domain["mapping"],
                     "competitions": domain["competitions"],
+                    "match_stats": domain["match_stats"],
                 },
             },
         )

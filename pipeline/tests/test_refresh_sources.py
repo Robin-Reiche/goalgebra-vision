@@ -317,6 +317,7 @@ def test_build_phase_contract_dq_gate_is_point_of_no_return(data_dir):
         ("ingest", True),
         ("mapping", True),
         ("wetter", True),
+        ("match-stats", True),
         ("dq-gate", True),
         ("aktivierung", False),
     ]

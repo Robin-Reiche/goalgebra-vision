@@ -2,7 +2,7 @@
   "components": {
     "schemas": {
       "Absence": {
-        "description": "Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:\nein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche\nErklaerung kommt immer aus dem Backend, das Frontend rendert sie\nunveraendert.",
+        "description": "Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:\nein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche\nErklaerung kommt immer aus dem Backend, das Frontend rendert sie\nunveraendert. ``verfuegbar`` ist die optionale Zeile \"Verfügbar: …\"\n(UX-DR3): wo der Datenbestand das Panel tatsaechlich fuellen kann,\nwiederverwendbar fuer alle Panels.",
         "properties": {
           "code": {
             "enum": [
@@ -17,6 +17,17 @@
           "erklaerung": {
             "title": "Erklaerung",
             "type": "string"
+          },
+          "verfuegbar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verfuegbar"
           }
         },
         "required": [
@@ -414,7 +425,7 @@
             "title": "Stadion"
           },
           "statistiken": {
-            "$ref": "#/components/schemas/PanelSlot"
+            "$ref": "#/components/schemas/StatistikenSlot"
           },
           "vorhersage": {
             "$ref": "#/components/schemas/VorhersageSlot"
@@ -1880,6 +1891,132 @@
           "meta"
         ],
         "title": "SourcesResponse",
+        "type": "object"
+      },
+      "StatistikenData": {
+        "properties": {
+          "perioden": {
+            "items": {
+              "$ref": "#/components/schemas/StatsPeriode"
+            },
+            "title": "Perioden",
+            "type": "array"
+          }
+        },
+        "required": [
+          "perioden"
+        ],
+        "title": "StatistikenData",
+        "type": "object"
+      },
+      "StatistikenSlot": {
+        "description": "Statistiken-Slot (Absence-Vertrag): genau eines von data/absence.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatistikenData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "StatistikenSlot",
+        "type": "object"
+      },
+      "StatsKategorie": {
+        "description": "Eine Kategorien-Reihe der Gegenueberstellung: heim/auswaerts plus\nHerkunft. Die xG-Reihe traegt ihre eigene Quelle (``xg_quelle`` der\nTabelle, AR-15) — Quellen werden nie innerhalb einer Kennzahl gemischt.",
+        "properties": {
+          "auswaerts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auswaerts"
+          },
+          "heim": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heim"
+          },
+          "kategorie": {
+            "enum": [
+              "ballbesitz_pct",
+              "schuesse",
+              "schuesse_aufs_tor",
+              "ecken",
+              "fouls",
+              "xg"
+            ],
+            "title": "Kategorie",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kategorie",
+          "label",
+          "heim",
+          "auswaerts",
+          "quelle"
+        ],
+        "title": "StatsKategorie",
+        "type": "object"
+      },
+      "StatsPeriode": {
+        "description": "Kategorien-Reihen einer Periode; Perioden ohne Daten fehlen in der\nResponse (keine toten Filter-Optionen).",
+        "properties": {
+          "kategorien": {
+            "items": {
+              "$ref": "#/components/schemas/StatsKategorie"
+            },
+            "title": "Kategorien",
+            "type": "array"
+          },
+          "periode": {
+            "enum": [
+              "gesamt",
+              "1hz",
+              "2hz"
+            ],
+            "title": "Periode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "periode",
+          "kategorien"
+        ],
+        "title": "StatsPeriode",
         "type": "object"
       },
       "TeamForm": {

@@ -68,6 +68,17 @@ competitions:
   display_names:
     ES1: LaLiga
 
+# Match-Statistiken (Story 2.3): Sofascore-Ingest im Build-Schritt.
+# request_budget deckelt die echten Netz-Requests je Build-Lauf (Discovery
+# plus Statistik-Abrufe; Gecachtes unter DATA_DIR/raw/sofascore/ ist gratis).
+# Der Backfill laeuft inkrementell ueber Builds, juengste beendete
+# Kickoff-Spiele zuerst. fuzzy_threshold ist die Mindest-Aehnlichkeit [0,1]
+# des Datum+Team-Namens-Joins (rapidfuzz, beide Teamnamen muessen sie
+# erreichen); darunter bleibt das Spiel ohne Statistik, nie falsch zugeordnet.
+match_stats:
+  request_budget: 40
+  fuzzy_threshold: 0.80
+
 # Datenqualitaets-Gate (FR-48, AD-2): Checks je Snapshot-Build in Staging.
 # Schweregrad je Check-Typ: kritisch blockiert die Aktivierung (Snapshot
 # bleibt in Staging), unkritisch aktiviert mit Ausweis. Die Klassifikation
@@ -105,6 +116,9 @@ dq:
       # Wetter je Spiel (Story 2.2): genau eine Zeile je game_id.
       - table: stats.game_weather
         key_columns: [game_id]
+      # Match-Statistiken (Story 2.3): genau eine Zeile je Spiel und Periode.
+      - table: stats.match_stats
+        key_columns: [game_id, periode]
   # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
   # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
   # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).

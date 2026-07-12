@@ -39,6 +39,7 @@ def _make_games_snapshot(
     with_games=True,
     with_new_columns=True,
     with_weather=True,
+    with_match_stats=True,
 ):
     """Fixture nach dem _make_snapshot-Muster, erweitert um Spieldaten.
 
@@ -48,7 +49,9 @@ def _make_games_snapshot(
     2026-05-16 als juengster Spieltag. Fuer das Spieldetail (Story 2.2)
     kommen core.club (Stadion), sechs beendete Bayern-Leverkusen-Duelle
     (H2H/Form) und stats.game_weather dazu (``with_weather=False`` baut den
-    Alt-Snapshot ohne Wetter-Tabelle).
+    Alt-Snapshot ohne Wetter-Tabelle). Story 2.3: stats.match_stats traegt
+    fuer 1001 alle drei Perioden und fuer 4001 nur Gesamtwerte
+    (``with_match_stats=False`` baut den Alt-Snapshot ohne die Tabelle).
     """
     snap_dir = data_dir / "snapshots" / version
     (snap_dir / "models").mkdir(parents=True)
@@ -72,7 +75,9 @@ def _make_games_snapshot(
             "('L1', 'Bundesliga', 'Germany', 0), "
             "('GB1', 'Premier League', 'England', 1), "
             "('FR1', 'Ligue 1', 'France', NULL), "
-            "('ES1', 'Laliga', 'Spain', NULL)"
+            # Kuratierter Anzeigename aus display_names ("laliga" -> "LaLiga"):
+            # die echte Pipeline schreibt genau diesen Namen ins Register.
+            "('ES1', 'LaLiga', 'Spain', NULL)"
         )
         columns = (
             "game_id BIGINT, competition_id VARCHAR, season BIGINT, "
@@ -169,6 +174,33 @@ def _make_games_snapshot(
                 # Alles NULL: verhaelt sich wie keine Zeile (wetter: null).
                 "(4001, NULL, NULL, NULL, 'open-meteo-archive')"
             )
+        if with_match_stats:
+            con.execute(
+                "CREATE TABLE stats.match_stats (game_id BIGINT, "
+                "periode VARCHAR, "
+                "ballbesitz_pct_heim DOUBLE, ballbesitz_pct_auswaerts DOUBLE, "
+                "schuesse_heim BIGINT, schuesse_auswaerts BIGINT, "
+                "schuesse_aufs_tor_heim BIGINT, "
+                "schuesse_aufs_tor_auswaerts BIGINT, "
+                "ecken_heim BIGINT, ecken_auswaerts BIGINT, "
+                "fouls_heim BIGINT, fouls_auswaerts BIGINT, "
+                "xg_heim DOUBLE, xg_auswaerts DOUBLE, "
+                "xg_quelle VARCHAR, quelle VARCHAR)"
+            )
+            con.execute(
+                "INSERT INTO stats.match_stats VALUES "
+                # 1001: alle drei Perioden voll befuellt (inkl. xG).
+                "(1001, 'gesamt', 55, 45, 14, 17, 5, 6, 5, 6, 11, 10, "
+                "0.98, 1.37, 'sofascore', 'sofascore'), "
+                "(1001, '1hz', 60, 40, 8, 7, 3, 2, 2, 3, 5, 4, "
+                "0.55, 0.61, 'sofascore', 'sofascore'), "
+                "(1001, '2hz', 50, 50, 6, 10, 2, 4, 3, 3, 6, 6, "
+                "0.43, 0.76, 'sofascore', 'sofascore'), "
+                # 4001: nur Gesamtwerte; Ecken beidseitig NULL (Kategorie
+                # fehlt), Schuesse aufs Tor einseitig, kein xG.
+                "(4001, 'gesamt', 62, 38, 9, 4, NULL, 1, NULL, NULL, "
+                "12, 9, NULL, NULL, NULL, 'sofascore')"
+            )
     finally:
         con.close()
     _write_manifest(snap_dir, version)
@@ -190,7 +222,7 @@ def test_day_with_games_groups_in_curated_order(isolated_data_dir):
     body = response.json()
     assert body["meta"]["snapshot_id"] == VERSION
     assert body["data"]["datum"] == "2026-05-09"
-    # Kuratiert (L1, GB1), danach Unkonfiguriertes alphabetisch (Laliga < Ligue 1).
+    # Kuratiert (L1, GB1), danach Unkonfiguriertes alphabetisch (LaLiga < Ligue 1).
     assert [g["code"] for g in body["data"]["gruppen"]] == ["L1", "GB1", "ES1", "FR1"]
     l1 = body["data"]["gruppen"][0]
     assert l1["name"] == "Bundesliga"
@@ -370,7 +402,7 @@ def test_missing_competitions_parameter_falls_back_alphabetical(isolated_data_di
     finally:
         con.close()
     body = client.get("/api/games?date=2026-05-09").json()
-    # Alphabetisch nach Name: Bundesliga, Laliga, Ligue 1, Premier League.
+    # Alphabetisch nach Name: Bundesliga, LaLiga, Ligue 1, Premier League.
     assert [g["code"] for g in body["data"]["gruppen"]] == ["L1", "ES1", "FR1", "GB1"]
 
 

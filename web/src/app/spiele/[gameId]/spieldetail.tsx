@@ -1,7 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { Component, useEffect, useRef, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/skeleton";
@@ -12,6 +13,42 @@ import { cn } from "@/lib/utils";
 
 import { DetailsTab } from "./details-tab";
 import { Spielkopf } from "./spielkopf";
+import { StatistikenTabSkeleton } from "./statistiken-skeleton";
+
+// Statistiken-Tab lazy (next/dynamic): das Chart-Bündel (recharts) bleibt
+// aus dem Seiten-Bundle, bis der Tab-Inhalt gebraucht wird; bis dahin
+// steht das Skeleton in Ziel-Geometrie (kein Layout-Sprung).
+const StatistikenTab = dynamic(
+  () => import("./statistiken-tab").then((modul) => modul.StatistikenTab),
+  { loading: () => <StatistikenTabSkeleton /> }
+);
+
+/** Minimale Fehlergrenze um den lazy geladenen Statistiken-Tab: schlägt
+ * der Chunk-Load (oder ein Render-Fehler im Tab) fehl, degradiert nur der
+ * Tab zur Gapbox, nie die ganze Seite. */
+class StatistikenFehlergrenze extends Component<
+  { children: ReactNode },
+  { fehler: boolean }
+> {
+  state = { fehler: false };
+
+  static getDerivedStateFromError() {
+    return { fehler: true };
+  }
+
+  render() {
+    if (this.state.fehler) {
+      return (
+        <EmptyState
+          className="mt-s4"
+          title="Statistiken nicht ladbar"
+          description="Der Statistiken-Bereich konnte nicht geladen werden. Die Seite neu laden und erneut versuchen."
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Tab-Optik laut DESIGN.md: aktiv = text-primary mit 1px-Akzent-Unterkante,
 // inaktiv = text-secondary, Hover hebt auf text-primary ohne Unterkante —
@@ -98,10 +135,9 @@ function GeladenesDetail({ data }: { data: GameDetailData }) {
           <DetailsTab data={data} />
         </TabsContent>
         <TabsContent value="statistiken" className="mt-s6">
-          <AbsencePanel
-            title="Noch keine Statistiken"
-            erklaerung={data.statistiken.absence.erklaerung}
-          />
+          <StatistikenFehlergrenze>
+            <StatistikenTab data={data} />
+          </StatistikenFehlergrenze>
         </TabsContent>
         <TabsContent value="aufstellungen" className="mt-s6">
           <AbsencePanel

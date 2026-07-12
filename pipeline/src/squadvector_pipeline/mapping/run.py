@@ -17,8 +17,8 @@ import duckdb
 from squadvector_core.userstore import UserStoreError, read_latest_decisions
 
 from ..snapshot import SnapshotError
-from .engine import run_engine
-from .ingest import run_ingest, write_register_tables
+from .engine import SOURCE_ESPN, run_engine
+from .ingest import enrich_games, run_ingest, write_register_tables
 from .report import build_outputs, write_mapping_tables
 
 log = logging.getLogger("squadvector.mapping")
@@ -31,9 +31,16 @@ def run_mapping_step(
     *,
     snapshot_id: str,
     cutoff_utc: str,
+    display_order: list[str],
+    display_names: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Fuehrt Ingest + Mapping gegen die Staging-DB aus, liefert die Summary."""
-    ingest = run_ingest(data_dir, mapping_config)
+    """Fuehrt Ingest + Mapping gegen die Staging-DB aus, liefert die Summary.
+
+    ``display_order`` ist die kuratierte Wettbewerbs-Sortierung aus
+    configs/domain.yaml (competitions.display_order) fuer core.competition,
+    ``display_names`` sind die optionalen Namens-Overrides daneben.
+    """
+    ingest = run_ingest(data_dir, mapping_config, display_order, display_names)
     try:
         decisions = read_latest_decisions(data_dir)
     except UserStoreError as exc:
@@ -56,6 +63,26 @@ def run_mapping_step(
         decisions=decisions,
         mapping_config=mapping_config,
     )
+    # Spiel-Anreicherung (Story 2.1): kanonisch gemappte ESPN-Spiele liefern
+    # Kickoff/Status/Minute/Score, TM-Endstaende bleiben die historische Basis.
+    # Kollisionen (zwei ESPN-Events auf derselben canonical_id) gewinnen nie
+    # still: der erste Eintrag bleibt deterministisch stehen, der Rest wird
+    # geloggt.
+    espn_game_ids: dict[int, str] = {}
+    for entry in entries.games:
+        if entry.source != SOURCE_ESPN or entry.canonical_id is None:
+            continue
+        if entry.canonical_id in espn_game_ids:
+            log.warning(
+                "Mapping: ESPN-Event %s kollidiert auf canonical_id %s "
+                "(bereits %s) — Erst-Eintrag bleibt.",
+                entry.source_entity_id,
+                entry.canonical_id,
+                espn_game_ids[entry.canonical_id],
+            )
+            continue
+        espn_game_ids[entry.canonical_id] = entry.source_entity_id
+    ingest.games = enrich_games(ingest.games, ingest.espn_games, espn_game_ids)
     outputs = build_outputs(
         entries,
         ingest,

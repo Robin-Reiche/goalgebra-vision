@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 import duckdb
 import pytest
-from conftest import domain_yaml, seed_mapping_raw
+from snapshot_fixtures import domain_yaml, seed_mapping_raw
 
 from squadvector_core import jobs as core_jobs
 from squadvector_core.jobs import JobsConfig
@@ -422,7 +422,8 @@ def _fake_urlopen(remote_stands: dict, calls: list):
 def _seed_tm_mirror(data_dir, stand="Mon, 01 Jun 2026 00:00:00 GMT"):
     base = data_dir / "raw" / "transfermarkt"
     base.mkdir(parents=True, exist_ok=True)
-    for name in ("players", "clubs", "games"):
+    # Seit Story 2.1 gehoert competitions.csv.gz zum TM-Register (TM_FILES).
+    for name in ("players", "clubs", "games", "competitions"):
         target = base / f"{name}.csv.gz"
         target.write_bytes(gzip.compress(b"alt\n0\n"))
         (base / f"{name}.csv.gz.meta.json").write_text(
@@ -443,12 +444,15 @@ def test_tm_register_unchanged_needs_only_head_requests(tmp_path, monkeypatch):
     monkeypatch.setattr(
         urllib.request,
         "urlopen",
-        _fake_urlopen({f"{n}.csv.gz": stand for n in ("players", "clubs", "games")}, calls),
+        _fake_urlopen(
+            {f"{n}.csv.gz": stand for n in ("players", "clubs", "games", "competitions")},
+            calls,
+        ),
     )
     outcome = TransfermarktRegisterRefreshSource().refresh(RefreshContext(data_dir=data))
     assert outcome.status == core_jobs.SOURCE_OK
-    assert [m for m, _ in calls] == ["HEAD", "HEAD", "HEAD"]
-    assert outcome.requests == 3
+    assert [m for m, _ in calls] == ["HEAD", "HEAD", "HEAD", "HEAD"]
+    assert outcome.requests == 4
     after = {
         p.name: p.read_bytes() for p in (data / "raw" / "transfermarkt").glob("*.csv.gz")
     }
@@ -467,14 +471,20 @@ def test_tm_register_reloads_only_newer_file(tmp_path, monkeypatch):
         urllib.request,
         "urlopen",
         _fake_urlopen(
-            {"players.csv.gz": neu, "clubs.csv.gz": alt, "games.csv.gz": alt}, calls
+            {
+                "players.csv.gz": neu,
+                "clubs.csv.gz": alt,
+                "games.csv.gz": alt,
+                "competitions.csv.gz": alt,
+            },
+            calls,
         ),
     )
     outcome = TransfermarktRegisterRefreshSource().refresh(RefreshContext(data_dir=data))
     assert outcome.status == core_jobs.SOURCE_OK
     assert calls.count(("GET", "players.csv.gz")) == 1
     assert not [c for c in calls if c[0] == "GET" and c[1] != "players.csv.gz"]
-    assert outcome.requests == 4  # 3 HEAD + 1 GET
+    assert outcome.requests == 5  # 4 HEAD + 1 GET
     meta = json.loads(
         (data / "raw" / "transfermarkt" / "players.csv.gz.meta.json").read_text()
     )

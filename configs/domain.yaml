@@ -56,6 +56,18 @@ mapping:
     competitions: [GB1, ES1, L1, IT1, FR1, L2, L3]
     min_season: 2021
 
+# Kuratierte Anzeige-Sortierung der Wettbewerbe (Epic 2): Reihenfolge der
+# Liga-Gruppen in der Tagesliste, deutsche Ligen zuerst (Zielgruppe Scouts).
+# Der Build schreibt die Sortierung nach meta.parameters und als sort_order
+# in core.competition; nicht gelistete Wettbewerbe folgen alphabetisch
+# dahinter (Laufzeit liest nur den Snapshot).
+competitions:
+  display_order: [L1, L2, L3, GB1, ES1, IT1, FR1]
+  # Namens-Overrides fuer sichtbar falsche De-Slug-Anzeigen des Registers
+  # ("laliga" -> "Laliga"). Nur Codes aus mapping.register.competitions.
+  display_names:
+    ES1: LaLiga
+
 # Datenqualitaets-Gate (FR-48, AD-2): Checks je Snapshot-Build in Staging.
 # Schweregrad je Check-Typ: kritisch blockiert die Aktivierung (Snapshot
 # bleibt in Staging), unkritisch aktiviert mit Ausweis. Die Klassifikation
@@ -79,6 +91,10 @@ dq:
         key_columns: [club_id]
       - table: core.game
         key_columns: [game_id]
+      # Wettbewerbs-Register (Story 2.1): kuratierte Codes muessen
+      # eindeutig sein.
+      - table: core.competition
+        key_columns: [code]
       # Mapping-Tabellen: je Quell-Entitaet genau eine Zeile.
       - table: core.source_map_player
         key_columns: [source, source_entity_id]

@@ -21,8 +21,9 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, time as dt_time, timedelta, timezone
 from typing import Any, AsyncIterator, Literal
+from zoneinfo import ZoneInfo
 
 import duckdb
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -194,6 +195,94 @@ class DqData(BaseModel):
 
 class DqResponse(BaseModel):
     data: DqData | None
+    meta: ResponseMeta
+
+
+# --- Tagesliste (Story 2.1): Absence-Vertrag, Spielzeilen, Gruppen ----------
+
+# Tages-Bucketing genau einmal in der API auf Europe/Berlin-Basis (AD-7):
+# Snapshot-Zeiten sind UTC, das Frontend rechnet nichts um.
+BERLIN_TZ = ZoneInfo("Europe/Berlin")
+
+NO_PREDICTION_TEXT = (
+    "Für dieses Spiel liegt noch keine Vorhersage vor: das Vorhersage-Modell "
+    "folgt in einer späteren Ausbaustufe."
+)
+
+_GAMES_MISSING_STATUS = (
+    "Der aktive Snapshot trägt keine Spieldaten. "
+    "Ein neuer Build (squadvector-pipeline build) schreibt sie."
+)
+
+
+class Absence(BaseModel):
+    """Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:
+    ein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche
+    Erklaerung kommt immer aus dem Backend, das Frontend rendert sie
+    unveraendert."""
+
+    code: Literal["not_covered", "below_threshold", "source_failed", "no_prediction"]
+    erklaerung: str
+
+
+class VorhersageSlot(BaseModel):
+    """Vorhersage-Slot je Spielzeile (Absence-Vertrag): genau eines von
+    data/absence. ``data`` bleibt bis Epic 5 null — der Slot existiert,
+    damit das UI spaeter ein Badge ergaenzt, ohne umzubauen."""
+
+    data: None = None
+    absence: Absence | None = None
+
+
+class GameMinute(BaseModel):
+    """Spielminute als Tupel (Periode, Minute, Zusatzminute), z. B. (1, 45, 2)
+    aus ESPN displayClock "45'+2'". Nur bei Status live gesetzt; null heisst
+    unbekannt, nie 0."""
+
+    period: int | None
+    minute: int | None
+    added: int | None
+
+
+class GameRow(BaseModel):
+    """Eine Zeile der Tagesliste: Status und Minute kommen ausschliesslich
+    aus dem Snapshot (datenstand-first, AR-8), nie aus der Systemuhr."""
+
+    game_id: int
+    kickoff_utc: str | None
+    status: Literal["anstehend", "live", "beendet"]
+    minute: GameMinute | None
+    home_club_id: int | None
+    home_name: str | None
+    away_club_id: int | None
+    away_name: str | None
+    home_goals: int | None
+    away_goals: int | None
+    vorhersage: VorhersageSlot | None
+
+
+class GamesGroup(BaseModel):
+    """Spiele eines Wettbewerbs (Liga-Header); die Gruppen-Reihenfolge folgt
+    der kuratierten Sortierung aus meta.parameters, Unkonfiguriertes
+    alphabetisch dahinter."""
+
+    code: str
+    name: str
+    country: str | None
+    spiele: list[GameRow]
+
+
+class GamesData(BaseModel):
+    """Tagesliste eines Berlin-Tages; ``juengster_spieltag`` ist das juengste
+    Datum mit Spielen im Snapshot (Leerzustands-Aktion)."""
+
+    datum: str
+    gruppen: list[GamesGroup]
+    juengster_spieltag: str | None
+
+
+class GamesResponse(BaseModel):
+    data: GamesData | None
     meta: ResponseMeta
 
 
@@ -709,6 +798,214 @@ def get_data_dq() -> DqResponse:
     except (ValueError, TypeError) as exc:
         return DqResponse(data=None, meta=_response_meta(_refused_state(state, exc)))
     return DqResponse(data=data, meta=_response_meta(state))
+
+
+def _berlin_day_bounds_utc(day: date) -> tuple[datetime, datetime]:
+    """UTC-Fenster [Start, Ende) eines Europe/Berlin-Kalendertages, naiv
+    (Snapshot-TIMESTAMPs sind naive UTC-Zeiten). stdlib zoneinfo, DST-fest."""
+    start = datetime.combine(day, dt_time.min, tzinfo=BERLIN_TZ)
+    end = datetime.combine(day + timedelta(days=1), dt_time.min, tzinfo=BERLIN_TZ)
+    return (
+        start.astimezone(timezone.utc).replace(tzinfo=None),
+        end.astimezone(timezone.utc).replace(tzinfo=None),
+    )
+
+
+def _games_missing_meta() -> ResponseMeta:
+    return _response_meta(
+        snapshot.SnapshotState(
+            snapshot_id=None,
+            manifest=None,
+            db_path=None,
+            status=_GAMES_MISSING_STATUS,
+        )
+    )
+
+
+def _game_row(row: tuple) -> GameRow:
+    (
+        game_id,
+        kickoff_utc,
+        status,
+        minute_period,
+        minute,
+        minute_added,
+        home_club_id,
+        home_name,
+        away_club_id,
+        away_name,
+        home_goals,
+        away_goals,
+    ) = row
+    minute_tuple = None
+    if minute_period is not None or minute is not None or minute_added is not None:
+        minute_tuple = GameMinute(
+            period=None if minute_period is None else int(minute_period),
+            minute=None if minute is None else int(minute),
+            added=None if minute_added is None else int(minute_added),
+        )
+    # Vorhersage-Absence je anstehendem Spiel (Absence-Vertrag): kein Badge,
+    # nur der typisierte Slot — Epic 5 fuellt data.
+    vorhersage = (
+        VorhersageSlot(absence=Absence(code="no_prediction", erklaerung=NO_PREDICTION_TEXT))
+        if status == "anstehend"
+        else None
+    )
+    return GameRow(
+        game_id=int(game_id),
+        kickoff_utc=_as_utc_iso(kickoff_utc),
+        status=status,
+        minute=minute_tuple,
+        home_club_id=None if home_club_id is None else int(home_club_id),
+        home_name=home_name,
+        away_club_id=None if away_club_id is None else int(away_club_id),
+        away_name=away_name,
+        home_goals=None if home_goals is None else int(home_goals),
+        away_goals=None if away_goals is None else int(away_goals),
+        vorhersage=vorhersage,
+    )
+
+
+@app.get(
+    "/api/games",
+    response_model=GamesResponse,
+    summary="Tagesliste: Spiele eines Tages (Europe/Berlin), gruppiert je Wettbewerb",
+    responses=_PROBLEM_RESPONSES,
+)
+def get_games(
+    day: date = Query(
+        alias="date",
+        description="Kalendertag (Europe/Berlin) im Format YYYY-MM-DD",
+    ),
+) -> GamesResponse:
+    # Pydantic akzeptiert jedes gueltige ISO-Datum, aber Extremwerte wie
+    # 0001-01-01 wuerden im Zeitzonen-Umgang zu OverflowError und damit zu
+    # einem 500 fuehren — Verweigerung als 422 statt Absturz.
+    if not 1900 <= day.year <= 2100:
+        raise HTTPException(
+            status_code=422,
+            detail="Datum ausserhalb des unterstuetzten Bereichs (1900 bis 2100).",
+        )
+    state = snapshot.get_state()
+    if not state.is_active:
+        return GamesResponse(data=None, meta=_response_meta(state))
+    day_start, day_end = _berlin_day_bounds_utc(day)
+    try:
+        con = snapshot.open_connection(state)
+        try:
+            # Bucketing: Spiele mit Anstosszeit ueber das UTC-Fenster des
+            # Berlin-Tages, TM-historische Spiele (kickoff NULL) ueber ihr
+            # Quell-Kalenderdatum — eine bewusste Naeherung: das Register
+            # traegt das lokale Kalenderdatum des Spielorts, fuer spaete
+            # Anstoesse auslaendischer Ligen kann das vom Berlin-Tag abweichen.
+            # Zeilen-Reihenfolge: Anstosszeit, dann game_id.
+            rows = con.execute(
+                """
+                SELECT g.game_id, g.kickoff_utc, g.status,
+                       g.minute_period, g.minute, g.minute_added,
+                       g.home_club_id, g.home_club_name,
+                       g.away_club_id, g.away_club_name,
+                       g.home_goals, g.away_goals,
+                       g.competition_id, c.name, c.country
+                FROM core.game g
+                LEFT JOIN core.competition c ON c.code = g.competition_id
+                WHERE (g.kickoff_utc IS NOT NULL
+                       AND g.kickoff_utc >= ? AND g.kickoff_utc < ?)
+                   OR (g.kickoff_utc IS NULL AND g.date = ?)
+                ORDER BY g.kickoff_utc NULLS LAST, g.game_id
+                """,
+                [day_start, day_end, day],
+            ).fetchall()
+            # Begrenzt auf den Datenstand (Stichtag): zukuenftige Fixtures im
+            # Snapshot sind nie der "juengste" Spieltag, sonst spraenge der
+            # Leerzustands-Button ans Saisonende.
+            cutoff_dt = datetime.fromisoformat(state.cutoff_utc)
+            if cutoff_dt.tzinfo is None:
+                cutoff_dt = cutoff_dt.replace(tzinfo=timezone.utc)
+            cutoff_berlin_day = cutoff_dt.astimezone(BERLIN_TZ).date()
+            cutoff_naive_utc = cutoff_dt.astimezone(timezone.utc).replace(tzinfo=None)
+            latest_plain, latest_kickoff = con.execute(
+                "SELECT max(date) FILTER (WHERE kickoff_utc IS NULL AND date <= ?), "
+                "max(kickoff_utc) FILTER (WHERE kickoff_utc <= ?) FROM core.game",
+                [cutoff_berlin_day, cutoff_naive_utc],
+            ).fetchone()
+            raw_order = con.execute(
+                "SELECT value_json FROM meta.parameters WHERE key = 'competitions'"
+            ).fetchone()
+        finally:
+            con.close()
+    except (duckdb.CatalogException, duckdb.BinderException):
+        # Alt-Snapshot von vor Story 2.1 ohne core.competition bzw. ohne die
+        # neuen core.game-Spalten: definierte Verweigerung mit
+        # Handlungsanleitung statt englischem Catalog-Fehler.
+        return GamesResponse(data=None, meta=_games_missing_meta())
+    except duckdb.Error as exc:
+        return GamesResponse(data=None, meta=_response_meta(_refused_state(state, exc)))
+
+    # Kaputte Parameter oder unerwartete Zellwerte (Status ausserhalb des
+    # Enums, falsche Typen) sind definierte Verweigerungszustaende, nie 500.
+    try:
+        display_order: list[str] = []
+        if raw_order:
+            parsed = json.loads(raw_order[0])
+            if not isinstance(parsed, dict) or not isinstance(
+                parsed.get("display_order"), list
+            ):
+                raise TypeError("meta.parameters['competitions'] ist kein Objekt")
+            display_order = [str(code) for code in parsed["display_order"]]
+        order_index = {code: index for index, code in enumerate(display_order)}
+
+        # juengster_spieltag = MAX(Berlin-Datum) ueber alle Spiele im
+        # Datenstand (<= Stichtag, siehe Filter oben).
+        latest_day: date | None = latest_plain
+        if latest_kickoff is not None:
+            kickoff_day = (
+                latest_kickoff.replace(tzinfo=timezone.utc)
+                .astimezone(BERLIN_TZ)
+                .date()
+            )
+            if latest_day is None or kickoff_day > latest_day:
+                latest_day = kickoff_day
+
+        groups: dict[str, GamesGroup] = {}
+        for row in rows:
+            # NULL-competition_id wird eine definierte Gruppe statt einer
+            # Kopfzeile "None"; landet ohne sort_order alphabetisch hinten.
+            code = str(row[12]) if row[12] is not None else "unbekannt"
+            group = groups.get(code)
+            if group is None:
+                group = GamesGroup(
+                    code=code,
+                    # Wettbewerb ohne Register-Zeile: der Code bleibt lesbares
+                    # Fallback-Label, nie eine leere Kopfzeile.
+                    name=(
+                        "Unbekannter Wettbewerb"
+                        if row[12] is None
+                        else row[13] or code
+                    ),
+                    country=row[14],
+                    spiele=[],
+                )
+                groups[code] = group
+            group.spiele.append(_game_row(row[:12]))
+        # Kuratierte Reihenfolge aus meta.parameters (Laufzeit liest nur den
+        # Snapshot), Unkonfiguriertes alphabetisch dahinter.
+        ordered = sorted(
+            groups.values(),
+            key=lambda g: (
+                (0, order_index[g.code], "")
+                if g.code in order_index
+                else (1, 0, g.name.lower())
+            ),
+        )
+        data = GamesData(
+            datum=day.isoformat(),
+            gruppen=ordered,
+            juengster_spieltag=latest_day.isoformat() if latest_day else None,
+        )
+    except (ValueError, TypeError) as exc:
+        return GamesResponse(data=None, meta=_response_meta(_refused_state(state, exc)))
+    return GamesResponse(data=data, meta=_response_meta(state))
 
 
 def _store_latest_decisions() -> dict:

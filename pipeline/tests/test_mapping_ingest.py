@@ -3,19 +3,22 @@
 import gzip
 import json
 import urllib.request
+from datetime import datetime
 
 import pytest
-from conftest import MAPPING_CONFIG, seed_mapping_raw
+from snapshot_fixtures import MAPPING_CONFIG, _espn_event, espn_status, seed_mapping_raw
 
 from squadvector_pipeline.snapshot import SnapshotError
 from squadvector_pipeline.mapping import ingest as ingest_mod
 from squadvector_pipeline.mapping.ingest import (
+    enrich_games,
     fetch_reep,
     fetch_transfermarkt,
     load_espn_cache,
     load_reep_players,
     load_reep_teams,
     load_tm_clubs,
+    load_tm_competitions,
     load_tm_games,
     load_tm_players,
     run_ingest,
@@ -64,6 +67,52 @@ def test_load_tm_games_filters_competition_and_season(data_dir):
         data_dir / "raw" / "transfermarkt" / "games.csv.gz", COMPETITIONS, MIN_SEASON
     )
     assert games.get_column("game_id").to_list() == [500]  # MLS1 und 2019 raus
+    # Fixture ohne goals-Spalten: NULL (unbekannt), nie 0.
+    assert games.row(0, named=True)["home_goals"] is None
+
+
+def test_load_tm_games_reads_historic_endstaende(tmp_path):
+    path = tmp_path / "games.csv.gz"
+    path.write_bytes(
+        gzip.compress(
+            b"game_id,competition_id,season,date,home_club_id,away_club_id,"
+            b"home_club_goals,away_club_goals\n"
+            b"500,L1,2024,2024-08-24,27,15,2,1\n"
+            b"501,L1,2024,2024-08-25,15,27,,\n"  # leere Zellen bleiben NULL
+        )
+    )
+    games = load_tm_games(path, COMPETITIONS, MIN_SEASON)
+    by_id = {g["game_id"]: g for g in games.iter_rows(named=True)}
+    assert (by_id[500]["home_goals"], by_id[500]["away_goals"]) == (2, 1)
+    assert (by_id[501]["home_goals"], by_id[501]["away_goals"]) == (None, None)
+
+
+def test_load_tm_competitions_scope_names_and_sort_order(data_dir):
+    frame = load_tm_competitions(
+        data_dir / "raw" / "transfermarkt" / "competitions.csv.gz",
+        COMPETITIONS,
+        display_order=["L1", "GB1"],
+    )
+    rows = {r["code"]: r for r in frame.iter_rows(named=True)}
+    assert set(rows) == {"L1", "GB1"}  # MLS1 raus (Register-Scope)
+    assert rows["L1"] == {
+        "code": "L1",
+        "name": "Bundesliga",
+        "country": "Germany",
+        "sort_order": 0,
+    }
+    assert rows["GB1"]["name"] == "Premier League"  # De-Slug der Quelle
+    assert rows["GB1"]["sort_order"] == 1
+
+
+def test_load_tm_competitions_unconfigured_has_null_sort_order(data_dir):
+    frame = load_tm_competitions(
+        data_dir / "raw" / "transfermarkt" / "competitions.csv.gz",
+        COMPETITIONS,
+        display_order=["L1"],
+    )
+    rows = {r["code"]: r for r in frame.iter_rows(named=True)}
+    assert rows["GB1"]["sort_order"] is None  # alphabetisch dahinter (API)
 
 
 def test_load_tm_players_missing_column_fails_german(data_dir, tmp_path):
@@ -188,6 +237,49 @@ def test_load_espn_cache_dedupes_teams_and_games(data_dir):
     game = games.row(0, named=True)
     assert str(game["date"]) == "2024-08-24"
     assert game["home_source_entity_id"] == "132"
+    # Kickoff mit Zeitanteil (UTC), Status-Felder ohne status-Objekt NULL.
+    assert game["kickoff_utc"] == datetime(2024, 8, 24, 16, 30)
+    assert game["status_name"] is None
+    assert game["home_score"] is None
+
+
+def test_load_espn_cache_extracts_status_clock_and_scores(tmp_path):
+    d = tmp_path / "data"
+    _write_espn_schedule(
+        d,
+        {
+            "events": [
+                _espn_event(
+                    "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "Leverkusen",
+                    status=espn_status(
+                        "STATUS_SECOND_HALF", "in", False,
+                        display_clock="45'+2'", period=1,
+                    ),
+                    home_score=1, away_score=0,
+                ),
+            ]
+        },
+    )
+    _, games = load_espn_cache(d)
+    game = games.row(0, named=True)
+    assert game["status_name"] == "STATUS_SECOND_HALF"
+    assert game["status_state"] == "in"
+    assert game["status_completed"] is False
+    assert game["display_clock"] == "45'+2'"
+    assert game["period"] == 1
+    assert (game["home_score"], game["away_score"]) == (1, 0)
+
+
+def test_load_espn_cache_date_only_kickoff_stays_null(tmp_path):
+    d = tmp_path / "data"
+    _write_espn_schedule(
+        d,
+        {"events": [_espn_event("900", "2024-08-24", "132", "Bayern", "131", "B04")]},
+    )
+    _, games = load_espn_cache(d)
+    game = games.row(0, named=True)
+    assert str(game["date"]) == "2024-08-24"
+    assert game["kickoff_utc"] is None  # nie 00:00 aus reinem Datum
 
 
 def test_load_espn_cache_missing_dir_is_empty_not_error(tmp_path):
@@ -314,14 +406,317 @@ def test_download_failure_raises_german_snapshot_error(tmp_path, monkeypatch):
 
 
 def test_run_ingest_full_result(data_dir):
-    result = run_ingest(data_dir, MAPPING_CONFIG)
+    result = run_ingest(data_dir, MAPPING_CONFIG, display_order=["L1", "GB1"])
     assert result.players.height == 2
     assert result.clubs.height == 2
     assert result.games.height == 1
+    assert result.competitions.height == 2  # L1 + GB1, MLS1 raus
     assert result.reep_players.height == 2  # Coach gefiltert
     assert result.reep_teams.height == 2
     assert result.espn_teams.height == 2
     assert result.espn_games.height == 1
-    assert len(result.raw_files) == 5  # 3x TM + 2x reep
+    assert len(result.raw_files) == 6  # 4x TM + 2x reep
     # Duplikat-Transparenz: sauberer Bestand weist 0 je Register-Tabelle aus.
-    assert result.duplicates == {"player": 0, "club": 0, "game": 0}
+    assert result.duplicates == {"player": 0, "club": 0, "game": 0, "competition": 0}
+
+
+# --- Spiel-Anreicherung (Story 2.1): Status/Kickoff/Score/Minute -------------
+
+
+def _tm_games_frame(rows):
+    import polars as pl
+
+    schema = {
+        "game_id": pl.Int64,
+        "date": pl.Date,
+        "home_goals": pl.Int64,
+        "away_goals": pl.Int64,
+    }
+    return pl.DataFrame(rows, schema=schema)
+
+
+def _espn_frame(data_dir, payload):
+    _write_espn_schedule(data_dir, payload)
+    _, games = load_espn_cache(data_dir)
+    return games
+
+
+def test_enrich_tm_endstand_is_beendet_without_espn(tmp_path):
+    import polars as pl
+    from datetime import date
+
+    games = _tm_games_frame(
+        [
+            {"game_id": 500, "date": date(2024, 8, 24), "home_goals": 2, "away_goals": 1},
+            {"game_id": 501, "date": date(2026, 8, 1), "home_goals": None, "away_goals": None},
+        ]
+    )
+    enriched = enrich_games(games, pl.DataFrame(), {})
+    by_id = {g["game_id"]: g for g in enriched.iter_rows(named=True)}
+    assert by_id[500]["status"] == "beendet"
+    # TM-historisch: kein Kickoff bekannt -> NULL, nie 00:00.
+    assert by_id[500]["kickoff_utc"] is None
+    # Anpfiff vor dem Stichtag ohne Daten: anstehend, nie faelschlich live.
+    assert by_id[501]["status"] == "anstehend"
+    assert by_id[501]["home_goals"] is None
+
+
+def test_enrich_live_game_gets_minute_tuple_and_current_score(tmp_path):
+    from datetime import date
+
+    games = _tm_games_frame(
+        [{"game_id": 500, "date": date(2024, 8, 24), "home_goals": None, "away_goals": None}]
+    )
+    espn = _espn_frame(
+        tmp_path / "data",
+        {
+            "events": [
+                _espn_event(
+                    "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                    status=espn_status(
+                        "STATUS_FIRST_HALF", "in", False,
+                        display_clock="45'+2'", period=1,
+                    ),
+                    home_score=1, away_score=0,
+                )
+            ]
+        },
+    )
+    enriched = enrich_games(games, espn, {500: "900"})
+    row = enriched.row(0, named=True)
+    assert row["status"] == "live"
+    assert (row["minute_period"], row["minute"], row["minute_added"]) == (1, 45, 2)
+    assert (row["home_goals"], row["away_goals"]) == (1, 0)
+    assert row["kickoff_utc"] == datetime(2024, 8, 24, 16, 30)
+
+
+def test_enrich_espn_end_status_fills_endstand(tmp_path):
+    from datetime import date
+
+    games = _tm_games_frame(
+        [{"game_id": 500, "date": date(2024, 8, 24), "home_goals": None, "away_goals": None}]
+    )
+    espn = _espn_frame(
+        tmp_path / "data",
+        {
+            "events": [
+                _espn_event(
+                    "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                    status=espn_status(
+                        "STATUS_FULL_TIME", "post", True,
+                        display_clock="90'+6'", period=2,
+                    ),
+                    home_score=2, away_score=2,
+                )
+            ]
+        },
+    )
+    enriched = enrich_games(games, espn, {500: "900"})
+    row = enriched.row(0, named=True)
+    assert row["status"] == "beendet"
+    assert (row["home_goals"], row["away_goals"]) == (2, 2)
+    # Minuten-Tupel nur bei live: fuer beendete Spiele NULL.
+    assert (row["minute_period"], row["minute"], row["minute_added"]) == (None, None, None)
+
+
+def test_enrich_scheduled_placeholder_scores_are_never_ingested(tmp_path):
+    from datetime import date
+
+    games = _tm_games_frame(
+        [{"game_id": 500, "date": date(2026, 8, 1), "home_goals": None, "away_goals": None}]
+    )
+    espn = _espn_frame(
+        tmp_path / "data",
+        {
+            "events": [
+                _espn_event(
+                    "900", "2026-08-01T16:30Z", "132", "Bayern", "131", "B04",
+                    status=espn_status("STATUS_SCHEDULED", "pre", False),
+                    home_score=0, away_score=0,  # Platzhalter-Nullen der Quelle
+                )
+            ]
+        },
+    )
+    enriched = enrich_games(games, espn, {500: "900"})
+    row = enriched.row(0, named=True)
+    assert row["status"] == "anstehend"
+    assert (row["home_goals"], row["away_goals"]) == (None, None)  # nie 0
+    assert row["kickoff_utc"] == datetime(2026, 8, 1, 16, 30)
+
+
+def test_enrich_special_status_is_never_live(tmp_path):
+    from datetime import date
+
+    games = _tm_games_frame(
+        [{"game_id": 500, "date": date(2024, 8, 24), "home_goals": None, "away_goals": None}]
+    )
+    espn = _espn_frame(
+        tmp_path / "data",
+        {
+            "events": [
+                _espn_event(
+                    "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                    status=espn_status(
+                        "STATUS_ABANDONED", "in", False, display_clock="63'", period=2
+                    ),
+                    home_score=1, away_score=0,
+                )
+            ]
+        },
+    )
+    enriched = enrich_games(games, espn, {500: "900"})
+    row = enriched.row(0, named=True)
+    assert row["status"] == "anstehend"  # Sonderausgang: nie live
+    assert (row["home_goals"], row["away_goals"]) == (None, None)
+
+
+def _write_espn_schedules(data_dir, payload_by_filename) -> None:
+    """Mehrere Schedule-Dateien fuer Duplikat-Faelle (sorted()-Reihenfolge)."""
+    espn_dir = data_dir / "raw" / "data" / "ESPN"
+    espn_dir.mkdir(parents=True, exist_ok=True)
+    for filename, payload in payload_by_filename.items():
+        (espn_dir / filename).write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_load_espn_cache_duplicate_prefers_advanced_state(tmp_path):
+    """Dasselbe Event in zwei Dateien: der fortgeschrittenste Stand gewinnt."""
+    d = tmp_path / "data"
+    _write_espn_schedules(
+        d,
+        {
+            # Aeltere Datei: live-Zwischenstand.
+            "Schedule_ger.1_20240824.json": {
+                "events": [
+                    _espn_event(
+                        "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                        status=espn_status("STATUS_SECOND_HALF", "in", False),
+                        home_score=1, away_score=0,
+                    )
+                ]
+            },
+            # Juengere Datei: Endstand.
+            "Schedule_ger.1_20240831.json": {
+                "events": [
+                    _espn_event(
+                        "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                        status=espn_status("STATUS_FULL_TIME", "post", True),
+                        home_score=2, away_score=1,
+                    )
+                ]
+            },
+        },
+    )
+    _, games = load_espn_cache(d)
+    assert games.height == 1
+    game = games.row(0, named=True)
+    assert game["status_state"] == "post"
+    assert (game["home_score"], game["away_score"]) == (2, 1)
+
+
+def test_load_espn_cache_duplicate_never_downgrades_state(tmp_path):
+    """Rueckschritt (post -> pre in spaeterer Datei) wird verworfen."""
+    d = tmp_path / "data"
+    _write_espn_schedules(
+        d,
+        {
+            "Schedule_ger.1_20240824.json": {
+                "events": [
+                    _espn_event(
+                        "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                        status=espn_status("STATUS_FULL_TIME", "post", True),
+                        home_score=2, away_score=1,
+                    )
+                ]
+            },
+            "Schedule_ger.1_20240831.json": {
+                "events": [
+                    _espn_event(
+                        "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                        status=espn_status("STATUS_SCHEDULED", "pre", False),
+                    )
+                ]
+            },
+        },
+    )
+    _, games = load_espn_cache(d)
+    game = games.row(0, named=True)
+    assert game["status_state"] == "post"
+    assert (game["home_score"], game["away_score"]) == (2, 1)
+
+
+def test_load_espn_cache_completed_string_is_null(tmp_path):
+    """completed als String ("false" waere truthy) wird NULL, nie True."""
+    d = tmp_path / "data"
+    _write_espn_schedule(
+        d,
+        {
+            "events": [
+                _espn_event(
+                    "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                    status=espn_status("STATUS_FULL_TIME", "post", "false"),
+                )
+            ]
+        },
+    )
+    _, games = load_espn_cache(d)
+    assert games.row(0, named=True)["status_completed"] is None
+
+
+def test_load_espn_cache_period_rejects_bool_and_accepts_float(tmp_path):
+    """Periode: bool ist kein int, integrale Floats/Strings sind tolerierbar."""
+    d = tmp_path / "data"
+    _write_espn_schedules(
+        d,
+        {
+            "Schedule_ger.1_20240824.json": {
+                "events": [
+                    _espn_event(
+                        "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                        status=espn_status("STATUS_FIRST_HALF", "in", False, period=True),
+                    ),
+                    _espn_event(
+                        "901", "2024-08-24T18:30Z", "133", "BVB", "134", "VfB",
+                        status=espn_status("STATUS_SECOND_HALF", "in", False, period=2.0),
+                    ),
+                ]
+            }
+        },
+    )
+    _, games = load_espn_cache(d)
+    rows = {r["source_entity_id"]: r for r in games.iter_rows(named=True)}
+    assert rows["900"]["period"] is None
+    assert rows["901"]["period"] == 2
+
+
+def test_load_espn_cache_absurd_score_is_null(tmp_path):
+    """Unfug-Scores ("1e300") werden NULL statt Int64-Ueberlauf im Frame-Bau."""
+    d = tmp_path / "data"
+    _write_espn_schedule(
+        d,
+        {
+            "events": [
+                _espn_event(
+                    "900", "2024-08-24T16:30Z", "132", "Bayern", "131", "B04",
+                    status=espn_status("STATUS_FULL_TIME", "post", True),
+                    home_score="1e300", away_score=1,
+                )
+            ]
+        },
+    )
+    _, games = load_espn_cache(d)
+    game = games.row(0, named=True)
+    assert game["home_score"] is None
+    assert game["away_score"] == 1
+
+
+def test_load_tm_competitions_display_names_override(data_dir):
+    """display_names uebersteuert die De-Slug-Anzeige je Code."""
+    frame = load_tm_competitions(
+        data_dir / "raw" / "transfermarkt" / "competitions.csv.gz",
+        COMPETITIONS,
+        display_order=["L1"],
+        display_names={"GB1": "Premier League (England)"},
+    )
+    rows = {r["code"]: r for r in frame.iter_rows(named=True)}
+    assert rows["GB1"]["name"] == "Premier League (England)"
+    assert rows["L1"]["name"] == "Bundesliga"  # ohne Override bleibt De-Slug

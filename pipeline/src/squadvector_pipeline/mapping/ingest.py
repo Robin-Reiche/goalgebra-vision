@@ -23,10 +23,18 @@ import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import duckdb
 import polars as pl
+
+from squadvector_core.game_status import (
+    STATUS_LIVE,
+    derive_game_status,
+    is_espn_end_status,
+    is_espn_special_status,
+    parse_display_clock,
+)
 
 from ..snapshot import SnapshotError
 
@@ -38,7 +46,7 @@ log = logging.getLogger("squadvector.mapping")
 R2_BASE = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data"
 REEP_BASE = "https://raw.githubusercontent.com/withqwerty/reep/main/data"
 
-TM_FILES = ("players", "clubs", "games")
+TM_FILES = ("players", "clubs", "games", "competitions")
 REEP_FILES = ("people", "teams")
 
 
@@ -72,6 +80,7 @@ class IngestResult:
     players: pl.DataFrame
     clubs: pl.DataFrame
     games: pl.DataFrame
+    competitions: pl.DataFrame
     reep_players: pl.DataFrame
     reep_teams: pl.DataFrame
     espn_teams: pl.DataFrame
@@ -400,6 +409,10 @@ def load_tm_games(
         "home_club_name": pl.Utf8,
         "away_club_name": pl.Utf8,
         "competition_type": pl.Utf8,
+        # Historische Endstaende (Story 2.1): leere Zellen bleiben NULL
+        # (unbekannt), nie 0.
+        "home_club_goals": pl.Int64,
+        "away_club_goals": pl.Int64,
     }
     for column, dtype in optional.items():
         if column not in frame.columns:
@@ -423,10 +436,79 @@ def load_tm_games(
         pl.col("home_club_name").cast(pl.Utf8),
         pl.col("away_club_name").cast(pl.Utf8),
         pl.col("competition_type").cast(pl.Utf8),
+        pl.col("home_club_goals").cast(pl.Int64, strict=False).alias("home_goals"),
+        pl.col("away_club_goals").cast(pl.Int64, strict=False).alias("away_goals"),
     )
     if not filtered.height:
         raise _empty_register_error(path.name)
     return _dedupe(filtered, "game_id", "game", duplicates)
+
+
+def _display_name(slug: Any) -> str | None:
+    """Anzeige-Name aus dem TM-Namens-Slug ("premier-league" -> "Premier League").
+
+    Die Quelle traegt nur Slugs (Katalog, Issue #355): die De-Slug-Regel ist
+    eine reine Anzeige-Transformation beim Ingest, keine Kuratierung.
+    """
+    text = str(slug or "").strip()
+    if not text:
+        return None
+    return " ".join(part.capitalize() for part in text.split("-"))
+
+
+def load_tm_competitions(
+    path: Path,
+    competitions: list[str],
+    display_order: Sequence[str] = (),
+    display_names: Mapping[str, str] | None = None,
+    duplicates: dict[str, int] | None = None,
+) -> pl.DataFrame:
+    """core.competition: kuratierte Codes des Register-Scopes (AR-13).
+
+    ``sort_order`` kommt aus configs/domain.yaml (competitions.display_order):
+    konfigurierte Codes bekommen ihren Listen-Index, alles andere NULL —
+    Unkonfiguriertes sortiert die API alphabetisch dahinter.
+    ``display_names`` (competitions.display_names) uebersteuert die
+    De-Slug-Anzeige dort, wo sie sichtbar falsch ist ("laliga" -> "Laliga").
+    """
+    frame = _read_csv_gz(path)
+    _require_columns(frame, ["competition_id", "name"], path.name)
+    if "country_name" not in frame.columns:
+        frame = frame.with_columns(pl.lit(None, dtype=pl.Utf8).alias("country_name"))
+    frame = frame.with_columns(pl.col("competition_id").cast(pl.Utf8, strict=False))
+    filtered = frame.filter(pl.col("competition_id").is_in(competitions))
+    if not filtered.height:
+        raise _empty_register_error(path.name)
+    order = {str(code): index for index, code in enumerate(display_order)}
+    names = dict(display_names or {})
+    rows = [
+        {
+            "code": str(row["competition_id"]),
+            "name": names.get(str(row["competition_id"]))
+            or _display_name(row["name"])
+            or str(row["competition_id"]),
+            "country": _non_empty_text(row.get("country_name")),
+            "sort_order": order.get(str(row["competition_id"])),
+        }
+        for row in filtered.iter_rows(named=True)
+    ]
+    result = pl.DataFrame(
+        rows,
+        schema={
+            "code": pl.Utf8,
+            "name": pl.Utf8,
+            "country": pl.Utf8,
+            "sort_order": pl.Int64,
+        },
+    )
+    return _dedupe(result, "code", "competition", duplicates)
+
+
+def _non_empty_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
 
 
 def _read_reep_csv(path: Path, columns: list[str]) -> pl.DataFrame:
@@ -488,6 +570,75 @@ def _parse_espn_date(raw: Any):
         return None
 
 
+def _parse_espn_kickoff(raw: Any) -> datetime | None:
+    """Anstosszeit als naive UTC-Zeit — nur bei echtem Zeitanteil.
+
+    Reine Datums-Varianten ("2024-08-24") liefern None: eine unbekannte
+    Anstosszeit wird nie zu 00:00 (NULL heisst unbekannt).
+    """
+    text = str(raw or "").strip()
+    if not text or "T" not in text:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%MZ", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def _parse_score(raw: Any) -> int | None:
+    """ESPN-Score ("2", 2, "2.0") tolerant nach int; alles andere NULL.
+
+    Plausibilitaets-Schranke 0..999: Unfug-Werte ("1e300") wuerden sonst
+    erst beim Polars-Frame-Bau als Int64-Ueberlauf platzen.
+    """
+    if isinstance(raw, bool):
+        return None
+    text = str(raw).strip() if raw is not None else ""
+    if not text:
+        return None
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    if not number.is_integer() or not 0 <= number <= 999:
+        return None
+    return int(number)
+
+
+def _parse_period(raw: Any) -> int | None:
+    """ESPN-Periode (1, "2", 2.0) tolerant nach int, analog _parse_score.
+
+    bool ist in Python int-Subklasse und wird explizit verworfen, Perioden
+    ausserhalb 1..9 sind Unfug und werden NULL.
+    """
+    if isinstance(raw, bool):
+        return None
+    text = str(raw).strip() if raw is not None else ""
+    if not text:
+        return None
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    if not number.is_integer() or not 1 <= number <= 9:
+        return None
+    return int(number)
+
+
+# Rangfolge der ESPN-Status-States fuer Duplikate ueber mehrere
+# Schedule-Dateien: der fortgeschrittenste Stand gewinnt (post > in > pre),
+# bei Gleichstand die spaeter gelesene Datei (sorted() = juengster Spieltag).
+_ESPN_STATE_RANK = {"pre": 0, "in": 1, "post": 2}
+
+
 def load_espn_cache(data_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
     """ESPN-Teams und -Spiele aus dem soccerdata-Cache, ohne Netz.
 
@@ -533,6 +684,7 @@ def load_espn_cache(data_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
                         sides[competitor.get("homeAway", "")] = {
                             "id": team_id or None,
                             "name": name or None,
+                            "score": _parse_score(competitor.get("score")),
                         }
                     event_date = _parse_espn_date(event.get("date"))
                     if event_date is None:
@@ -542,11 +694,21 @@ def load_espn_cache(data_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
                             event_id or "?",
                             event.get("date"),
                         )
-                    if not event_id or event_id in games:
+                    if not event_id:
                         continue
                     home = sides.get("home", {})
                     away = sides.get("away", {})
-                    games[event_id] = {
+                    # Quell-Status fuer die datenstand-first Ableitung
+                    # (Story 2.1): status.type traegt Name/State/completed,
+                    # displayClock und period die Spielminute.
+                    status = event.get("status") or {}
+                    if not isinstance(status, dict):
+                        raise TypeError("Event-Status ist kein JSON-Objekt")
+                    status_type = status.get("type") or {}
+                    if not isinstance(status_type, dict):
+                        raise TypeError("Event-Status-Typ ist kein JSON-Objekt")
+                    completed = status_type.get("completed")
+                    record = {
                         "source_entity_id": event_id,
                         "league": league,
                         "date": event_date,
@@ -554,7 +716,34 @@ def load_espn_cache(data_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
                         "away_source_entity_id": away.get("id"),
                         "home_name": home.get("name"),
                         "away_name": away.get("name"),
+                        "kickoff_utc": _parse_espn_kickoff(event.get("date")),
+                        "status_name": _non_empty_text(status_type.get("name")),
+                        "status_state": _non_empty_text(status_type.get("state")),
+                        # bool ist verlangt: Strings wie "false" waeren truthy
+                        # und wuerden ein Spiel faelschlich beendet melden.
+                        "status_completed": (
+                            completed if isinstance(completed, bool) else None
+                        ),
+                        "display_clock": _non_empty_text(status.get("displayClock")),
+                        "period": _parse_period(status.get("period")),
+                        "home_score": home.get("score"),
+                        "away_score": away.get("score"),
                     }
+                    # Dasselbe Event kann in mehreren Schedule-Dateien
+                    # auftauchen (Verlegung, Nachholspiel): Status, Score und
+                    # Clock sind mutabel, der fortgeschrittenste Stand
+                    # gewinnt, nie der zuerst gelesene.
+                    existing = games.get(event_id)
+                    if existing is not None:
+                        old_rank = _ESPN_STATE_RANK.get(
+                            existing.get("status_state") or "", -1
+                        )
+                        new_rank = _ESPN_STATE_RANK.get(
+                            record["status_state"] or "", -1
+                        )
+                        if new_rank < old_rank:
+                            continue
+                    games[event_id] = record
             except (AttributeError, TypeError, IndexError, KeyError) as exc:
                 raise SnapshotError(
                     f"Mapping-Ingest: ESPN-Cache-Datei {path} hat eine "
@@ -569,6 +758,14 @@ def load_espn_cache(data_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
         "away_source_entity_id": pl.Utf8,
         "home_name": pl.Utf8,
         "away_name": pl.Utf8,
+        "kickoff_utc": pl.Datetime(time_unit="us"),
+        "status_name": pl.Utf8,
+        "status_state": pl.Utf8,
+        "status_completed": pl.Boolean,
+        "display_clock": pl.Utf8,
+        "period": pl.Int64,
+        "home_score": pl.Int64,
+        "away_score": pl.Int64,
     }
     teams_frame = pl.DataFrame(
         sorted(teams.values(), key=lambda t: t["source_entity_id"]), schema=teams_schema
@@ -584,11 +781,18 @@ def load_espn_cache(data_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
     return teams_frame, games_frame
 
 
-def run_ingest(data_dir: Path, mapping_config: Mapping[str, Any]) -> IngestResult:
+def run_ingest(
+    data_dir: Path,
+    mapping_config: Mapping[str, Any],
+    display_order: Sequence[str] = (),
+    display_names: Mapping[str, str] | None = None,
+) -> IngestResult:
     """Gesamter Ingest: Downloads (cache-first), Laden, Filtern.
 
     Der Register-Scope (Wettbewerbe, Mindest-Saison) kommt aus der
-    validierten mapping-Sektion von configs/domain.yaml (AR-13).
+    validierten mapping-Sektion von configs/domain.yaml (AR-13),
+    ``display_order``/``display_names`` aus der competitions-Sektion
+    (Anzeige-Sortierung und Namens-Overrides).
     """
     register = mapping_config["register"]
     competitions = [str(c) for c in register["competitions"]]
@@ -601,6 +805,13 @@ def run_ingest(data_dir: Path, mapping_config: Mapping[str, Any]) -> IngestResul
         players=load_tm_players(tm_paths["players"], competitions, min_season, duplicates),
         clubs=load_tm_clubs(tm_paths["clubs"], competitions, duplicates),
         games=load_tm_games(tm_paths["games"], competitions, min_season, duplicates),
+        competitions=load_tm_competitions(
+            tm_paths["competitions"],
+            competitions,
+            display_order,
+            display_names=display_names,
+            duplicates=duplicates,
+        ),
         reep_players=load_reep_players(reep_paths["people"]),
         reep_teams=load_reep_teams(reep_paths["teams"]),
         espn_teams=espn_teams,
@@ -620,6 +831,92 @@ def run_ingest(data_dir: Path, mapping_config: Mapping[str, Any]) -> IngestResul
     return result
 
 
+def enrich_games(
+    games: pl.DataFrame,
+    espn_games: pl.DataFrame,
+    espn_game_ids: Mapping[int, str],
+) -> pl.DataFrame:
+    """core.game um Kickoff, Endstand, Status und Minuten-Tupel erweitern.
+
+    Datenstand-first (AR-8, Logik aus squadvector_core.game_status): Basis
+    fuer alle Spiele sind die historischen TM-Endstaende (beide Tore
+    vorhanden = beendet, sonst anstehend); kickoff_utc bleibt ohne
+    ESPN-Bestand NULL, nie 00:00. Kanonisch gemappte ESPN-Spiele
+    (``espn_game_ids``: game_id -> ESPN-Event-ID) bekommen Anstosszeit,
+    Live-/Sonderstatus, Minuten-Tupel und — nur bei regulaerem Spielende
+    oder laufendem Spiel — den ESPN-Spielstand (Scheduled-Scores der Quelle
+    sind Platzhalter-Nullen und werden nie ingestiert).
+    """
+    espn_rows: dict[str, dict[str, Any]] = (
+        {
+            str(row["source_entity_id"]): row
+            for row in espn_games.iter_rows(named=True)
+        }
+        if espn_games.height
+        else {}
+    )
+    kickoffs: list[datetime | None] = []
+    statuses: list[str] = []
+    home_goals_col: list[int | None] = []
+    away_goals_col: list[int | None] = []
+    periods: list[int | None] = []
+    minutes: list[int | None] = []
+    addeds: list[int | None] = []
+    for row in games.iter_rows(named=True):
+        home_goals = row.get("home_goals")
+        away_goals = row.get("away_goals")
+        endstand = home_goals is not None and away_goals is not None
+        kickoff: datetime | None = None
+        sonderstatus = False
+        in_spiel = False
+        period: int | None = None
+        minute: int | None = None
+        added: int | None = None
+        espn_score: tuple[int | None, int | None] = (None, None)
+        score_vorhanden = False
+        espn_id = espn_game_ids.get(row["game_id"])
+        espn = espn_rows.get(espn_id) if espn_id is not None else None
+        if espn is not None:
+            kickoff = espn.get("kickoff_utc")
+            name = espn.get("status_name")
+            sonderstatus = is_espn_special_status(name)
+            regulaer_beendet = is_espn_end_status(name, espn.get("status_completed"))
+            in_spiel = espn.get("status_state") == "in" and not regulaer_beendet
+            espn_score = (espn.get("home_score"), espn.get("away_score"))
+            score_vorhanden = espn_score[0] is not None and espn_score[1] is not None
+            if regulaer_beendet and score_vorhanden:
+                endstand = True
+                if home_goals is None or away_goals is None:
+                    home_goals, away_goals = espn_score
+        status = derive_game_status(
+            endstand=endstand, in_spiel_daten=in_spiel, sonderstatus=sonderstatus
+        )
+        if status == STATUS_LIVE and espn is not None:
+            # Laufendes Spiel: aktueller Spielstand plus Minuten-Tupel
+            # (Periode aus status.period, Minute/Zusatz aus displayClock).
+            if score_vorhanden:
+                home_goals, away_goals = espn_score
+            raw_period = espn.get("period")
+            period = raw_period if raw_period is not None and raw_period > 0 else None
+            minute, added = parse_display_clock(espn.get("display_clock"))
+        kickoffs.append(kickoff)
+        statuses.append(status)
+        home_goals_col.append(home_goals)
+        away_goals_col.append(away_goals)
+        periods.append(period)
+        minutes.append(minute)
+        addeds.append(added)
+    return games.with_columns(
+        pl.Series("home_goals", home_goals_col, dtype=pl.Int64),
+        pl.Series("away_goals", away_goals_col, dtype=pl.Int64),
+        pl.Series("kickoff_utc", kickoffs, dtype=pl.Datetime(time_unit="us")),
+        pl.Series("status", statuses, dtype=pl.Utf8),
+        pl.Series("minute_period", periods, dtype=pl.Int64),
+        pl.Series("minute", minutes, dtype=pl.Int64),
+        pl.Series("minute_added", addeds, dtype=pl.Int64),
+    )
+
+
 def write_register_tables(con: duckdb.DuckDBPyConnection, result: IngestResult) -> None:
     """core-Register (kanonische TM-IDs) plus stats-Herkunftstabellen.
 
@@ -632,6 +929,8 @@ def write_register_tables(con: duckdb.DuckDBPyConnection, result: IngestResult) 
     con.execute("CREATE TABLE core.club AS SELECT * FROM df_clubs")
     con.register("df_games", result.games.to_arrow())
     con.execute("CREATE TABLE core.game AS SELECT * FROM df_games")
+    con.register("df_competitions", result.competitions.to_arrow())
+    con.execute("CREATE TABLE core.competition AS SELECT * FROM df_competitions")
 
     espn_teams = result.espn_teams.with_columns(pl.lit("espn").alias("source")).select(
         ["source", "source_entity_id", "name"]

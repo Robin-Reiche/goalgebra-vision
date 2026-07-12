@@ -27,8 +27,8 @@ type ProblemLike = { detail?: string; title?: string } | null;
 
 // Gleiches Fehlerbild wie fetchMeta (use-meta.ts): 502/503/504 vom
 // Rewrite/Gateway heißt "API nicht erreichbar", problem+json liefert die
-// deutsche detail-Meldung.
-async function fetchApi<T>(path: string): Promise<T> {
+// deutsche detail-Meldung. Exportiert für Feature-Hooks (z. B. use-games).
+export async function fetchApi<T>(path: string): Promise<T> {
   const res = await fetch(path);
   if (res.status === 502 || res.status === 503 || res.status === 504) {
     throw new Error("API nicht erreichbar");

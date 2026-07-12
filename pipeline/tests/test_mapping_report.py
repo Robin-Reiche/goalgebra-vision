@@ -2,7 +2,7 @@
 
 import duckdb
 import pytest
-from conftest import MAPPING_CONFIG, seed_mapping_raw
+from snapshot_fixtures import MAPPING_CONFIG, seed_mapping_raw
 
 from squadvector_pipeline.mapping.engine import (
     METHOD_FUZZY,

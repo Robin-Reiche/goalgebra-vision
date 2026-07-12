@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import duckdb
 import pytest
-from conftest import domain_yaml, seed_mapping_raw
+from snapshot_fixtures import domain_yaml, seed_mapping_raw
 
 from squadvector_core.schema import SNAPSHOT_SCHEMA_VERSION, read_pointer
 from squadvector_pipeline.inventory.report import ReportStore

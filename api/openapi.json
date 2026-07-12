@@ -1,6 +1,31 @@
 {
   "components": {
     "schemas": {
+      "Absence": {
+        "description": "Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:\nein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche\nErklaerung kommt immer aus dem Backend, das Frontend rendert sie\nunveraendert.",
+        "properties": {
+          "code": {
+            "enum": [
+              "not_covered",
+              "below_threshold",
+              "source_failed",
+              "no_prediction"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "erklaerung": {
+            "title": "Erklaerung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "erklaerung"
+        ],
+        "title": "Absence",
+        "type": "object"
+      },
       "CoverageData": {
         "properties": {
           "rows": {
@@ -284,6 +309,277 @@
           "reason"
         ],
         "title": "DqScopeRow",
+        "type": "object"
+      },
+      "GameMinute": {
+        "description": "Spielminute als Tupel (Periode, Minute, Zusatzminute), z. B. (1, 45, 2)\naus ESPN displayClock \"45'+2'\". Nur bei Status live gesetzt; null heisst\nunbekannt, nie 0.",
+        "properties": {
+          "added": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added"
+          },
+          "minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minute"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          }
+        },
+        "required": [
+          "period",
+          "minute",
+          "added"
+        ],
+        "title": "GameMinute",
+        "type": "object"
+      },
+      "GameRow": {
+        "description": "Eine Zeile der Tagesliste: Status und Minute kommen ausschliesslich\naus dem Snapshot (datenstand-first, AR-8), nie aus der Systemuhr.",
+        "properties": {
+          "away_club_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Club Id"
+          },
+          "away_goals": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Goals"
+          },
+          "away_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Name"
+          },
+          "game_id": {
+            "title": "Game Id",
+            "type": "integer"
+          },
+          "home_club_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Club Id"
+          },
+          "home_goals": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Goals"
+          },
+          "home_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Name"
+          },
+          "kickoff_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kickoff Utc"
+          },
+          "minute": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMinute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "anstehend",
+              "live",
+              "beendet"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "vorhersage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VorhersageSlot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "game_id",
+          "kickoff_utc",
+          "status",
+          "minute",
+          "home_club_id",
+          "home_name",
+          "away_club_id",
+          "away_name",
+          "home_goals",
+          "away_goals",
+          "vorhersage"
+        ],
+        "title": "GameRow",
+        "type": "object"
+      },
+      "GamesData": {
+        "description": "Tagesliste eines Berlin-Tages; ``juengster_spieltag`` ist das juengste\nDatum mit Spielen im Snapshot (Leerzustands-Aktion).",
+        "properties": {
+          "datum": {
+            "title": "Datum",
+            "type": "string"
+          },
+          "gruppen": {
+            "items": {
+              "$ref": "#/components/schemas/GamesGroup"
+            },
+            "title": "Gruppen",
+            "type": "array"
+          },
+          "juengster_spieltag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Juengster Spieltag"
+          }
+        },
+        "required": [
+          "datum",
+          "gruppen",
+          "juengster_spieltag"
+        ],
+        "title": "GamesData",
+        "type": "object"
+      },
+      "GamesGroup": {
+        "description": "Spiele eines Wettbewerbs (Liga-Header); die Gruppen-Reihenfolge folgt\nder kuratierten Sortierung aus meta.parameters, Unkonfiguriertes\nalphabetisch dahinter.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spiele": {
+            "items": {
+              "$ref": "#/components/schemas/GameRow"
+            },
+            "title": "Spiele",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "country",
+          "spiele"
+        ],
+        "title": "GamesGroup",
+        "type": "object"
+      },
+      "GamesResponse": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GamesData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "GamesResponse",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1258,6 +1554,27 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VorhersageSlot": {
+        "description": "Vorhersage-Slot je Spielzeile (Absence-Vertrag): genau eines von\ndata/absence. ``data`` bleibt bis Epic 5 null — der Slot existiert,\ndamit das UI spaeter ein Badge ergaenzt, ohne umzubauen.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "title": "Data",
+            "type": "null"
+          }
+        },
+        "title": "VorhersageSlot",
+        "type": "object"
       }
     }
   },
@@ -1460,6 +1777,95 @@
           }
         },
         "summary": "Datenstand je Quelle"
+      }
+    },
+    "/api/games": {
+      "get": {
+        "operationId": "get_games_api_games_get",
+        "parameters": [
+          {
+            "description": "Kalendertag (Europe/Berlin) im Format YYYY-MM-DD",
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "description": "Kalendertag (Europe/Berlin) im Format YYYY-MM-DD",
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GamesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Tagesliste: Spiele eines Tages (Europe/Berlin), gruppiert je Wettbewerb"
       }
     },
     "/api/jobs": {

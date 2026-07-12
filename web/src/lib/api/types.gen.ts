@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tagesliste: Spiele eines Tages (Europe/Berlin), gruppiert je Wettbewerb */
+        get: operations["get_games_api_games_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -195,6 +212,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Absence
+         * @description Typisiertes Absence-Objekt (AD-7), wiederverwendbar fuer Folge-Stories:
+         *     ein Feld traegt entweder ``data`` oder dieses Objekt. Die deutsche
+         *     Erklaerung kommt immer aus dem Backend, das Frontend rendert sie
+         *     unveraendert.
+         */
+        Absence: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "not_covered" | "below_threshold" | "source_failed" | "no_prediction";
+            /** Erklaerung */
+            erklaerung: string;
+        };
         /** CoverageData */
         CoverageData: {
             /** Rows */
@@ -310,6 +343,84 @@ export interface components {
             status: "geprueft" | "nicht_anwendbar" | "fehlgeschlagen";
             /** Target */
             target: string;
+        };
+        /**
+         * GameMinute
+         * @description Spielminute als Tupel (Periode, Minute, Zusatzminute), z. B. (1, 45, 2)
+         *     aus ESPN displayClock "45'+2'". Nur bei Status live gesetzt; null heisst
+         *     unbekannt, nie 0.
+         */
+        GameMinute: {
+            /** Added */
+            added: number | null;
+            /** Minute */
+            minute: number | null;
+            /** Period */
+            period: number | null;
+        };
+        /**
+         * GameRow
+         * @description Eine Zeile der Tagesliste: Status und Minute kommen ausschliesslich
+         *     aus dem Snapshot (datenstand-first, AR-8), nie aus der Systemuhr.
+         */
+        GameRow: {
+            /** Away Club Id */
+            away_club_id: number | null;
+            /** Away Goals */
+            away_goals: number | null;
+            /** Away Name */
+            away_name: string | null;
+            /** Game Id */
+            game_id: number;
+            /** Home Club Id */
+            home_club_id: number | null;
+            /** Home Goals */
+            home_goals: number | null;
+            /** Home Name */
+            home_name: string | null;
+            /** Kickoff Utc */
+            kickoff_utc: string | null;
+            minute: components["schemas"]["GameMinute"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "anstehend" | "live" | "beendet";
+            vorhersage: components["schemas"]["VorhersageSlot"] | null;
+        };
+        /**
+         * GamesData
+         * @description Tagesliste eines Berlin-Tages; ``juengster_spieltag`` ist das juengste
+         *     Datum mit Spielen im Snapshot (Leerzustands-Aktion).
+         */
+        GamesData: {
+            /** Datum */
+            datum: string;
+            /** Gruppen */
+            gruppen: components["schemas"]["GamesGroup"][];
+            /** Juengster Spieltag */
+            juengster_spieltag: string | null;
+        };
+        /**
+         * GamesGroup
+         * @description Spiele eines Wettbewerbs (Liga-Header); die Gruppen-Reihenfolge folgt
+         *     der kuratierten Sortierung aus meta.parameters, Unkonfiguriertes
+         *     alphabetisch dahinter.
+         */
+        GamesGroup: {
+            /** Code */
+            code: string;
+            /** Country */
+            country: string | null;
+            /** Name */
+            name: string;
+            /** Spiele */
+            spiele: components["schemas"]["GameRow"][];
+        };
+        /** GamesResponse */
+        GamesResponse: {
+            data: components["schemas"]["GamesData"] | null;
+            meta: components["schemas"]["ResponseMeta"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -655,6 +766,17 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VorhersageSlot
+         * @description Vorhersage-Slot je Spielzeile (Absence-Vertrag): genau eines von
+         *     data/absence. ``data`` bleibt bis Epic 5 null — der Slot existiert,
+         *     damit das UI spaeter ein Badge ergaenzt, ohne umzubauen.
+         */
+        VorhersageSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            /** Data */
+            data?: null;
+        };
     };
     responses: never;
     parameters: never;
@@ -766,6 +888,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourcesResponse"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_games_api_games_get: {
+        parameters: {
+            query: {
+                /** @description Kalendertag (Europe/Berlin) im Format YYYY-MM-DD */
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GamesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Interner Serverfehler */

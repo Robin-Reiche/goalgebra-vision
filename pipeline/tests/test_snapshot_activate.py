@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 
 import pytest
-from conftest import domain_yaml, seed_mapping_raw
+from snapshot_fixtures import domain_yaml, seed_mapping_raw
 
 from squadvector_core.schema import (
     SchemaVersionMismatchError,

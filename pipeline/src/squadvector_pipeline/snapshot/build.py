@@ -126,11 +126,77 @@ def load_domain_config() -> dict[str, Any]:
         raise SnapshotError(
             "configs/domain.yaml: snapshot_keep_last muss eine Ganzzahl >= 1 sein."
         )
+    # Wettbewerbs-Anzeige-Sortierung (Story 2.1, AR-13): kuratierte Codes,
+    # Unkonfiguriertes sortiert die API alphabetisch dahinter.
+    _validate_competitions_config(data)
     # DQ-Schwellen (FR-48): kaputte dq-Sektion bricht vor den Checks ab.
     validate_dq_config(data)
     # Mapping-Schwellen (FR-46, AR-13): gleiche Haerte wie dq.
     validate_mapping_config(data)
     return data
+
+
+def _validate_competitions_config(data: dict[str, Any]) -> None:
+    competitions = data.get("competitions")
+    if not isinstance(competitions, dict):
+        raise SnapshotError(
+            "configs/domain.yaml: Abschnitt 'competitions' fehlt oder ist kein Mapping."
+        )
+    allowed = {"display_order", "display_names"}
+    unknown = sorted(str(k) for k in competitions if k not in allowed)
+    if unknown:
+        raise SnapshotError(
+            f"configs/domain.yaml: competitions.{unknown[0]} ist unbekannt. "
+            "Erlaubt: display_order, display_names."
+        )
+    display_order = competitions.get("display_order")
+    if (
+        not isinstance(display_order, list)
+        or not display_order
+        or not all(isinstance(c, str) and c.strip() for c in display_order)
+    ):
+        raise SnapshotError(
+            "configs/domain.yaml: competitions.display_order muss eine "
+            "nicht-leere Liste von Wettbewerbs-Codes sein."
+        )
+    if len(set(display_order)) != len(display_order):
+        raise SnapshotError(
+            "configs/domain.yaml: competitions.display_order enthaelt "
+            "doppelte Wettbewerbs-Codes."
+        )
+    # Tippfehler-Schutz: ein Code ausserhalb des Register-Scopes wuerde die
+    # kuratierte Sortierung sonst still ins alphabetische Ende rutschen lassen.
+    register = data.get("mapping", {}).get("register", {})
+    register_codes = {str(c) for c in register.get("competitions", [])}
+    if register_codes:
+        outside = sorted(set(display_order) - register_codes)
+        if outside:
+            raise SnapshotError(
+                f"configs/domain.yaml: competitions.display_order enthaelt "
+                f"Codes ausserhalb von mapping.register.competitions: "
+                f"{', '.join(outside)}."
+            )
+    display_names = competitions.get("display_names")
+    if display_names is not None:
+        if not isinstance(display_names, dict) or not all(
+            isinstance(k, str)
+            and k.strip()
+            and isinstance(v, str)
+            and v.strip()
+            for k, v in display_names.items()
+        ):
+            raise SnapshotError(
+                "configs/domain.yaml: competitions.display_names muss ein "
+                "Mapping Code -> Anzeigename sein."
+            )
+        if register_codes:
+            outside = sorted(set(display_names) - register_codes)
+            if outside:
+                raise SnapshotError(
+                    f"configs/domain.yaml: competitions.display_names enthaelt "
+                    f"Codes ausserhalb von mapping.register.competitions: "
+                    f"{', '.join(outside)}."
+                )
 
 
 def _clean_staging(data_dir: Path) -> None:
@@ -389,9 +455,10 @@ def _write_snapshot_db(
         try:
             dq_json = json.dumps(domain["dq"], ensure_ascii=False)
             mapping_json = json.dumps(domain["mapping"], ensure_ascii=False)
+            competitions_json = json.dumps(domain["competitions"], ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             raise SnapshotError(
-                f"configs/domain.yaml: dq-/mapping-Sektion nicht "
+                f"configs/domain.yaml: dq-/mapping-/competitions-Sektion nicht "
                 f"JSON-serialisierbar: {exc}"
             ) from exc
         con.executemany(
@@ -402,6 +469,9 @@ def _write_snapshot_db(
                 ["snapshot_keep_last", json.dumps(domain["snapshot_keep_last"])],
                 ["dq", dq_json],
                 ["mapping", mapping_json],
+                # Kuratierte Wettbewerbs-Sortierung (Story 2.1): die API liest
+                # zur Laufzeit nur den Snapshot, nie die Live-Config.
+                ["competitions", competitions_json],
             ],
         )
 
@@ -526,6 +596,11 @@ def build_snapshot(
             domain["mapping"],
             snapshot_id=snapshot_id,
             cutoff_utc=cutoff.isoformat(),
+            display_order=[str(c) for c in domain["competitions"]["display_order"]],
+            display_names={
+                str(k): str(v)
+                for k, v in (domain["competitions"].get("display_names") or {}).items()
+            },
         )
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
@@ -549,6 +624,7 @@ def build_snapshot(
                     "snapshot_keep_last": int(domain["snapshot_keep_last"]),
                     "dq": domain["dq"],
                     "mapping": domain["mapping"],
+                    "competitions": domain["competitions"],
                 },
             },
         )

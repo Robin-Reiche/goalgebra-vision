@@ -1,0 +1,363 @@
+"""Tagesliste-Endpoint (Story 2.1): I/O-Matrix gegen eine Snapshot-Fixture."""
+
+import json
+
+import duckdb
+from fastapi.testclient import TestClient
+
+from squadvector_api.main import app
+
+client = TestClient(app)
+
+CUTOFF = "2026-07-12T03:00:00+00:00"
+VERSION = "0001_20260712"
+
+
+def _write_pointer(data_dir, version=VERSION):
+    pointer = data_dir / "snapshots" / "active.json"
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    pointer.write_text(json.dumps({"version": version}), encoding="utf-8")
+
+
+def _write_manifest(snap_dir, version=VERSION):
+    manifest = {
+        "snapshot_id": version,
+        "schema_version": 1,
+        "cutoff_utc": CUTOFF,
+        "sources": [],
+        "coverage": {"rows": 0, "combinations": 0, "voll": 0, "teilweise": 0, "fehlt": 0},
+        "parameters": {"coverage": {"voll": 0.9, "teilweise": 0.3}},
+    }
+    (snap_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def _make_games_snapshot(data_dir, version=VERSION, with_games=True, with_new_columns=True):
+    """Fixture nach dem _make_snapshot-Muster, erweitert um Spieldaten.
+
+    Berlin-Tag 2026-05-09 (CEST, UTC+2): ein beendetes und ein Mitternachts-
+    Randspiel in L1, ein Live-Spiel in GB1, ein anstehendes TM-historisches
+    Spiel ohne Anstosszeit in FR1 (unkonfiguriert) plus ein Spiel am
+    2026-05-16 als juengster Spieltag.
+    """
+    snap_dir = data_dir / "snapshots" / version
+    (snap_dir / "models").mkdir(parents=True)
+    con = duckdb.connect(str(snap_dir / "squadvector.duckdb"))
+    try:
+        for schema in ("core", "stats", "ml", "meta"):
+            con.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+        con.execute("CREATE TABLE meta.parameters (key VARCHAR, value_json VARCHAR)")
+        con.execute(
+            "INSERT INTO meta.parameters VALUES "
+            "('competitions', '{\"display_order\": [\"L1\", \"GB1\"]}')"
+        )
+        if not with_games:
+            return snap_dir
+        con.execute(
+            "CREATE TABLE core.competition ("
+            "code VARCHAR, name VARCHAR, country VARCHAR, sort_order BIGINT)"
+        )
+        con.execute(
+            "INSERT INTO core.competition VALUES "
+            "('L1', 'Bundesliga', 'Germany', 0), "
+            "('GB1', 'Premier League', 'England', 1), "
+            "('FR1', 'Ligue 1', 'France', NULL), "
+            "('ES1', 'Laliga', 'Spain', NULL)"
+        )
+        columns = (
+            "game_id BIGINT, competition_id VARCHAR, season BIGINT, "
+            "round VARCHAR, date DATE, home_club_id BIGINT, away_club_id BIGINT, "
+            "home_club_name VARCHAR, away_club_name VARCHAR, competition_type VARCHAR"
+        )
+        if with_new_columns:
+            columns += (
+                ", home_goals BIGINT, away_goals BIGINT, kickoff_utc TIMESTAMP, "
+                "status VARCHAR, minute_period BIGINT, minute BIGINT, "
+                "minute_added BIGINT"
+            )
+        con.execute(f"CREATE TABLE core.game ({columns})")
+        if not with_new_columns:
+            return snap_dir
+        con.executemany(
+            "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                # Beendet, 15:30 Berlin.
+                [1001, "L1", 2025, "33. Spieltag", "2026-05-09", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 2, 1, "2026-05-09 13:30:00", "beendet", None, None, None],
+                # Berlin-Mitternachts-Rand: 22:30 UTC am 08.05. = 00:30 Berlin am 09.05.
+                [1002, "L1", 2025, "33. Spieltag", "2026-05-08", 16, 24,
+                 "Borussia Dortmund", "VfB Stuttgart", "domestic_league",
+                 None, None, "2026-05-08 22:30:00", "anstehend", None, None, None],
+                # Gegenprobe: 22:30 UTC am 09.05. = 00:30 Berlin am 10.05. — nicht im Tag.
+                [1003, "L1", 2025, "34. Spieltag", "2026-05-09", 24, 16,
+                 "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
+                 None, None, "2026-05-09 22:30:00", "anstehend", None, None, None],
+                # Live mit Minuten-Tupel und aktuellem Spielstand.
+                [2001, "GB1", 2025, "Matchday 36", "2026-05-09", 281, 31,
+                 "Manchester City", "Liverpool", "domestic_league",
+                 1, 0, "2026-05-09 14:00:00", "live", 2, 72, None],
+                # TM-historisch ohne Anstosszeit (kickoff NULL, nie 00:00).
+                [3001, "FR1", 2025, "Journée 33", "2026-05-09", 583, 162,
+                 "Paris Saint-Germain", "AS Monaco", "domestic_league",
+                 None, None, None, "anstehend", None, None, None],
+                # Unkonfigurierter Wettbewerb fuer die Alphabet-Reihenfolge.
+                [4001, "ES1", 2025, "Jornada 35", "2026-05-09", 418, 131,
+                 "Real Madrid", "FC Barcelona", "domestic_league",
+                 3, 3, "2026-05-09 19:00:00", "beendet", None, None, None],
+                # Juengster Spieltag im Snapshot: 16.05. (Berlin).
+                [9001, "L1", 2025, "34. Spieltag", "2026-05-16", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 None, None, "2026-05-16 13:30:00", "anstehend", None, None, None],
+            ],
+        )
+    finally:
+        con.close()
+    _write_manifest(snap_dir, version)
+    return snap_dir
+
+
+def _activate(data_dir, **kwargs):
+    snap_dir = _make_games_snapshot(data_dir, **kwargs)
+    if not (snap_dir / "manifest.json").exists():
+        _write_manifest(snap_dir)
+    _write_pointer(data_dir)
+    return snap_dir
+
+
+def test_day_with_games_groups_in_curated_order(isolated_data_dir):
+    _activate(isolated_data_dir)
+    response = client.get("/api/games?date=2026-05-09")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["meta"]["snapshot_id"] == VERSION
+    assert body["data"]["datum"] == "2026-05-09"
+    # Kuratiert (L1, GB1), danach Unkonfiguriertes alphabetisch (Laliga < Ligue 1).
+    assert [g["code"] for g in body["data"]["gruppen"]] == ["L1", "GB1", "ES1", "FR1"]
+    l1 = body["data"]["gruppen"][0]
+    assert l1["name"] == "Bundesliga"
+    assert l1["country"] == "Germany"
+    # Zeilen nach Anstosszeit: Mitternachts-Randspiel zuerst.
+    assert [s["game_id"] for s in l1["spiele"]] == [1002, 1001]
+
+
+def test_finished_row_carries_score_and_no_prediction_slot(isolated_data_dir):
+    _activate(isolated_data_dir)
+    body = client.get("/api/games?date=2026-05-09").json()
+    rows = {s["game_id"]: s for g in body["data"]["gruppen"] for s in g["spiele"]}
+    beendet = rows[1001]
+    assert beendet["status"] == "beendet"
+    assert (beendet["home_goals"], beendet["away_goals"]) == (2, 1)
+    assert beendet["kickoff_utc"] == "2026-05-09T13:30:00+00:00"
+    assert beendet["minute"] is None
+    assert beendet["vorhersage"] is None  # Absence-Slot nur je anstehendem Spiel
+
+
+def test_live_row_has_minute_tuple_from_snapshot(isolated_data_dir):
+    _activate(isolated_data_dir)
+    body = client.get("/api/games?date=2026-05-09").json()
+    rows = {s["game_id"]: s for g in body["data"]["gruppen"] for s in g["spiele"]}
+    live = rows[2001]
+    assert live["status"] == "live"
+    assert live["minute"] == {"period": 2, "minute": 72, "added": None}
+    assert (live["home_goals"], live["away_goals"]) == (1, 0)
+
+
+def test_pending_row_without_kickoff_has_prediction_absence(isolated_data_dir):
+    _activate(isolated_data_dir)
+    body = client.get("/api/games?date=2026-05-09").json()
+    rows = {s["game_id"]: s for g in body["data"]["gruppen"] for s in g["spiele"]}
+    anstehend = rows[3001]
+    assert anstehend["kickoff_utc"] is None  # Zeile ohne Uhrzeit, nie 00:00
+    assert anstehend["status"] == "anstehend"
+    slot = anstehend["vorhersage"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "no_prediction"
+    assert "Vorhersage" in slot["absence"]["erklaerung"]
+
+
+def test_berlin_bucketing_excludes_next_day_kickoff(isolated_data_dir):
+    _activate(isolated_data_dir)
+    body = client.get("/api/games?date=2026-05-09").json()
+    ids = {s["game_id"] for g in body["data"]["gruppen"] for s in g["spiele"]}
+    assert 1002 in ids  # 22:30 UTC Vortag = 00:30 Berlin dieses Tages
+    assert 1003 not in ids  # 22:30 UTC = 00:30 Berlin des Folgetages
+    # Das Randspiel gehoert dafuer zum Folgetag.
+    next_day = client.get("/api/games?date=2026-05-10").json()
+    next_ids = {s["game_id"] for g in next_day["data"]["gruppen"] for s in g["spiele"]}
+    assert next_ids == {1003}
+
+
+def test_day_without_games_returns_juengster_spieltag(isolated_data_dir):
+    _activate(isolated_data_dir)
+    body = client.get("/api/games?date=2026-06-01").json()
+    assert body["data"]["gruppen"] == []
+    assert body["data"]["juengster_spieltag"] == "2026-05-16"
+
+
+def test_invalid_date_is_422_problem_json(isolated_data_dir):
+    _activate(isolated_data_dir)
+    response = client.get("/api/games?date=2026-13-99")
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+    body = response.json()
+    assert body["detail"] == "Die Anfrage enthält ungültige Parameter."
+
+
+def test_missing_date_is_422(isolated_data_dir):
+    _activate(isolated_data_dir)
+    response = client.get("/api/games")
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+
+def test_no_active_snapshot_is_defined_state(isolated_data_dir):
+    response = client.get("/api/games?date=2026-05-09")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data"] is None
+    assert body["meta"]["snapshot_id"] is None
+    assert body["meta"]["data_status"] == "Kein Snapshot aktiv"
+
+
+def test_old_snapshot_without_game_tables_is_refused_german(isolated_data_dir):
+    snap_dir = _make_games_snapshot(isolated_data_dir, with_games=False)
+    _write_manifest(snap_dir)
+    _write_pointer(isolated_data_dir)
+    response = client.get("/api/games?date=2026-05-09")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data"] is None
+    assert body["meta"]["snapshot_id"] is None
+    assert "trägt keine Spieldaten" in body["meta"]["data_status"]
+    assert "squadvector-pipeline build" in body["meta"]["data_status"]
+    assert "Catalog" not in body["meta"]["data_status"]
+
+
+def test_old_snapshot_without_new_columns_is_refused_german(isolated_data_dir):
+    snap_dir = _make_games_snapshot(isolated_data_dir, with_new_columns=False)
+    _write_manifest(snap_dir)
+    _write_pointer(isolated_data_dir)
+    response = client.get("/api/games?date=2026-05-09")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data"] is None
+    assert "trägt keine Spieldaten" in body["meta"]["data_status"]
+
+
+def test_garbage_status_is_defined_state_not_500(isolated_data_dir):
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute("UPDATE core.game SET status = 'unfug' WHERE game_id = 1001")
+    finally:
+        con.close()
+    response = client.get("/api/games?date=2026-05-09")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data"] is None
+    assert body["meta"]["snapshot_id"] is None
+
+
+def test_date_outside_supported_range_is_422(isolated_data_dir):
+    """Extremdaten (0001-01-01) sind Verweigerung, nie OverflowError-500."""
+    _activate(isolated_data_dir)
+    for extrem in ("0001-01-01", "9999-12-31"):
+        response = client.get(f"/api/games?date={extrem}")
+        assert response.status_code == 422
+        assert response.headers["content-type"].startswith(
+            "application/problem+json"
+        )
+        assert "1900" in response.json()["detail"]
+
+
+def test_dst_shortened_berlin_day_bucketing(isolated_data_dir):
+    """DST-Beginn 2026-03-29: der Berlin-Tag hat 23 Stunden (23:00Z–22:00Z)."""
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.executemany(
+            "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                # 21:30 UTC = 23:30 Berlin (CEST): noch im 29.03.
+                [5001, "L1", 2025, "27. Spieltag", "2026-03-29", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 None, None, "2026-03-29 21:30:00", "anstehend", None, None, None],
+                # 22:30 UTC = 00:30 Berlin am 30.03.: nicht mehr im Tag.
+                [5002, "L1", 2025, "27. Spieltag", "2026-03-29", 24, 16,
+                 "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
+                 None, None, "2026-03-29 22:30:00", "anstehend", None, None, None],
+            ],
+        )
+    finally:
+        con.close()
+    body = client.get("/api/games?date=2026-03-29").json()
+    ids = {s["game_id"] for g in body["data"]["gruppen"] for s in g["spiele"]}
+    assert 5001 in ids
+    assert 5002 not in ids
+
+
+def test_missing_competitions_parameter_falls_back_alphabetical(isolated_data_dir):
+    """Ohne competitions-Parameter sortieren alle Gruppen alphabetisch."""
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute("DELETE FROM meta.parameters WHERE key = 'competitions'")
+    finally:
+        con.close()
+    body = client.get("/api/games?date=2026-05-09").json()
+    # Alphabetisch nach Name: Bundesliga, Laliga, Ligue 1, Premier League.
+    assert [g["code"] for g in body["data"]["gruppen"]] == ["L1", "ES1", "FR1", "GB1"]
+
+
+def test_null_competition_id_gets_defined_group(isolated_data_dir):
+    """NULL-competition_id wird die Gruppe 'unbekannt', nie Kopfzeile 'None'."""
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute(
+            "INSERT INTO core.game VALUES (6001, NULL, 2025, NULL, '2026-05-09', "
+            "1, 2, 'Heim', 'Gast', NULL, NULL, NULL, "
+            "'2026-05-09 10:00:00', 'anstehend', NULL, NULL, NULL)"
+        )
+    finally:
+        con.close()
+    body = client.get("/api/games?date=2026-05-09").json()
+    gruppen = {g["code"]: g for g in body["data"]["gruppen"]}
+    assert "None" not in gruppen
+    assert gruppen["unbekannt"]["name"] == "Unbekannter Wettbewerb"
+
+
+def test_juengster_spieltag_ignores_fixtures_beyond_cutoff(isolated_data_dir):
+    """Zukuenftige Fixtures (nach dem Stichtag) sind nie der juengste Spieltag."""
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.executemany(
+            "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                # Fixture nach dem Stichtag (CUTOFF 2026-07-12): mit Anstosszeit ...
+                [7001, "L1", 2026, "1. Spieltag", "2026-08-15", 27, 15,
+                 "FC Bayern München", "Bayer 04 Leverkusen", "domestic_league",
+                 None, None, "2026-08-15 13:30:00", "anstehend", None, None, None],
+                # ... und TM-historisch ohne Anstosszeit.
+                [7002, "L1", 2026, "2. Spieltag", "2026-08-22", 24, 16,
+                 "VfB Stuttgart", "Borussia Dortmund", "domestic_league",
+                 None, None, None, "anstehend", None, None, None],
+            ],
+        )
+    finally:
+        con.close()
+    body = client.get("/api/games?date=2026-06-01").json()
+    assert body["data"]["juengster_spieltag"] == "2026-05-16"

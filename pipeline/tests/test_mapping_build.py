@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import duckdb
 import pytest
-from conftest import domain_yaml, seed_mapping_raw
+from snapshot_fixtures import domain_yaml, seed_mapping_raw
 
 from squadvector_core.userstore import USERSTORE_VERSION, connect_for_api, insert_decision
 from squadvector_pipeline.inventory.report import ReportStore
@@ -65,6 +65,21 @@ def test_build_writes_register_source_maps_and_reports(data_dir):
         assert con.execute("SELECT count(*) FROM core.player").fetchone()[0] == 2
         assert con.execute("SELECT count(*) FROM core.club").fetchone()[0] == 2
         assert con.execute("SELECT count(*) FROM core.game").fetchone()[0] == 1
+        # core.competition (Story 2.1): Register-Scope mit kuratierter Sortierung.
+        competitions = con.execute(
+            "SELECT code, name, country, sort_order FROM core.competition ORDER BY code"
+        ).fetchall()
+        assert competitions == [
+            ("GB1", "Premier League", "England", 1),
+            ("L1", "Bundesliga", "Germany", 0),
+        ]
+        # Erweitertes core.game: Status datenstand-first, Kickoff NULL ohne
+        # gemapptes ESPN-Spiel (nie 00:00), Endstand NULL (unbekannt, nie 0).
+        game = con.execute(
+            "SELECT status, kickoff_utc, home_goals, away_goals, "
+            "minute_period, minute, minute_added FROM core.game"
+        ).fetchone()
+        assert game == ("anstehend", None, None, None, None, None, None)
         club_status = dict(
             con.execute(
                 "SELECT status, count(*) FROM core.source_map_club "
@@ -87,17 +102,24 @@ def test_build_writes_register_source_maps_and_reports(data_dir):
         assert dict(queue)["review"] == 1
         params = dict(con.execute("SELECT key, value_json FROM meta.parameters").fetchall())
         assert json.loads(params["mapping"])["fuzzy"]["auto"] == 0.92
+        # Anzeige-Sortierung im Snapshot (Story 2.1): Laufzeit liest nur diesen.
+        assert json.loads(params["competitions"])["display_order"] == ["L1", "GB1"]
     finally:
         con.close()
     manifest = result.manifest
     assert manifest.mapping is not None
     assert manifest.mapping["register"] == {"player": 2, "club": 2, "game": 1}
     assert manifest.mapping["queue"]["review"] == 1
-    assert len(manifest.mapping["raw_files"]) == 5
+    assert len(manifest.mapping["raw_files"]) == 6  # 4x TM + 2x reep
     # Transparenz-Zaehler (Review-Befunde): Entscheidungen und Duplikate.
     assert manifest.mapping["decisions_applied"] == 0
     assert manifest.mapping["decisions_orphaned"] == 0
-    assert manifest.mapping["duplicates"] == {"player": 0, "club": 0, "game": 0}
+    assert manifest.mapping["duplicates"] == {
+        "player": 0,
+        "club": 0,
+        "game": 0,
+        "competition": 0,
+    }
 
 
 def test_rebuild_applies_store_decision_and_removes_case(data_dir):

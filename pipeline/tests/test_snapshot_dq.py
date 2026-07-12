@@ -10,7 +10,12 @@ from datetime import datetime, timezone
 import duckdb
 import pytest
 import yaml
-from conftest import DQ_SECTION_YAML, MAPPING_SECTION_YAML, seed_mapping_raw
+from snapshot_fixtures import (
+    COMPETITIONS_SECTION_YAML,
+    DQ_SECTION_YAML,
+    MAPPING_SECTION_YAML,
+    seed_mapping_raw,
+)
 
 from squadvector_core.schema import read_pointer
 from squadvector_pipeline.cli import main
@@ -34,10 +39,11 @@ def _default_dq() -> dict:
 
 
 def _write_domain(cfg_dir, dq) -> None:
-    # mapping-Sektion (1.6): der Build validiert sie vor den Checks.
+    # mapping- und competitions-Sektion: der Build validiert sie vor den Checks.
     base = (
         "coverage:\n  voll: 0.90\n  teilweise: 0.30\nsnapshot_keep_last: 3\n"
         + MAPPING_SECTION_YAML
+        + COMPETITIONS_SECTION_YAML
     )
     if dq is not None:
         base += yaml.safe_dump({"dq": dq}, allow_unicode=True, sort_keys=False)

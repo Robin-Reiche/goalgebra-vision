@@ -43,6 +43,20 @@ match_stats:
   fuzzy_threshold: 0.80
 """
 
+# Event-Timeline und Momentum (Story 2.4): der Build validiert Budget bzw.
+# Fenster/Glaettung/Gewichte.
+GAME_EVENTS_SECTION_YAML = """\
+game_events:
+  request_budget: 0
+momentum:
+  fenster_minuten: 10
+  glaettung_minuten: 3
+  gewichte:
+    tor: 1.0
+    karte: 0.5
+    wechsel: 0.2
+"""
+
 # Validierte match_stats-Sektion als dict (fuer direkte Step-Tests).
 MATCH_STATS_CONFIG = {"request_budget": 40, "fuzzy_threshold": 0.80}
 
@@ -102,8 +116,14 @@ def domain_yaml(
     mapping_section: str = MAPPING_SECTION_YAML,
     competitions_section: str = COMPETITIONS_SECTION_YAML,
     match_stats_section: str = MATCH_STATS_SECTION_YAML,
+    game_events_section: str = GAME_EVENTS_SECTION_YAML,
 ) -> str:
-    """domain.yaml-Inhalt fuer Test-Fixtures (Coverage-Grenzen wie im Repo)."""
+    """domain.yaml-Inhalt fuer Test-Fixtures (Coverage-Grenzen wie im Repo).
+
+    ``game_events_section`` traegt Budget 0: die Build-Fixtures halten den
+    Events-Schritt netzfrei (kein Sofascore-Abruf), der TM-Download laeuft
+    ohnehin nur bei fehlender Cache-Datei.
+    """
     return (
         "coverage:\n  voll: 0.90\n  teilweise: 0.30\n"
         f"snapshot_keep_last: {keep_last}\n"
@@ -111,6 +131,7 @@ def domain_yaml(
         + mapping_section
         + competitions_section
         + match_stats_section
+        + game_events_section
     )
 
 
@@ -206,6 +227,17 @@ def seed_mapping_raw(data_dir) -> None:
             "501,MLS1,2024,1. Matchday,2024-08-25,77,77,US Club,US Club,domestic_league",
             "502,L1,2019,1. Matchday,2019-08-24,27,15,"
             "FC Bayern München,Bayer 04 Leverkusen,domestic_league",
+        ],
+    )
+    _gz_csv(
+        tm / "game_events.csv.gz",
+        "game_event_id,date,game_id,minute,type,club_id,club_name,player_id,"
+        "description,player_in_id,player_assist_id",
+        [
+            # Ein Tor im Register-Spiel 500 (Story 2.4): der Events-Schritt
+            # findet die Datei im Cache und laedt nichts nach (netzfrei).
+            'e1,2024-08-24,500,23,Goals,27,FC Bayern München,10,'
+            '", Right-footed shot, 1:0",,11',
         ],
     )
     _gz_csv(

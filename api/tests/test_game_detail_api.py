@@ -404,3 +404,207 @@ def test_garbage_status_is_defined_state_not_500(isolated_data_dir):
     body = response.json()
     assert body["data"] is None
     assert body["meta"]["snapshot_id"] is None
+
+
+# --- Event-Timeline und Momentum (Story 2.4) --------------------------------
+
+
+def test_timeline_sofascore_traegt_tupel_kartenfarbe_und_referenzen(isolated_data_dir):
+    """Spiel mit Sofascore-Events: Minutenreihenfolge, echtes Tupel (45+2),
+    Kartenfarbe, Spieler-Referenzen mit Namen aus dem core.player-Join."""
+    _activate(isolated_data_dir)
+    slot = _detail(1001).json()["data"]["timeline"]
+    assert slot["absence"] is None
+    events = slot["data"]["events"]
+    assert [e["event_id"] for e in events] == [
+        "1001_000", "1001_001", "1001_002", "1001_003",
+    ]
+    tor = events[0]
+    assert (tor["typ"], tor["periode"], tor["minute"], tor["minute_added"]) == (
+        "tor", 1, 45, 2,
+    )
+    assert tor["heim"] is True
+    assert tor["quelle"] == "sofascore"
+    assert tor["spieler"] == {"player_id": 501, "name": "Harry Kane"}
+    assert tor["assist"] == {"player_id": 503, "name": "Jamal Musiala"}
+    karte = events[1]
+    assert (karte["karten_typ"], karte["heim"]) == ("gelb", False)
+    assert karte["spieler"]["name"] == "Granit Xhaka"
+    wechsel = events[2]
+    assert wechsel["spieler"]["name"] == "Jamal Musiala"
+    assert wechsel["spieler_ein"] == {"player_id": 504, "name": "Thomas Müller"}
+
+
+def test_timeline_referenz_ohne_registernamen_bleibt_ohne_name(isolated_data_dir):
+    """Event-Spieler mit Minimal-Nachtrag (name NULL): Referenz mit
+    player_id, aber ohne Namen — das UI rendert gewollt einen Link mit
+    Fallback-Text "Spieler {id}" auf die Platzhalterseite (AR-5 verbietet
+    falsche Zuordnung, nicht den Link auf die kanonische ID)."""
+    _activate(isolated_data_dir)
+    events = _detail(1001).json()["data"]["timeline"]["data"]["events"]
+    nachtrag_tor = events[3]
+    assert nachtrag_tor["spieler"] == {"player_id": 502, "name": None}
+
+
+def test_timeline_tm_events_haben_flache_minuten_ohne_zusatz(isolated_data_dir):
+    """TM-Quelle: Periode abgeleitet, Zusatzminute NULL (nie geraten)."""
+    _activate(isolated_data_dir)
+    events = _detail(4001).json()["data"]["timeline"]["data"]["events"]
+    assert [(e["minute"], e["minute_added"], e["quelle"]) for e in events] == [
+        (23, None, "transfermarkt"),
+        (90, None, "transfermarkt"),
+    ]
+    # Vorlage 799 ohne core.player-Zeile (LEFT-JOIN-Miss): Referenz mit
+    # kanonischer ID, Name bleibt null.
+    assert events[0]["assist"] == {"player_id": 799, "name": None}
+    # Karte ohne Spieler-Zeile: Referenz bleibt null, kein geratener Spieler.
+    assert events[1]["spieler"] is None
+
+
+def test_beendetes_spiel_ohne_events_hat_timeline_absence(isolated_data_dir):
+    _activate(isolated_data_dir)
+    slot = _detail(8105).json()["data"]["timeline"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert "Spielereignisse" in slot["absence"]["erklaerung"]
+
+
+def test_live_spiel_timeline_absence_mit_live_text(isolated_data_dir):
+    """Live-Spiel ohne Event-Zeilen: not_covered mit dem Live-Text
+    (das Spiel laeuft noch), nicht dem Backfill-Text."""
+    from squadvector_api.main import TIMELINE_NOT_COVERED_TEXT_LIVE
+
+    _activate(isolated_data_dir)
+    slot = _detail(2001).json()["data"]["timeline"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert slot["absence"]["erklaerung"] == TIMELINE_NOT_COVERED_TEXT_LIVE
+
+
+def test_anstehendes_spiel_timeline_absence_mit_anstehend_text(isolated_data_dir):
+    """Die API liefert die typisierte Absence auch fuer anstehende Spiele
+    (das Web blendet die Sektion statusgerecht aus, UX-DR9)."""
+    _activate(isolated_data_dir)
+    data = _detail(9001).json()["data"]
+    assert data["timeline"]["absence"]["code"] == "not_covered"
+    assert "Anpfiff" in data["timeline"]["absence"]["erklaerung"]
+    assert data["momentum"] is None
+
+
+def test_momentum_reihe_mit_tor_markern_und_herkunft(isolated_data_dir):
+    _activate(isolated_data_dir)
+    momentum = _detail(1001).json()["data"]["momentum"]
+    assert momentum["quelle"] == "eigene-berechnung"
+    assert momentum["punkte"][0] == {"minute": 1.0, "wert": 0.0}
+    assert momentum["punkte"][-1] == {"minute": 90.0, "wert": -20.0}
+    # Tor-Marker: flache Minute inkl. Zusatz (45+2 -> 47), Name aus dem Join.
+    assert momentum["tore"] == [
+        {"minute": 47.0, "heim": True, "spieler_name": "Harry Kane"},
+        {"minute": 88.0, "heim": False, "spieler_name": None},
+    ]
+    # Plausibilitaet: jeder Marker liegt im Zeitbereich der Reihe.
+    minuten = [p["minute"] for p in momentum["punkte"]]
+    for tor in momentum["tore"]:
+        assert min(minuten) <= tor["minute"] <= max(minuten)
+
+
+def test_momentum_nur_quell_reihe_ohne_events(isolated_data_dir):
+    """Spiel ohne Event-Zeilen, aber mit graph-Reihe: quelle sofascore,
+    Marker leer, Timeline bleibt Absence."""
+    _activate(isolated_data_dir)
+    data = _detail(8106).json()["data"]
+    momentum = data["momentum"]
+    assert momentum["quelle"] == "sofascore"
+    assert momentum["tore"] == []
+    assert [p["minute"] for p in momentum["punkte"]] == [1.0, 90.5]
+    assert data["timeline"]["absence"]["code"] == "not_covered"
+
+
+def test_spiel_ohne_momentum_basis_ist_null(isolated_data_dir):
+    """Keine Momentum-Zeilen: momentum null (Sektion ausblenden, FR-8),
+    nie eine Absence."""
+    _activate(isolated_data_dir)
+    data = _detail(8105).json()["data"]
+    assert data["momentum"] is None
+
+
+def test_alt_snapshot_ohne_event_tabellen_degradiert_je_tabelle(isolated_data_dir):
+    """Alt-Snapshot ohne stats.game_event und stats.game_momentum:
+    Timeline-Absence, momentum null, Seite intakt (kein 500)."""
+    _activate(isolated_data_dir, with_events=False, with_momentum=False)
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["timeline"]["data"] is None
+    assert data["timeline"]["absence"]["code"] == "not_covered"
+    assert data["momentum"] is None
+    assert data["stadion"] == "Allianz Arena"
+    assert len(data["h2h"]) == 5
+
+
+def test_kaputte_event_zeile_degradiert_nur_den_timeline_slot(isolated_data_dir):
+    """Unfug-Typ in stats.game_event: Timeline wird source_failed, Momentum
+    verliert nur die Marker-Basis, die Seite antwortet 200."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute(
+            "UPDATE stats.game_event SET typ = 'unfug' WHERE game_id = 1001"
+        )
+    finally:
+        con.close()
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    absence = data["timeline"]["absence"]
+    assert absence["code"] == "source_failed"
+    assert "nicht lesen" in absence["erklaerung"]
+    assert data["momentum"]["tore"] == []  # Reihe bleibt, Marker entfallen
+    assert data["stadion"] == "Allianz Arena"
+
+
+def test_kaputte_momentum_zeile_blendet_nur_die_sektion_aus(isolated_data_dir):
+    """Unfug-Zelltyp in stats.game_momentum: momentum null, Timeline und
+    Seite bleiben intakt."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        con.execute("DROP TABLE stats.game_momentum")
+        con.execute(
+            "CREATE TABLE stats.game_momentum (game_id BIGINT, "
+            "minute DOUBLE, wert VARCHAR, quelle VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO stats.game_momentum VALUES (1001, 1, 'kaputt', 'x')"
+        )
+    finally:
+        con.close()
+    response = _detail(1001)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["momentum"] is None
+    assert data["timeline"]["data"] is not None
+
+
+def test_timeline_slot_schema_erzwingt_genau_eines():
+    """Absence-Vertrag im Schema (AD-7): weder beides noch keines."""
+    import pytest
+    from pydantic import ValidationError
+
+    from squadvector_api.main import Absence, TimelineData, TimelineSlot
+
+    with pytest.raises(ValidationError):
+        TimelineSlot()
+    with pytest.raises(ValidationError):
+        TimelineSlot(
+            data=TimelineData(events=[]),
+            absence=Absence(code="not_covered", erklaerung="x"),
+        )

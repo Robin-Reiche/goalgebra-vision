@@ -74,8 +74,9 @@ function AbsencePanel({ title, erklaerung }: { title: string; erklaerung: string
   return <EmptyState className="mt-s4" title={title} description={erklaerung} />;
 }
 
-/** Skeleton in Ziel-Geometrie (Spielkopf, Tab-Leiste, Panel), damit der
- * Wechsel zu echten Daten ohne Layout-Sprung passiert. */
+/** Skeleton in Ziel-Geometrie (Spielkopf, Tab-Leiste, Timeline-Zeilen und
+ * Momentum-Fläche des Details-Tabs, Story 2.4), damit der Wechsel zu
+ * echten Daten ohne Layout-Sprung passiert. */
 function SpieldetailSkeleton() {
   return (
     <div className="mt-s6">
@@ -92,6 +93,7 @@ function SpieldetailSkeleton() {
             <Skeleton key={zeile} className="h-[25px] w-full" />
           ))}
         </div>
+        <Skeleton className="mt-s6 h-[200px] w-full" />
       </div>
     </div>
   );

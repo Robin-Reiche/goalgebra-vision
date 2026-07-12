@@ -150,7 +150,8 @@ def _download(url: str, target: Path, quelle: str) -> RawFileInfo:
 
 # Oeffentliche Namen des Download-Musters fuer Nutzer ausserhalb dieses
 # Moduls (der Register-Refresh nutzt dasselbe atomare .part->rename plus
-# Meta-Datei): keine _privaten Importe ueber Modulgrenzen.
+# Meta-Datei, der Events-Schritt aus Story 2.4 zusaetzlich das
+# CSV-GZ-Lesen): keine _privaten Importe ueber Modulgrenzen.
 download_raw_file = _download
 raw_meta_path = _meta_path
 
@@ -255,6 +256,11 @@ def _read_csv_gz(path: Path) -> pl.DataFrame:
         raise SnapshotError(
             f"Mapping-Ingest: {path} laesst sich nicht parsen: {exc}. {_CACHE_HINT}"
         ) from exc
+
+
+# Oeffentlicher Name (siehe Alias-Block oben): der Events-Schritt liest
+# game_events.csv.gz mit demselben Guard (Cache-Invalidierung bei Korruption).
+read_csv_gz = _read_csv_gz
 
 
 def _require_columns(frame: pl.DataFrame, columns: list[str], origin: str) -> None:

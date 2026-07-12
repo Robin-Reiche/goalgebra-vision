@@ -13,6 +13,7 @@ import yaml
 from snapshot_fixtures import (
     COMPETITIONS_SECTION_YAML,
     DQ_SECTION_YAML,
+    GAME_EVENTS_SECTION_YAML,
     MAPPING_SECTION_YAML,
     MATCH_STATS_SECTION_YAML,
     seed_mapping_raw,
@@ -40,13 +41,14 @@ def _default_dq() -> dict:
 
 
 def _write_domain(cfg_dir, dq) -> None:
-    # mapping-, competitions- und match_stats-Sektion: der Build validiert
-    # sie vor den Checks.
+    # mapping-, competitions-, match_stats- und game_events-/momentum-
+    # Sektion: der Build validiert sie vor den Checks.
     base = (
         "coverage:\n  voll: 0.90\n  teilweise: 0.30\nsnapshot_keep_last: 3\n"
         + MAPPING_SECTION_YAML
         + COMPETITIONS_SECTION_YAML
         + MATCH_STATS_SECTION_YAML
+        + GAME_EVENTS_SECTION_YAML
     )
     if dq is not None:
         base += yaml.safe_dump({"dq": dq}, allow_unicode=True, sort_keys=False)

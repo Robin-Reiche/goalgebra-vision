@@ -40,6 +40,8 @@ def _make_games_snapshot(
     with_new_columns=True,
     with_weather=True,
     with_match_stats=True,
+    with_events=True,
+    with_momentum=True,
 ):
     """Fixture nach dem _make_snapshot-Muster, erweitert um Spieldaten.
 
@@ -52,6 +54,12 @@ def _make_games_snapshot(
     Alt-Snapshot ohne Wetter-Tabelle). Story 2.3: stats.match_stats traegt
     fuer 1001 alle drei Perioden und fuer 4001 nur Gesamtwerte
     (``with_match_stats=False`` baut den Alt-Snapshot ohne die Tabelle).
+    Story 2.4: core.player (inkl. Minimal-Zeile ohne Namen fuer 502),
+    stats.game_event fuer 1001 (sofascore, echtes 45+2-Tupel) und 4001
+    (transfermarkt, flache Minuten) plus stats.game_momentum fuer 1001
+    (eigene-berechnung) und 8106 (sofascore-graph ohne Events);
+    ``with_events=False``/``with_momentum=False`` bauen Alt-Snapshots ohne
+    die jeweilige Tabelle.
     """
     snap_dir = data_dir / "snapshots" / version
     (snap_dir / "models").mkdir(parents=True)
@@ -173,6 +181,70 @@ def _make_games_snapshot(
                 "(1002, NULL, 0.0, 21.0, 'open-meteo-archive'), "
                 # Alles NULL: verhaelt sich wie keine Zeile (wetter: null).
                 "(4001, NULL, NULL, NULL, 'open-meteo-archive')"
+            )
+        # Spieler-Register (Story 2.4): Namen fuer die Event-Referenzen;
+        # 502 ist der Backfill-Grenzfall — Minimal-Zeile (player_id, name
+        # NULL) wie der Nachtrag sie schreibt, wenn der Name auch im vollen
+        # Register fehlt. 799 fehlt komplett in core.player und deckt den
+        # LEFT-JOIN-Miss ab (Referenz ohne Link bleibt in beiden Faellen
+        # moeglich).
+        con.execute(
+            "CREATE TABLE core.player (player_id BIGINT, name VARCHAR, "
+            "first_name VARCHAR, last_name VARCHAR, date_of_birth DATE, "
+            "position VARCHAR, sub_position VARCHAR, current_club_id BIGINT, "
+            "current_club_name VARCHAR, competition_id VARCHAR, "
+            "country_of_citizenship VARCHAR, market_value_in_eur DOUBLE, "
+            "last_season BIGINT, player_code VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO core.player (player_id, name) VALUES "
+            "(501, 'Harry Kane'), (502, NULL), (503, 'Jamal Musiala'), "
+            "(504, 'Thomas Müller'), (601, 'Granit Xhaka'), "
+            "(701, 'Kylian Mbappé')"
+        )
+        if with_events:
+            con.execute(
+                "CREATE TABLE stats.game_event (game_id BIGINT, "
+                "event_id VARCHAR, typ VARCHAR, periode BIGINT, "
+                "minute BIGINT, minute_added BIGINT, karten_typ VARCHAR, "
+                "heim BOOLEAN, club_id BIGINT, player_id BIGINT, "
+                "assist_player_id BIGINT, player_in_id BIGINT, quelle VARCHAR)"
+            )
+            con.execute(
+                "INSERT INTO stats.game_event VALUES "
+                # 1001 (sofascore): Tor mit Vorlage in der Nachspielzeit der
+                # ersten Halbzeit (45+2), Karte mit Farbe, Wechsel.
+                "(1001, '1001_000', 'tor', 1, 45, 2, NULL, TRUE, 27, "
+                "501, 503, NULL, 'sofascore'), "
+                "(1001, '1001_001', 'karte', 2, 57, NULL, 'gelb', FALSE, 15, "
+                "601, NULL, NULL, 'sofascore'), "
+                "(1001, '1001_002', 'wechsel', 2, 78, NULL, NULL, TRUE, 27, "
+                "503, NULL, 504, 'sofascore'), "
+                # 1001: Tor eines Spielers mit Minimal-Nachtrag ohne Namen
+                # (core.player-Zeile 502 mit name NULL, AR-5).
+                "(1001, '1001_003', 'tor', 2, 88, NULL, NULL, FALSE, 15, "
+                "502, NULL, NULL, 'sofascore'), "
+                # 4001 (transfermarkt): flache Minuten, Zusatz NULL; die
+                # Vorlage 799 fehlt komplett in core.player (LEFT-JOIN-Miss).
+                "(4001, '4001_000', 'tor', 1, 23, NULL, NULL, TRUE, 418, "
+                "701, 799, NULL, 'transfermarkt'), "
+                "(4001, '4001_001', 'karte', 2, 90, NULL, 'rot', FALSE, 131, "
+                "NULL, NULL, NULL, 'transfermarkt')"
+            )
+        if with_momentum:
+            con.execute(
+                "CREATE TABLE stats.game_momentum (game_id BIGINT, "
+                "minute DOUBLE, wert DOUBLE, quelle VARCHAR)"
+            )
+            con.execute(
+                "INSERT INTO stats.game_momentum VALUES "
+                # 1001: eigene Berechnung, Reihe bis 90 (gekuerzt).
+                "(1001, 1, 0, 'eigene-berechnung'), "
+                "(1001, 45, 60.5, 'eigene-berechnung'), "
+                "(1001, 90, -20, 'eigene-berechnung'), "
+                # 8106: graph-Fallback ohne Event-Zeilen (Marker leer).
+                "(8106, 1, 5, 'sofascore'), "
+                "(8106, 90.5, -35, 'sofascore')"
             )
         if with_match_stats:
             con.execute(

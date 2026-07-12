@@ -1,15 +1,34 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { ArrowLeftRight, Goal, RectangleVertical } from "lucide-react";
+import type { ComponentType } from "react";
+
 import { EmptyState } from "@/components/empty-state";
+import { Skeleton } from "@/components/skeleton";
 import { cn } from "@/lib/utils";
 import type {
   FormAusgang,
   GameDetailData,
   H2hEntry,
+  SpielerRef,
   TeamForm,
+  TimelineEvent,
 } from "@/lib/api/use-games";
 
 import { formatDatum } from "./format";
+
+// Momentum-Chart lazy (next/dynamic): recharts bleibt aus dem Details-
+// Bundle, bis die Sektion wirklich rendert; bis dahin steht das Skeleton
+// in Ziel-Geometrie (kein Layout-Sprung).
+const MomentumChart = dynamic(
+  () =>
+    import("@/components/charts/momentum-chart").then(
+      (modul) => modul.MomentumChart
+    ),
+  { loading: () => <MomentumSkeleton /> }
+);
 
 const AUSGANG_LABELS: Record<FormAusgang, string> = {
   S: "Sieg",
@@ -97,13 +116,242 @@ function H2hZeile({ duell }: { duell: H2hEntry }) {
   );
 }
 
+// --- Event-Timeline (Story 2.4) ---------------------------------------------
+
+/** Minute als "45+2'" (num-Utility im Träger); ohne Minute "–". */
+function minutenText(event: TimelineEvent): string {
+  if (event.minute === null) {
+    return "–";
+  }
+  return `${event.minute}${event.minute_added !== null ? `+${event.minute_added}` : ""}'`;
+}
+
+const KARTEN_LABELS: Record<string, string> = {
+  gelb: "Gelbe Karte",
+  rot: "Rote Karte",
+  gelbrot: "Gelb-Rote Karte",
+};
+
+// Kartenfarbe als zweiter Kanal neben dem deutschen Text: gelb/gelbrot auf
+// r-mid (Goldton), rot auf r-bad — nie Farbe allein (Zweikanal-Regel).
+const KARTEN_ICON_CLASSES: Record<string, string> = {
+  gelb: "fill-r-mid text-r-mid",
+  rot: "fill-r-bad text-r-bad",
+  gelbrot: "fill-r-mid text-r-bad",
+};
+
+/** Event-Typ als Symbol plus deutscher Text (nie Farbe/Symbol allein). */
+function eventTypAnzeige(event: TimelineEvent): {
+  Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  label: string;
+  iconClass: string;
+} {
+  if (event.typ === "tor") {
+    return { Icon: Goal, label: "Tor", iconClass: "text-accent-text" };
+  }
+  if (event.typ === "karte") {
+    const farbe = event.karten_typ ?? "";
+    return {
+      Icon: RectangleVertical,
+      label: KARTEN_LABELS[farbe] ?? "Karte",
+      iconClass: KARTEN_ICON_CLASSES[farbe] ?? "text-text-secondary",
+    };
+  }
+  return { Icon: ArrowLeftRight, label: "Wechsel", iconClass: "text-text-secondary" };
+}
+
+/** Spielername als Link auf /spieler/{player_id}, nur wenn die kanonische
+ * ID vorliegt; ohne ID reiner Text, ohne Namen ein neutraler Platzhalter
+ * (AR-5: nie falsch verlinken, nie raten). */
+function SpielerName({ spieler }: { spieler: SpielerRef | null | undefined }) {
+  if (!spieler) {
+    return <span className="text-text-muted">unbekannt</span>;
+  }
+  const name = spieler.name ?? `Spieler ${spieler.player_id}`;
+  if (spieler.player_id === null) {
+    return <span>{name}</span>;
+  }
+  return (
+    <Link
+      href={`/spieler/${spieler.player_id}`}
+      className="text-accent-text underline-offset-2 hover:underline"
+    >
+      {name}
+    </Link>
+  );
+}
+
+function EventInhalt({ event }: { event: TimelineEvent }) {
+  const { Icon, label, iconClass } = eventTypAnzeige(event);
+  return (
+    <span className="inline-flex items-start gap-s2 text-body text-text-primary">
+      <Icon aria-hidden className={cn("mt-px size-4 shrink-0", iconClass)} />
+      <span>
+        <span className="text-text-secondary">{label}</span>{" "}
+        {event.typ === "wechsel" ? (
+          <>
+            <SpielerName spieler={event.spieler_ein} />{" "}
+            <span className="text-meta text-text-muted">
+              für <SpielerName spieler={event.spieler} />
+            </span>
+          </>
+        ) : (
+          <>
+            <SpielerName spieler={event.spieler} />
+            {event.typ === "tor" && event.assist ? (
+              <span className="text-meta text-text-muted">
+                {" "}
+                (Vorlage: <SpielerName spieler={event.assist} />)
+              </span>
+            ) : null}
+          </>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** Eine Timeline-Zeile: Heim links, Auswärts rechts, Minute mittig; die
+ * Seite steht zusätzlich sr-only im Text (Position ist nie der einzige
+ * Kanal). Ohne Heim/Auswärts-Zuordnung läuft die Zeile mittig über die
+ * volle Breite. */
+function TimelineZeile({ event }: { event: TimelineEvent }) {
+  const minute = (
+    <span className="num min-w-11 text-center text-meta text-text-secondary">
+      {minutenText(event)}
+    </span>
+  );
+  if (event.heim === null) {
+    return (
+      <li className="flex items-start justify-center gap-s4 border-b border-hairline py-s2">
+        {minute}
+        <EventInhalt event={event} />
+      </li>
+    );
+  }
+  return (
+    <li className="grid grid-cols-[1fr_auto_1fr] items-start gap-s4 border-b border-hairline py-s2">
+      <span className="flex justify-end text-right">
+        {event.heim ? (
+          <>
+            <span className="sr-only">Heim: </span>
+            <EventInhalt event={event} />
+          </>
+        ) : null}
+      </span>
+      {minute}
+      <span className="flex justify-start">
+        {!event.heim ? (
+          <>
+            <span className="sr-only">Auswärts: </span>
+            <EventInhalt event={event} />
+          </>
+        ) : null}
+      </span>
+    </li>
+  );
+}
+
+function TimelineSektion({ data }: { data: GameDetailData }) {
+  const slot = data.timeline;
+  return (
+    <section aria-label="Spielverlauf">
+      <h2 className="border-b border-hairline-strong pb-s2 text-heading-panel">
+        Spielverlauf
+      </h2>
+      {slot.data ? (
+        <ol className="m-0 mt-s2 list-none p-0">
+          {slot.data.events.map((event) => (
+            <TimelineZeile key={event.event_id} event={event} />
+          ))}
+        </ol>
+      ) : (
+        <EmptyState
+          className="mt-s4"
+          // source_failed heißt: Bestand vorhanden, aber nicht lesbar —
+          // ehrlicher Titel statt "noch keine" (das wäre not_covered).
+          title={
+            slot.absence?.code === "source_failed"
+              ? "Spielereignisse nicht lesbar"
+              : "Noch keine Spielereignisse"
+          }
+          description={
+            slot.absence?.erklaerung ??
+            "Für dieses Spiel liegen keine Ereignisse vor."
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+// --- Momentum (Story 2.4) ----------------------------------------------------
+
+/** Herkunfts-Label der Datenbasis-Zeile (AR-15): technische quelle-Kennung
+ * aus dem Snapshot in lesbares Deutsch. */
+const MOMENTUM_HERKUNFT: Record<string, string> = {
+  "eigene-berechnung": "eigene Berechnung aus Spielereignissen",
+  sofascore: "Sofascore",
+};
+
+/** Skeleton in Ziel-Geometrie des Momentum-Charts (Legende, Fläche,
+ * Datenbasis-Zeile), damit der lazy geladene Chart ohne Layout-Sprung
+ * erscheint. Eigenes Markup statt Chart-Import: recharts bleibt im
+ * dynamic-Chunk. */
+function MomentumSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-s4">
+      <Skeleton className="h-[14px] w-72 max-w-full" />
+      <Skeleton className="h-[200px] w-full" />
+      <Skeleton className="h-[13px] w-80 max-w-full" />
+    </div>
+  );
+}
+
+function MomentumSektion({ data }: { data: GameDetailData }) {
+  const momentum = data.momentum;
+  if (!momentum) {
+    return null;
+  }
+  const heimName = data.spiel.home_name ?? "Heim";
+  const auswaertsName = data.spiel.away_name ?? "Auswärts";
+  return (
+    <section aria-label="Momentum">
+      <h2 className="border-b border-hairline-strong pb-s2 text-heading-panel">
+        Momentum
+      </h2>
+      <div className="mt-s4">
+        <MomentumChart
+          punkte={momentum.punkte}
+          tore={momentum.tore.map((tor) => ({
+            minute: tor.minute,
+            heim: tor.heim ?? null,
+            spielerName: tor.spieler_name ?? null,
+          }))}
+          heimName={heimName}
+          auswaertsName={auswaertsName}
+          ariaLabel={`Momentum-Verlauf ${heimName} gegen ${auswaertsName}: Druckwerte je Spielminute von -100 bis 100, positiv heißt ${heimName}`}
+          datenbasis="Momentum je Spielminute aus dem aktiven Snapshot"
+          quelle={MOMENTUM_HERKUNFT[momentum.quelle] ?? momentum.quelle}
+        />
+      </div>
+    </section>
+  );
+}
+
 /**
- * Details-Tab (Story 2.2): H2H (bis zu 5 frühere Duelle mit Datum und
- * Ergebnis, ohne Auffüllung) und die Form beider Teams als S/U/N-Chips.
+ * Details-Tab (Story 2.2/2.4): Spielverlauf (Event-Timeline) und Momentum
+ * nur für begonnene/beendete Spiele (anstehend: H2H/Form ohne leere
+ * Timeline, UX-DR9; die Momentum-Sektion entfällt zusätzlich bei momentum
+ * null, FR-8), darunter H2H (bis zu 5 frühere Duelle) und die Form beider
+ * Teams als S/U/N-Chips.
  */
 export function DetailsTab({ data }: { data: GameDetailData }) {
+  const begonnen = data.spiel.status !== "anstehend";
   return (
     <div className="flex flex-col gap-s7">
+      {begonnen ? <TimelineSektion data={data} /> : null}
+      {begonnen ? <MomentumSektion data={data} /> : null}
       <section aria-label="Direkter Vergleich">
         <h2 className="border-b border-hairline-strong pb-s2 text-heading-panel">
           Direkter Vergleich

@@ -1,0 +1,1250 @@
+"""Event-Timeline-Build-Schritt (Story 2.4): TM-Events, Sofascore, Momentum.
+
+Laeuft nach der Match-Stats-Phase und vor dem DQ-Gate: laedt
+``game_events.csv.gz`` von der verprobten TM-R2-Route (cache-first ueber
+``download_raw_file``, ~42 MB, genau 1 Request beim Erst-Lauf), filtert auf
+die game_ids in ``core.game`` und schreibt ``stats.game_event`` (Typ
+tor/karte/wechsel, Minuten-Tupel, Kartenfarbe, Heim/Auswaerts, kanonische
+Spieler-IDs, Herkunft je Zeile, AR-15) plus ``stats.game_momentum`` in die
+Staging-DB.
+
+Minuten-Tupel (AR-17): TM traegt nur flache Minuten — die Periode wird per
+Schwelle abgeleitet (<= 45 -> 1, sonst 2), die Zusatzminute bleibt NULL
+(ehrlich, nie geraten); Unfug-Minuten (NULL, < 1, > 130) werden mit
+Zaehler verworfen, nie 0. Die Kartenfarbe kommt aus der englischen
+description nur bei eindeutigem Muster (yellow/red/second yellow), sonst
+NULL. Sofascore ``event/{id}/incidents`` reichert gemappte Spiele an
+(echte Nachspielzeit-Tupel, incidentClass-Kartenfarbe): gewinnt je Spiel
+komplett oder gar nicht, nie zeilenweise gemischt. Der incidents-Endpoint
+ist nur Community-dokumentiert (Katalog, nicht live geprobt): strukturelle
+Ueberraschungen degradieren mit Logzeile auf die TM-Zeilen, nie den Build.
+
+Event-Spieler ohne core.player-Eintrag bekommen einen minimalen Nachtrag
+(player_id, name) aus dem vollen TM-players-Register (dieselbe cache-first
+geladene Datei des Mapping-Ingests) — kanonische IDs, unmappbare Akteure
+bleiben ohne Link statt falsch zugeordnet (AR-5); Epic 3 reichert nur an.
+
+Momentum: primaer die eigene Event-Berechnung (Parameter aus
+``configs/domain.yaml`` Sektion ``momentum``, AR-13) — Druckdifferenz Heim
+minus Auswaerts je Spielminute ueber die gesamte Spielzeit inklusive
+Nachspielzeit, geglaettet, fest gegen das Tor-Gewicht normalisiert und auf
+-100..100 gekappt (positiv = Heim, ueber Spiele hinweg vergleichbar).
+Spiele, deren eigene Reihe leer bleibt, fallen auf Sofascore
+``event/{id}/graph`` zurueck (gecacht, budgetiert). Die Herkunft steht je Reihe in ``quelle``.
+Quell-Ausfaelle degradieren nur die betroffenen Spiele, nie den Build.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+import duckdb
+import polars as pl
+
+from squadvector_core.text import normalize_name
+
+from ..inventory.throttle import Throttle
+from ..mapping.ingest import R2_BASE, download_raw_file, read_csv_gz
+from . import SnapshotError
+from .match_stats import (
+    MIN_INTERVAL_S,
+    SOFASCORE_API,
+    TOURNAMENT_IDS,
+    SofascoreClient,
+    TargetGame,
+    default_fetch_json,
+    is_valid_events,
+    is_valid_seasons,
+    match_event,
+    parse_round_number,
+    resolve_season_id,
+    season_year_code,
+)
+
+log = logging.getLogger("squadvector.snapshot")
+
+GAME_EVENTS_FILENAME = "game_events.csv.gz"
+
+QUELLE_TM = "transfermarkt"
+QUELLE_SOFASCORE = "sofascore"
+# Herkunft der eigenen Momentum-Berechnung (Event-basiert, AR-15).
+QUELLE_EIGEN = "eigene-berechnung"
+
+TYP_TOR = "tor"
+TYP_KARTE = "karte"
+TYP_WECHSEL = "wechsel"
+
+# TM-type -> kanonischer typ (Katalog Z. 3726ff). "Shootout"-Zeilen
+# (Katalog-Kaveat Z. 4138, Issue #362: nicht von regulaeren Toren
+# unterscheidbar) betreffen nur K.o.-Spiele — der Register-Scope traegt
+# ausschliesslich Ligaspiele, im gefilterten Bestand kommen sie praktisch
+# nicht vor; unbekannte Typen werden gezaehlt verworfen.
+TM_TYPEN = {"Goals": TYP_TOR, "Cards": TYP_KARTE, "Substitutions": TYP_WECHSEL}
+
+# Sort-Stabilitaet innerhalb einer Minute: Tore vor Karten vor Wechseln.
+_TYP_ORDNUNG = {TYP_TOR: 0, TYP_KARTE: 1, TYP_WECHSEL: 2}
+
+# Unfug-Grenze fuer Event-Minuten (I/O-Matrix): NULL, < 1 oder > 130 wird
+# mit Zaehler verworfen, nie zu 0 erfunden (AR-17).
+MAX_MINUTE = 130
+
+# Feste Referenz der Momentum-Normalisierung: der Rohwert wird durch das
+# Tor-Gewicht geteilt und mit diesem Ausschlag skaliert — ein Tor im
+# Fenster ist damit in JEDEM Spiel derselbe Ausschlag (nie das
+# Spiel-Maximum, das eine einzelne Einwechslung zu +-100 aufblasen wuerde).
+TOR_REFERENZ_AUSSCHLAG = 80.0
+
+# Spalten laut Datenkatalog (Z. 3726ff), auf denen der Parse aufbaut. Eine
+# strukturell abweichende Datei degradiert die Phase mit Logzeile.
+TM_EVENT_SPALTEN = (
+    "game_id",
+    "minute",
+    "type",
+    "club_id",
+    "player_id",
+    "description",
+    "player_in_id",
+    "player_assist_id",
+)
+
+# Kartenfarbe aus der TM-description nur bei eindeutigem Muster (englischer
+# Freitext wie "1. Yellow card, Foul", "Second yellow", "Red card"): erst
+# das spezifischste Muster, gemischte Treffer (yellow UND red ohne
+# second-yellow) bleiben NULL.
+_MUSTER_GELBROT = re.compile(r"second\s+yellow", re.IGNORECASE)
+_MUSTER_GELB = re.compile(r"yellow", re.IGNORECASE)
+_MUSTER_ROT = re.compile(r"\bred\b", re.IGNORECASE)
+
+KARTE_GELB = "gelb"
+KARTE_ROT = "rot"
+KARTE_GELBROT = "gelbrot"
+
+# Sofascore incidentClass -> kanonische Kartenfarbe (Katalog, Community-Doku).
+_INCIDENT_KARTEN = {
+    "yellow": KARTE_GELB,
+    "red": KARTE_ROT,
+    "yellowRed": KARTE_GELBROT,
+}
+
+# incidentType -> kanonischer typ; alles andere (period, injuryTime,
+# varDecision, penaltyShootout) ist kein Timeline-Event dieser Tabelle.
+_INCIDENT_TYPEN = {
+    "goal": TYP_TOR,
+    "card": TYP_KARTE,
+    "substitution": TYP_WECHSEL,
+}
+
+
+def validate_game_events_config(domain: dict[str, Any]) -> dict[str, Any]:
+    """Validiert die game_events-Sektion (AR-13), analog zu match_stats."""
+
+    def _fail(message: str) -> SnapshotError:
+        return SnapshotError(f"configs/domain.yaml: {message}")
+
+    section = domain.get("game_events")
+    if not isinstance(section, dict):
+        raise _fail("Abschnitt 'game_events' fehlt oder ist kein Mapping.")
+    unknown = sorted(str(k) for k in section if k != "request_budget")
+    if unknown:
+        raise _fail(
+            f"game_events.{unknown[0]} ist unbekannt. Erlaubt: request_budget."
+        )
+    budget = section.get("request_budget")
+    if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
+        raise _fail("game_events.request_budget muss eine Ganzzahl >= 0 sein.")
+    return section
+
+
+def validate_momentum_config(domain: dict[str, Any]) -> dict[str, Any]:
+    """Validiert die momentum-Sektion (Fenster, Glaettung, Gewichte, AR-13)."""
+
+    def _fail(message: str) -> SnapshotError:
+        return SnapshotError(f"configs/domain.yaml: {message}")
+
+    section = domain.get("momentum")
+    if not isinstance(section, dict):
+        raise _fail("Abschnitt 'momentum' fehlt oder ist kein Mapping.")
+    allowed = {"fenster_minuten", "glaettung_minuten", "gewichte"}
+    unknown = sorted(str(k) for k in section if k not in allowed)
+    if unknown:
+        raise _fail(
+            f"momentum.{unknown[0]} ist unbekannt. "
+            "Erlaubt: fenster_minuten, glaettung_minuten, gewichte."
+        )
+    for key in ("fenster_minuten", "glaettung_minuten"):
+        value = section.get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            raise _fail(f"momentum.{key} muss eine Ganzzahl >= 1 sein.")
+    # Gerade Fensterbreiten wuerden das zentrierte Glaettungsfenster still
+    # auf die naechst-kleinere ungerade Breite schrumpfen: hart ablehnen.
+    if section["glaettung_minuten"] % 2 == 0:
+        raise _fail(
+            "momentum.glaettung_minuten muss ungerade sein "
+            "(zentriertes Glaettungsfenster)."
+        )
+    gewichte = section.get("gewichte")
+    if not isinstance(gewichte, dict):
+        raise _fail("momentum.gewichte fehlt oder ist kein Mapping.")
+    if sorted(str(k) for k in gewichte) != [TYP_KARTE, TYP_TOR, TYP_WECHSEL]:
+        raise _fail(
+            "momentum.gewichte braucht genau die Schluessel tor, karte, wechsel."
+        )
+    for key, value in gewichte.items():
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or value < 0
+        ):
+            raise _fail(f"momentum.gewichte.{key} muss eine Zahl >= 0 sein.")
+    if not any(value > 0 for value in gewichte.values()):
+        raise _fail(
+            "momentum.gewichte braucht mindestens ein Gewicht > 0 "
+            "(sonst gibt es keine Momentum-Reihe)."
+        )
+    return section
+
+
+def parse_kartenfarbe(description: Any) -> str | None:
+    """Kartenfarbe aus der TM-description, konservativ: sonst NULL."""
+    if description is None:
+        return None
+    text = str(description)
+    if _MUSTER_GELBROT.search(text):
+        return KARTE_GELBROT
+    gelb = _MUSTER_GELB.search(text) is not None
+    rot = _MUSTER_ROT.search(text) is not None
+    if gelb and rot:
+        return None  # mehrdeutig ("yellow" und "red" im selben Text)
+    if gelb:
+        return KARTE_GELB
+    if rot:
+        return KARTE_ROT
+    return None
+
+
+def derive_periode(minute: int) -> int:
+    """Periode aus der flachen Minute per Schwelle: <= 45 -> 1, sonst 2.
+
+    Der Register-Scope traegt nur Ligaspiele (keine Verlaengerung): flache
+    Minuten > 90 sind Nachspielzeit der zweiten Halbzeit und bleiben
+    ehrlich in Periode 2 mit ihrer flachen Minute (Zusatz NULL).
+    """
+    return 1 if minute <= 45 else 2
+
+
+@dataclass(frozen=True)
+class EventZeile:
+    """Eine kanonische Event-Zeile vor der Sortierung/ID-Vergabe."""
+
+    typ: str
+    periode: int
+    minute: int
+    minute_added: int | None
+    karten_typ: str | None
+    heim: bool | None
+    club_id: int | None
+    player_id: int | None
+    assist_player_id: int | None
+    player_in_id: int | None
+    quelle: str
+
+    @property
+    def minute_absolut(self) -> int:
+        """Flache Spielminute inklusive Zusatz (Momentum-/Marker-Achse).
+
+        45+2 wird 47 und ueberlappt damit rechnerisch den Beginn der
+        zweiten Halbzeit — eine bewusste Naeherung: das Momentum-Fenster
+        glaettet den Versatz, die Timeline zeigt weiter das echte Tupel.
+        """
+        return self.minute + (self.minute_added or 0)
+
+
+def _as_int(value: Any) -> int | None:
+    """Zell-Wert tolerant nach int; alles Unplausible bleibt NULL."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return None
+
+
+def parse_tm_events(
+    frame: pl.DataFrame,
+    spiele: dict[int, tuple[int | None, int | None]],
+    counters: dict[str, int],
+) -> dict[int, list[EventZeile]]:
+    """TM-Zeilen (bereits auf core.game gefiltert) je Spiel kanonisieren.
+
+    ``spiele``: game_id -> (home_club_id, away_club_id) fuer die
+    Heim/Auswaerts-Ableitung; ein club_id ausserhalb beider Seiten bleibt
+    heim NULL (unbekannt), nie geraten. Exakt identische Event-Zeilen je
+    Spiel werden gezaehlt verworfen (Zaehler ``duplikate``): die
+    synthetischen event_ids wuerden sie sonst am DQ-Check vorbeischleusen.
+    """
+    events: dict[int, list[EventZeile]] = {}
+    gesehen: dict[int, set[EventZeile]] = {}
+    for row in frame.iter_rows(named=True):
+        typ = TM_TYPEN.get(str(row.get("type") or ""))
+        if typ is None:
+            counters["verworfene_typen"] += 1
+            continue
+        minute = _as_int(row.get("minute"))
+        if minute is None or not 1 <= minute <= MAX_MINUTE:
+            counters["verworfene_minuten"] += 1
+            continue
+        game_id = _as_int(row.get("game_id"))
+        if game_id is None:
+            # Eigener Zaehler: eine Zeile ohne game_id ist kein fremder
+            # Typ — die Summary soll die Wahrheit erzaehlen.
+            counters["ohne_game_id"] = counters.get("ohne_game_id", 0) + 1
+            continue
+        club_id = _as_int(row.get("club_id"))
+        home_id, away_id = spiele.get(game_id, (None, None))
+        heim: bool | None = None
+        if club_id is not None:
+            if home_id is not None and club_id == home_id:
+                heim = True
+            elif away_id is not None and club_id == away_id:
+                heim = False
+        zeile = EventZeile(
+            typ=typ,
+            periode=derive_periode(minute),
+            minute=minute,
+            minute_added=None,  # TM traegt keine Zusatzminute (ehrlich)
+            karten_typ=(
+                parse_kartenfarbe(row.get("description"))
+                if typ == TYP_KARTE
+                else None
+            ),
+            heim=heim,
+            club_id=club_id,
+            player_id=_as_int(row.get("player_id")),
+            assist_player_id=(
+                _as_int(row.get("player_assist_id")) if typ == TYP_TOR else None
+            ),
+            player_in_id=(
+                _as_int(row.get("player_in_id")) if typ == TYP_WECHSEL else None
+            ),
+            quelle=QUELLE_TM,
+        )
+        if zeile in gesehen.setdefault(game_id, set()):
+            counters["duplikate"] = counters.get("duplikate", 0) + 1
+            continue
+        gesehen[game_id].add(zeile)
+        events.setdefault(game_id, []).append(zeile)
+    return events
+
+
+def is_valid_incidents(payload: Any) -> bool:
+    return isinstance(payload, dict) and isinstance(payload.get("incidents"), list)
+
+
+def is_valid_graph(payload: Any) -> bool:
+    return isinstance(payload, dict) and isinstance(payload.get("graphPoints"), list)
+
+
+def _kandidaten_lookup(
+    zeilen: list[EventZeile], spieler_namen: dict[int, str]
+) -> dict[str, int | None]:
+    """Normalisierter Name -> kanonische player_id der TM-Events des Spiels.
+
+    Mehrdeutige Namen (zwei Kandidaten, gleicher normalisierter Name)
+    werden None: nie falsch zuordnen (AR-5).
+    """
+    lookup: dict[str, int | None] = {}
+    ids: set[int] = set()
+    for zeile in zeilen:
+        for pid in (zeile.player_id, zeile.assist_player_id, zeile.player_in_id):
+            if pid is not None:
+                ids.add(pid)
+    for pid in ids:
+        key = normalize_name(spieler_namen.get(pid))
+        if not key:
+            continue
+        if key in lookup and lookup[key] != pid:
+            lookup[key] = None  # mehrdeutig
+        else:
+            lookup[key] = pid
+    return lookup
+
+
+def _incident_spieler_id(
+    spieler: Any, kandidaten: dict[str, int | None]
+) -> int | None:
+    """Kanonische player_id eines incidents-Spielers per Namens-Match.
+
+    Sofascore traegt eigene Spieler-IDs — kanonisch sind TM-IDs: der Match
+    laeuft ueber den normalisierten Namen gegen die TM-Event-Spieler
+    desselben Spiels. Kein Treffer heisst Referenz ohne Link (AR-5).
+    """
+    if not isinstance(spieler, dict):
+        return None
+    name = spieler.get("name") or spieler.get("shortName")
+    if not isinstance(name, str):
+        return None
+    return kandidaten.get(normalize_name(name))
+
+
+def parse_incidents(
+    payload: Any,
+    *,
+    home_club_id: int | None,
+    away_club_id: int | None,
+    kandidaten: dict[str, int | None],
+    counters: dict[str, int] | None = None,
+) -> list[EventZeile] | None:
+    """Kanonische Zeilen aus einer incidents-Antwort; None bei Struktur-Bruch.
+
+    Der Endpoint ist nur Community-dokumentiert: jede relevante Zeile
+    (goal/card/substitution), die nicht dem dokumentierten Vertrag folgt,
+    macht die GANZE Antwort unbrauchbar (None) — der Aufrufer bleibt dann
+    bei den TM-Zeilen. Nie zeilenweise mischen, nie eine halbe Timeline.
+    """
+    if not is_valid_incidents(payload):
+        return None
+    zeilen: list[EventZeile] = []
+    for incident in payload["incidents"]:
+        if not isinstance(incident, dict):
+            return None
+        typ = _INCIDENT_TYPEN.get(str(incident.get("incidentType") or ""))
+        if typ is None:
+            continue  # period/injuryTime/varDecision/...: kein Timeline-Event
+        minute = _as_int(incident.get("time"))
+        if minute is None:
+            return None  # relevantes Event ohne Minuten-Zahl: Vertragsbruch
+        if not 1 <= minute <= MAX_MINUTE:
+            # Sofascore nutzt negative Zeiten fuer Ereignisse vor Anpfiff
+            # bzw. nach Abpfiff (z. B. Karte gegen die Bank): auf der
+            # Spielminuten-Achse nicht abbildbar — Einzelfall ueberspringen,
+            # kein Vertragsbruch der ganzen Antwort.
+            continue
+        added = _as_int(incident.get("addedTime"))
+        if added is not None and added < 1:
+            added = None  # 0/negativ heisst keine Zusatzminute, nie 0
+        if added is not None and minute + added > MAX_MINUTE:
+            # Zusatz ohne Obergrenze wuerde die flache Achse (und damit
+            # die Momentum-Reihe) auf Unfug-Laengen strecken: oberhalb
+            # der MAX_MINUTE-Grenze wird der Zusatz gezaehlt verworfen,
+            # die flache Minute bleibt.
+            if counters is not None:
+                counters["verworfene_zusatzminuten"] = (
+                    counters.get("verworfene_zusatzminuten", 0) + 1
+                )
+            added = None
+        is_home = incident.get("isHome")
+        heim = is_home if isinstance(is_home, bool) else None
+        club_id = None
+        if heim is True:
+            club_id = home_club_id
+        elif heim is False:
+            club_id = away_club_id
+        karten_typ = None
+        if typ == TYP_KARTE:
+            karten_typ = _INCIDENT_KARTEN.get(str(incident.get("incidentClass") or ""))
+        if typ == TYP_WECHSEL:
+            player_id = _incident_spieler_id(incident.get("playerOut"), kandidaten)
+            player_in_id = _incident_spieler_id(incident.get("playerIn"), kandidaten)
+            assist_id = None
+        else:
+            player_id = _incident_spieler_id(incident.get("player"), kandidaten)
+            player_in_id = None
+            assist_id = (
+                _incident_spieler_id(incident.get("assist1"), kandidaten)
+                if typ == TYP_TOR
+                else None
+            )
+        zeilen.append(
+            EventZeile(
+                typ=typ,
+                periode=derive_periode(minute),
+                minute=minute,
+                minute_added=added,
+                karten_typ=karten_typ,
+                heim=heim,
+                club_id=club_id,
+                player_id=player_id,
+                assist_player_id=assist_id,
+                player_in_id=player_in_id,
+                quelle=QUELLE_SOFASCORE,
+            )
+        )
+    return zeilen
+
+
+def sortiere_events(zeilen: list[EventZeile]) -> list[EventZeile]:
+    """Minutenreihenfolge, sort-stabil: Periode, Minute, Zusatz, Typ, Spieler."""
+    return sorted(
+        zeilen,
+        key=lambda z: (
+            z.periode,
+            z.minute,
+            z.minute_added or 0,
+            _TYP_ORDNUNG.get(z.typ, 9),
+            z.player_id or 0,
+        ),
+    )
+
+
+def compute_momentum(
+    zeilen: list[EventZeile],
+    *,
+    fenster_minuten: int,
+    glaettung_minuten: int,
+    gewichte: dict[str, float],
+) -> list[tuple[float, float]]:
+    """Eigene Momentum-Reihe aus Events: (minute, wert) mit wert -100..100.
+
+    Je Spielminute die Summe der gewichteten Events beider Teams im
+    rueckblickenden Fenster (Tor stark, Karte zaehlt fuer das GEGENteam —
+    sie belastet das eigene —, Wechsel schwach), Differenz Heim minus
+    Auswaerts, zentriert gleitend geglaettet. Normalisiert wird gegen die
+    FESTE Referenz Tor-Gewicht (ein Tor im Fenster = Ausschlag
+    TOR_REFERENZ_AUSSCHLAG), dann auf -100..100 gekappt: die Werte sind
+    dadurch ueber Spiele hinweg vergleichbar — eine einzelne Einwechslung
+    sieht nie wie maximaler Druck aus (positiv = Heim). Die Reihe laeuft
+    ueber die gesamte Spielzeit inklusive Nachspielzeit (mindestens 90,
+    sonst bis zur letzten Event-Minute). Events ohne Heim/Auswaerts-
+    Zuordnung tragen nicht bei.
+    """
+    beitraege: list[tuple[int, float, float]] = []
+    for zeile in zeilen:
+        if zeile.heim is None:
+            continue
+        gewicht = float(gewichte[zeile.typ])
+        if gewicht == 0.0:
+            continue
+        # Karte belastet das eigene Team: der Druck geht ans Gegenteam.
+        seite_heim = (not zeile.heim) if zeile.typ == TYP_KARTE else zeile.heim
+        beitraege.append(
+            (
+                zeile.minute_absolut,
+                gewicht if seite_heim else 0.0,
+                0.0 if seite_heim else gewicht,
+            )
+        )
+    if not beitraege:
+        return []
+    ende = max(90, max(minute for minute, _, _ in beitraege))
+    roh: list[float] = []
+    for minute in range(1, ende + 1):
+        heim = sum(
+            wert_heim
+            for event_minute, wert_heim, _ in beitraege
+            if minute - fenster_minuten < event_minute <= minute
+        )
+        auswaerts = sum(
+            wert_auswaerts
+            for event_minute, _, wert_auswaerts in beitraege
+            if minute - fenster_minuten < event_minute <= minute
+        )
+        roh.append(heim - auswaerts)
+    # Zentrierter gleitender Mittelwert ueber glaettung_minuten.
+    halb = max(0, (glaettung_minuten - 1) // 2)
+    geglaettet = [
+        sum(roh[max(0, i - halb) : i + halb + 1])
+        / len(roh[max(0, i - halb) : i + halb + 1])
+        for i in range(len(roh))
+    ]
+    # Feste Referenz statt Spiel-Maximum: faellt das Tor-Gewicht auf 0,
+    # dient das groesste Gewicht als Referenz (beitraege existieren nur,
+    # wenn mindestens ein Gewicht > 0 ist).
+    referenz = float(gewichte[TYP_TOR]) or max(
+        float(wert) for wert in gewichte.values()
+    )
+    return [
+        (
+            float(minute),
+            round(
+                max(
+                    -100.0,
+                    min(
+                        100.0,
+                        TOR_REFERENZ_AUSSCHLAG * geglaettet[minute - 1] / referenz,
+                    ),
+                ),
+                2,
+            ),
+        )
+        for minute in range(1, ende + 1)
+    ]
+
+
+def parse_graph_points(payload: Any) -> list[tuple[float, float]] | None:
+    """(minute, wert)-Punkte aus einer graph-Antwort (Katalog, verprobt).
+
+    Nachspielzeit kommt als Dezimalschritt (z. B. 90.5); Werte ausserhalb
+    -100..100, Minuten < 1 (die Chart-Achse beginnt bei 1) oder
+    unplausible Zellen machen die Antwort unbrauchbar (None): lieber
+    keine Reihe als eine geratene. Doppelte Minuten werden dedupliziert
+    (erste gewinnt): (game_id, minute) muss eindeutig bleiben, sonst
+    blockiert der kritische DQ-Duplikat-Check die Aktivierung.
+    """
+    if not is_valid_graph(payload):
+        return None
+    punkte: list[tuple[float, float]] = []
+    minuten_gesehen: set[float] = set()
+    for punkt in payload["graphPoints"]:
+        if not isinstance(punkt, dict):
+            return None
+        minute = punkt.get("minute")
+        wert = punkt.get("value")
+        if (
+            isinstance(minute, bool)
+            or not isinstance(minute, (int, float))
+            or isinstance(wert, bool)
+            or not isinstance(wert, (int, float))
+            or not -100 <= wert <= 100
+            or not 1 <= minute <= MAX_MINUTE
+        ):
+            return None
+        if float(minute) in minuten_gesehen:
+            continue  # Duplikat-Minute: erste gewinnt
+        minuten_gesehen.add(float(minute))
+        punkte.append((float(minute), float(wert)))
+    return punkte or None
+
+
+def _lade_tm_events(
+    data_dir: Path, game_ids: set[int]
+) -> pl.DataFrame | None:
+    """game_events.csv.gz cache-first laden und auf den Bestand filtern.
+
+    None heisst Degradation (Download-/Parse-Fehler oder Katalog-Abweichung)
+    mit Logzeile — die Phase legt dann nur leere Tabellen an, der Build
+    laeuft weiter.
+    """
+    target = data_dir / "raw" / "transfermarkt" / GAME_EVENTS_FILENAME
+    if not target.exists():
+        try:
+            download_raw_file(
+                f"{R2_BASE}/{GAME_EVENTS_FILENAME}", target, "transfermarkt"
+            )
+        except SnapshotError as exc:
+            log.warning(
+                "Events: %s laesst sich nicht laden (%s) — Phase degradiert, "
+                "keine Event-Zeilen in diesem Build.",
+                GAME_EVENTS_FILENAME,
+                exc,
+            )
+            return None
+    try:
+        frame = read_csv_gz(target)
+    except SnapshotError as exc:
+        # read_csv_gz hat die kaputte Cache-Datei bereits entfernt: der
+        # naechste Lauf laedt frisch — hier nur degradieren.
+        log.warning(
+            "Events: %s ist nicht lesbar (%s) — Phase degradiert.",
+            GAME_EVENTS_FILENAME,
+            exc,
+        )
+        return None
+    missing = [c for c in TM_EVENT_SPALTEN if c not in frame.columns]
+    if missing:
+        log.warning(
+            "Events: %s weicht strukturell vom Datenkatalog ab "
+            "(fehlende Spalte(n): %s) — Phase degradiert.",
+            GAME_EVENTS_FILENAME,
+            ", ".join(missing),
+        )
+        return None
+    frame = frame.with_columns(pl.col("game_id").cast(pl.Int64, strict=False))
+    return frame.filter(pl.col("game_id").is_in(sorted(game_ids)))
+
+
+def _spieler_namen(
+    data_dir: Path, player_ids: set[int]
+) -> dict[int, str] | None:
+    """id -> name aus dem vollen TM-players-Register (nur benoetigte IDs).
+
+    Die Datei liegt cache-first unter data/raw/transfermarkt/ (der
+    Mapping-Ingest hat sie geladen); ein Lesefehler degradiert nur den
+    Namens-Nachtrag, nie die Event-Zeilen.
+    """
+    if not player_ids:
+        return {}
+    path = data_dir / "raw" / "transfermarkt" / "players.csv.gz"
+    try:
+        frame = read_csv_gz(path)
+    except SnapshotError as exc:
+        log.warning(
+            "Events: players.csv.gz ist nicht lesbar (%s) — Event-Spieler "
+            "bleiben ohne Namens-Nachtrag.",
+            exc,
+        )
+        return None
+    if "player_id" not in frame.columns or "name" not in frame.columns:
+        log.warning(
+            "Events: players.csv.gz ohne player_id/name-Spalten — "
+            "Event-Spieler bleiben ohne Namens-Nachtrag."
+        )
+        return None
+    frame = frame.with_columns(pl.col("player_id").cast(pl.Int64, strict=False))
+    gefiltert = frame.filter(pl.col("player_id").is_in(sorted(player_ids)))
+    namen: dict[int, str] = {}
+    for pid, name in zip(gefiltert["player_id"], gefiltert["name"]):
+        if pid is not None and name is not None and str(name).strip():
+            namen[int(pid)] = str(name)
+    return namen
+
+
+def _anzahl_spieler_links(zeilen: list[EventZeile]) -> int:
+    """Anzahl aufgeloester Spieler-Links (Spieler, Vorlage, Einwechslung).
+
+    Vergleichsmass der Anreicherung: Sofascore-Zeilen ersetzen TM-Zeilen
+    nur, wenn sie mindestens genauso viele kanonische player_ids tragen —
+    verlinkte Zeilen nie gegen unverlinkte tauschen (AR-5).
+    """
+    return sum(
+        1
+        for zeile in zeilen
+        for pid in (zeile.player_id, zeile.assist_player_id, zeile.player_in_id)
+        if pid is not None
+    )
+
+
+def _event_player_ids(events: dict[int, list[EventZeile]]) -> set[int]:
+    ids: set[int] = set()
+    for zeilen in events.values():
+        for zeile in zeilen:
+            for pid in (zeile.player_id, zeile.assist_player_id, zeile.player_in_id):
+                if pid is not None:
+                    ids.add(pid)
+    return ids
+
+
+def run_game_events_step(
+    db_path: Path,
+    data_dir: Path,
+    replacements: dict[str, str],
+    *,
+    config: dict[str, Any],
+    momentum_config: dict[str, Any],
+    fuzzy_threshold: float = 0.80,
+    fetch_json: Callable[[str], Any] = default_fetch_json,
+    throttle: Throttle | None = None,
+) -> dict[str, int]:
+    """Schreibt stats.game_event und stats.game_momentum, degradierend.
+
+    ``config`` ist die validierte game_events-Sektion (request_budget),
+    ``momentum_config`` die momentum-Sektion aus domain.yaml;
+    ``fuzzy_threshold`` ist die Join-Schwelle der Event-Zuordnung — der
+    Build reicht ``match_stats.fuzzy_threshold`` durch (dieselbe Zuordnung,
+    genau eine Schwellen-Quelle, AR-13). ``fetch_json``/``throttle`` sind
+    fuer Tests injizierbar (netzfrei). Reihenfolge der Sofascore-
+    Anreicherung: juengste beendete Kickoff-Spiele zuerst, Gecachtes ist
+    gratis, der Backfill laeuft inkrementell ueber Builds.
+    """
+    budget = int(config["request_budget"])
+    fenster_minuten = int(momentum_config["fenster_minuten"])
+    glaettung_minuten = int(momentum_config["glaettung_minuten"])
+    gewichte = {
+        str(k): float(v) for k, v in momentum_config["gewichte"].items()
+    }
+    try:
+        con = duckdb.connect(str(db_path))
+    except duckdb.Error as exc:
+        raise SnapshotError(
+            f"Events: Staging-DB {db_path} laesst sich nicht oeffnen: {exc}"
+        ) from exc
+    try:
+        con.execute(
+            "CREATE TABLE stats.game_event ("
+            "game_id BIGINT, event_id VARCHAR, typ VARCHAR, periode BIGINT, "
+            "minute BIGINT, minute_added BIGINT, karten_typ VARCHAR, "
+            "heim BOOLEAN, club_id BIGINT, player_id BIGINT, "
+            "assist_player_id BIGINT, player_in_id BIGINT, quelle VARCHAR)"
+        )
+        con.execute(
+            "CREATE TABLE stats.game_momentum ("
+            "game_id BIGINT, minute DOUBLE, wert DOUBLE, quelle VARCHAR)"
+        )
+        games = con.execute(
+            "SELECT game_id, competition_id, season, round, date, "
+            "home_club_id, away_club_id, home_club_name, away_club_name, "
+            "kickoff_utc, status FROM core.game ORDER BY game_id"
+        ).fetchall()
+
+        summary = {
+            "spiele_mit_events": 0,
+            "tm_zeilen": 0,
+            "event_zeilen": 0,
+            "verworfene_minuten": 0,
+            "verworfene_typen": 0,
+            "ohne_game_id": 0,
+            "duplikate": 0,
+            "verworfene_zusatzminuten": 0,
+            "nachtrag_spieler": 0,
+            "nachtrag_ohne_name": 0,
+            "sofascore_spiele": 0,
+            "sofascore_strukturfehler": 0,
+            "anreicherung_verworfen": 0,
+            "momentum_reihen_eigen": 0,
+            "momentum_reihen_graph": 0,
+            "requests": 0,
+            "cache_treffer": 0,
+            "uebersprungen_404": 0,
+            "budget_offen": 0,
+            "quell_fehler": 0,
+            "unzuordenbar": 0,
+        }
+        if not games:
+            log.info("Events: 0 Spiele im Bestand — nichts zu holen.")
+            return summary
+
+        spiele_clubs = {
+            int(row[0]): (
+                None if row[5] is None else int(row[5]),
+                None if row[6] is None else int(row[6]),
+            )
+            for row in games
+        }
+        frame = _lade_tm_events(data_dir, set(spiele_clubs))
+        events: dict[int, list[EventZeile]] = {}
+        if frame is not None:
+            summary["tm_zeilen"] = frame.height
+            counters = {
+                "verworfene_minuten": 0,
+                "verworfene_typen": 0,
+                "ohne_game_id": 0,
+                "duplikate": 0,
+            }
+            events = parse_tm_events(frame, spiele_clubs, counters)
+            summary["verworfene_minuten"] = counters["verworfene_minuten"]
+            summary["verworfene_typen"] = counters["verworfene_typen"]
+            summary["ohne_game_id"] = counters["ohne_game_id"]
+            summary["duplikate"] = counters["duplikate"]
+            if counters["verworfene_minuten"]:
+                log.info(
+                    "Events: %d TM-Zeile(n) mit Unfug-Minute (NULL, < 1 "
+                    "oder > %d) verworfen.",
+                    counters["verworfene_minuten"],
+                    MAX_MINUTE,
+                )
+            if counters["duplikate"]:
+                log.info(
+                    "Events: %d exakt identische TM-Event-Zeile(n) je Spiel "
+                    "verworfen (Duplikate).",
+                    counters["duplikate"],
+                )
+            if counters["ohne_game_id"]:
+                log.info(
+                    "Events: %d TM-Zeile(n) ohne game_id verworfen.",
+                    counters["ohne_game_id"],
+                )
+
+        # Spieler-Namen fuer Nachtrag und Sofascore-Namens-Match: einmal aus
+        # dem vollen Register geladen (nur die benoetigten IDs).
+        event_pids = _event_player_ids(events)
+        spieler_namen = _spieler_namen(data_dir, event_pids)
+        if spieler_namen is None and events:
+            # Ohne Register-Lookup keine Anreicherung: Sofascore-Zeilen
+            # kaemen ohne kanonische player_ids und wuerden verlinkte
+            # TM-Zeilen ersetzen — das darf nie passieren (AR-5).
+            log.warning(
+                "Events: Spieler-Register nicht verfuegbar — die Sofascore-"
+                "Anreicherung entfaellt in diesem Lauf, die TM-Zeilen mit "
+                "kanonischen player_ids bleiben die Quelle."
+            )
+
+        # core.player-Nachtrag (AR-5): Event-Spieler ohne Register-Eintrag
+        # bekommen eine Minimal-Zeile (player_id, name), Rest NULL.
+        if event_pids:
+            vorhandene = {
+                int(row[0])
+                for row in con.execute("SELECT player_id FROM core.player").fetchall()
+            }
+            fehlende = sorted(event_pids - vorhandene)
+            if fehlende and spieler_namen is not None:
+                nachtrag = [
+                    [pid, spieler_namen[pid]]
+                    for pid in fehlende
+                    if pid in spieler_namen
+                ]
+                ohne_name = len(fehlende) - len(nachtrag)
+                if nachtrag:
+                    con.executemany(
+                        "INSERT INTO core.player (player_id, name) VALUES (?, ?)",
+                        nachtrag,
+                    )
+                summary["nachtrag_spieler"] = len(nachtrag)
+                summary["nachtrag_ohne_name"] = ohne_name
+                log.info(
+                    "Events: %d Event-Spieler ohne core.player-Eintrag als "
+                    "Minimal-Zeile (player_id, name) nachgetragen"
+                    "%s.",
+                    len(nachtrag),
+                    (
+                        f", {ohne_name} ID(s) fehlen auch im vollen "
+                        "players-Register und bleiben ohne Link"
+                        if ohne_name
+                        else ""
+                    ),
+                )
+            elif fehlende:
+                summary["nachtrag_ohne_name"] = len(fehlende)
+
+        # Sofascore-Anreicherung plus graph-Fallback: gemappte beendete
+        # Kickoff-Spiele, juengste zuerst (Backfill-Reihenfolge wie
+        # Match-Stats); ein Budget fuer incidents UND graph.
+        client = SofascoreClient(
+            data_dir,
+            budget,
+            fetch_json,
+            throttle or Throttle(MIN_INTERVAL_S),
+            summary,
+            label="Events",
+        )
+        targets: list[TargetGame] = []
+        for row in sorted(
+            (r for r in games if r[10] == "beendet" and r[9] is not None),
+            key=lambda r: (r[9], r[0]),
+            reverse=True,
+        ):
+            comp = None if row[1] is None else str(row[1])
+            round_number = parse_round_number(row[3])
+            if (
+                comp not in TOURNAMENT_IDS
+                or round_number is None
+                or row[2] is None
+                or row[4] is None
+                or not row[7]
+                or not row[8]
+            ):
+                continue
+            targets.append(
+                TargetGame(
+                    game_id=int(row[0]),
+                    competition_id=comp,
+                    season=int(row[2]),
+                    round_number=round_number,
+                    date=row[4],
+                    home_name=str(row[7]),
+                    away_name=str(row[8]),
+                )
+            )
+
+        season_payloads: dict[int, Any] = {}
+        events_payloads: dict[tuple[int, int, int], Any] = {}
+        graph_reihen: dict[int, list[tuple[float, float]]] = {}
+        for game in targets:
+            tournament_id = TOURNAMENT_IDS[game.competition_id]
+            if tournament_id not in season_payloads:
+                payload, status = client.get(
+                    f"{SOFASCORE_API}/unique-tournament/{tournament_id}/seasons",
+                    f"seasons_{tournament_id}.json",
+                    is_valid_seasons,
+                )
+                if status == "kein_budget":
+                    summary["budget_offen"] += 1
+                    continue
+                season_payloads[tournament_id] = payload
+            seasons = season_payloads[tournament_id]
+            if seasons is None:
+                summary["quell_fehler"] += 1
+                continue
+            season_id = resolve_season_id(seasons, game.season)
+            if season_id is None:
+                summary["unzuordenbar"] += 1
+                log.debug(
+                    "Events: Saison %s (%s) nicht in der Sofascore-seasons-"
+                    "Liste von Turnier %d — Spiel %d bleibt ohne Anreicherung.",
+                    game.season,
+                    season_year_code(game.season),
+                    tournament_id,
+                    game.game_id,
+                )
+                continue
+            events_key = (tournament_id, season_id, game.round_number)
+            if events_key not in events_payloads:
+                payload, status = client.get(
+                    f"{SOFASCORE_API}/unique-tournament/{tournament_id}"
+                    f"/season/{season_id}/events/round/{game.round_number}",
+                    f"events_{tournament_id}_{season_id}_r{game.round_number}.json",
+                    is_valid_events,
+                )
+                if status == "kein_budget":
+                    summary["budget_offen"] += 1
+                    continue
+                events_payloads[events_key] = payload
+                if payload is not None and payload.get("hasNextPage"):
+                    # Der Datenkatalog dokumentiert fuer events/round/{r}
+                    # keinen Seiten-Parameter: weitere Seiten sind nicht
+                    # abrufbar — sichtbar machen statt still verlieren.
+                    log.warning(
+                        "Events: Runden-Events von Turnier %d, Saison %d, "
+                        "Runde %d melden hasNextPage — der Katalog "
+                        "dokumentiert keinen Seiten-Parameter, weitere "
+                        "Seiten bleiben ungeholt (Events dieser Runde "
+                        "koennten fehlen).",
+                        tournament_id,
+                        season_id,
+                        game.round_number,
+                    )
+            round_events = events_payloads[events_key]
+            if round_events is None:
+                summary["quell_fehler"] += 1
+                continue
+            event = match_event(
+                game, round_events["events"], fuzzy_threshold, replacements
+            )
+            if event is None:
+                summary["unzuordenbar"] += 1
+                continue
+            try:
+                event_id = int(event["id"])
+            except (KeyError, TypeError, ValueError):
+                # Gematchtes Event ohne numerische id: Spiel ueberspringen,
+                # nie den Build abbrechen.
+                summary["unzuordenbar"] += 1
+                log.info(
+                    "Events: Sofascore-Event ohne numerische id fuer "
+                    "Spiel %d — bleibt ohne Anreicherung.",
+                    game.game_id,
+                )
+                continue
+
+            tm_zeilen = events.get(game.game_id)
+            if tm_zeilen and spieler_namen is None:
+                # Anreicherungs-Guard (AR-5): ohne Register-Lookup keine
+                # incidents — die Warnung stand einmalig vor der Schleife.
+                pass
+            elif tm_zeilen:
+                # Anreicherung: incidents gewinnen je Spiel komplett.
+                payload, status = client.get(
+                    f"{SOFASCORE_API}/event/{event_id}/incidents",
+                    f"incidents_{event_id}.json",
+                    is_valid_incidents,
+                )
+                if status == "kein_budget":
+                    summary["budget_offen"] += 1
+                    continue
+                if payload is None:
+                    if status == "fehler":
+                        summary["quell_fehler"] += 1
+                    # 404/Fehler: TM-Zeilen bleiben; der graph-Entscheid
+                    # unten greift trotzdem.
+                else:
+                    kandidaten = _kandidaten_lookup(tm_zeilen, spieler_namen)
+                    zeilen = parse_incidents(
+                        payload,
+                        home_club_id=spiele_clubs[game.game_id][0],
+                        away_club_id=spiele_clubs[game.game_id][1],
+                        kandidaten=kandidaten,
+                        counters=summary,
+                    )
+                    if zeilen is None:
+                        # Community-dokumentierter Endpoint: strukturelle
+                        # Ueberraschung degradiert auf TM (kein Abbruch).
+                        summary["sofascore_strukturfehler"] += 1
+                        log.info(
+                            "Events: incidents-Antwort fuer Event %d (Spiel %d) "
+                            "weicht strukturell ab — TM-Zeilen bleiben die Quelle.",
+                            event_id,
+                            game.game_id,
+                        )
+                    elif not zeilen:
+                        log.info(
+                            "Events: incidents fuer Event %d (Spiel %d) ohne "
+                            "Timeline-Ereignisse — TM-Zeilen bleiben die Quelle.",
+                            event_id,
+                            game.game_id,
+                        )
+                    elif (
+                        _anzahl_spieler_links(zeilen)
+                        >= _anzahl_spieler_links(tm_zeilen)
+                    ):
+                        events[game.game_id] = zeilen
+                        summary["sofascore_spiele"] += 1
+                    else:
+                        # Verlinkte TM-Zeilen nie gegen schlechter
+                        # aufgeloeste Sofascore-Zeilen tauschen (AR-5).
+                        summary["anreicherung_verworfen"] += 1
+                        log.info(
+                            "Events: incidents fuer Event %d (Spiel %d) "
+                            "loesen weniger Spieler-Links auf als die "
+                            "TM-Zeilen — TM bleibt die Quelle.",
+                            event_id,
+                            game.game_id,
+                        )
+
+            # graph-Fallback-Entscheid: massgeblich ist, ob die EIGENE
+            # Momentum-Reihe Substanz hat — nicht, ob TM-Zeilen existieren.
+            # Ein Spiel, dessen Events alle heim=NULL tragen, liefert eine
+            # leere eigene Reihe und braucht den graph.
+            finale_zeilen = events.get(game.game_id)
+            eigene_reihe = (
+                compute_momentum(
+                    finale_zeilen,
+                    fenster_minuten=fenster_minuten,
+                    glaettung_minuten=glaettung_minuten,
+                    gewichte=gewichte,
+                )
+                if finale_zeilen
+                else []
+            )
+            if not eigene_reihe:
+                payload, status = client.get(
+                    f"{SOFASCORE_API}/event/{event_id}/graph",
+                    f"graph_{event_id}.json",
+                    is_valid_graph,
+                )
+                if status == "kein_budget":
+                    summary["budget_offen"] += 1
+                    continue
+                if payload is None:
+                    if status == "fehler":
+                        summary["quell_fehler"] += 1
+                    continue
+                punkte = parse_graph_points(payload)
+                if punkte is None:
+                    summary["sofascore_strukturfehler"] += 1
+                    log.info(
+                        "Events: graph-Antwort fuer Event %d (Spiel %d) "
+                        "weicht strukturell ab — Spiel bleibt ohne Momentum.",
+                        event_id,
+                        game.game_id,
+                    )
+                else:
+                    graph_reihen[game.game_id] = punkte
+
+        # Event-Zeilen sortieren, sort-stabile event_ids vergeben, schreiben.
+        event_rows: list[list[Any]] = []
+        for game_id in sorted(events):
+            for index, zeile in enumerate(sortiere_events(events[game_id])):
+                event_rows.append(
+                    [
+                        game_id,
+                        # Vierstelliger Suffix: die String-Sortierung der
+                        # event_id traegt bis 9999 Events je Spiel.
+                        f"{game_id}_{index:04d}",
+                        zeile.typ,
+                        zeile.periode,
+                        zeile.minute,
+                        zeile.minute_added,
+                        zeile.karten_typ,
+                        zeile.heim,
+                        zeile.club_id,
+                        zeile.player_id,
+                        zeile.assist_player_id,
+                        zeile.player_in_id,
+                        zeile.quelle,
+                    ]
+                )
+        if event_rows:
+            # Arrow-Registrierung statt executemany (Muster aus
+            # write_register_tables): sechsstellige Zeilenzahlen.
+            events_frame = pl.DataFrame(
+                event_rows,
+                schema={
+                    "game_id": pl.Int64,
+                    "event_id": pl.Utf8,
+                    "typ": pl.Utf8,
+                    "periode": pl.Int64,
+                    "minute": pl.Int64,
+                    "minute_added": pl.Int64,
+                    "karten_typ": pl.Utf8,
+                    "heim": pl.Boolean,
+                    "club_id": pl.Int64,
+                    "player_id": pl.Int64,
+                    "assist_player_id": pl.Int64,
+                    "player_in_id": pl.Int64,
+                    "quelle": pl.Utf8,
+                },
+                orient="row",
+            )
+            con.register("df_game_events", events_frame.to_arrow())
+            con.execute("INSERT INTO stats.game_event SELECT * FROM df_game_events")
+        summary["spiele_mit_events"] = len(events)
+        summary["event_zeilen"] = len(event_rows)
+
+        # Momentum: eigene Berechnung fuer Spiele mit Events, graph-Fallback
+        # fuer die restlichen — Herkunft je Reihe (AR-15).
+        momentum_rows: list[list[Any]] = []
+        spiele_mit_eigener_reihe: set[int] = set()
+        for game_id in sorted(events):
+            reihe = compute_momentum(
+                events[game_id],
+                fenster_minuten=fenster_minuten,
+                glaettung_minuten=glaettung_minuten,
+                gewichte=gewichte,
+            )
+            if reihe:
+                spiele_mit_eigener_reihe.add(game_id)
+                summary["momentum_reihen_eigen"] += 1
+                momentum_rows.extend(
+                    [game_id, minute, wert, QUELLE_EIGEN] for minute, wert in reihe
+                )
+        for game_id in sorted(graph_reihen):
+            # Eigene Berechnung bleibt primaer — der graph greift auch fuer
+            # Spiele MIT Events, deren eigene Reihe leer blieb (alle
+            # Events ohne Heim/Auswaerts-Zuordnung).
+            if game_id in spiele_mit_eigener_reihe:
+                continue
+            summary["momentum_reihen_graph"] += 1
+            momentum_rows.extend(
+                [game_id, minute, wert, QUELLE_SOFASCORE]
+                for minute, wert in graph_reihen[game_id]
+            )
+        if momentum_rows:
+            momentum_frame = pl.DataFrame(
+                momentum_rows,
+                schema={
+                    "game_id": pl.Int64,
+                    "minute": pl.Float64,
+                    "wert": pl.Float64,
+                    "quelle": pl.Utf8,
+                },
+                orient="row",
+            )
+            con.register("df_game_momentum", momentum_frame.to_arrow())
+            con.execute(
+                "INSERT INTO stats.game_momentum SELECT * FROM df_game_momentum"
+            )
+
+        if summary["verworfene_zusatzminuten"]:
+            log.info(
+                "Events: %d Zusatzminute(n) oberhalb der %d-Minuten-Grenze "
+                "verworfen (flache Minute bleibt).",
+                summary["verworfene_zusatzminuten"],
+                MAX_MINUTE,
+            )
+        if summary["anreicherung_verworfen"]:
+            log.info(
+                "Events: %d Sofascore-Anreicherung(en) verworfen (weniger "
+                "aufgeloeste Spieler-Links als die TM-Zeilen).",
+                summary["anreicherung_verworfen"],
+            )
+        if summary["budget_offen"]:
+            log.info(
+                "Events: Request-Budget (%d) erschoepft — %d Spiel(e) bleiben "
+                "fuer den naechsten Lauf.",
+                budget,
+                summary["budget_offen"],
+            )
+        log.info(
+            "Events: %d Spiel(e) mit Timeline (%d Zeile(n) aus %d TM-Zeilen, "
+            "%d davon Sofascore-angereichert, %d Struktur-Degradation(en)); "
+            "Momentum: %d eigene Reihe(n), %d graph-Fallback; "
+            "%d Request(s), %d Cache-Treffer, %d wegen Budget offen.",
+            summary["spiele_mit_events"],
+            summary["event_zeilen"],
+            summary["tm_zeilen"],
+            summary["sofascore_spiele"],
+            summary["sofascore_strukturfehler"],
+            summary["momentum_reihen_eigen"],
+            summary["momentum_reihen_graph"],
+            summary["requests"],
+            summary["cache_treffer"],
+            summary["budget_offen"],
+        )
+        return summary
+    except duckdb.Error as exc:
+        raise SnapshotError(f"Events: Staging-DB-Fehler: {exc}") from exc
+    finally:
+        con.close()

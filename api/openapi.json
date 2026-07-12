@@ -388,6 +388,16 @@
             "title": "H2H",
             "type": "array"
           },
+          "momentum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MomentumData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "saison": {
             "anyOf": [
               {
@@ -426,6 +436,9 @@
           },
           "statistiken": {
             "$ref": "#/components/schemas/StatistikenSlot"
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/TimelineSlot"
           },
           "vorhersage": {
             "$ref": "#/components/schemas/VorhersageSlot"
@@ -488,6 +501,8 @@
           "form_heim",
           "form_auswaerts",
           "statistiken",
+          "timeline",
+          "momentum",
           "aufstellungen",
           "vorhersage"
         ],
@@ -1759,6 +1774,93 @@
         "title": "MetaResponse",
         "type": "object"
       },
+      "MomentumData": {
+        "description": "Momentum-Reihe mit Tor-Markern und Herkunft (AR-15). Kein Slot:\nmomentum null heisst laut FR-8 Sektion ausblenden, keine Absence.",
+        "properties": {
+          "punkte": {
+            "items": {
+              "$ref": "#/components/schemas/MomentumPunkt"
+            },
+            "title": "Punkte",
+            "type": "array"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "tore": {
+            "items": {
+              "$ref": "#/components/schemas/MomentumTor"
+            },
+            "title": "Tore",
+            "type": "array"
+          }
+        },
+        "required": [
+          "punkte",
+          "tore",
+          "quelle"
+        ],
+        "title": "MomentumData",
+        "type": "object"
+      },
+      "MomentumPunkt": {
+        "description": "Ein Punkt der Momentum-Reihe: minute (Nachspielzeit der Quell-Reihe\nals Dezimalschritt moeglich), wert -100..100 (positiv = Heim).",
+        "properties": {
+          "minute": {
+            "title": "Minute",
+            "type": "number"
+          },
+          "wert": {
+            "title": "Wert",
+            "type": "number"
+          }
+        },
+        "required": [
+          "minute",
+          "wert"
+        ],
+        "title": "MomentumPunkt",
+        "type": "object"
+      },
+      "MomentumTor": {
+        "description": "Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz.",
+        "properties": {
+          "heim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heim"
+          },
+          "minute": {
+            "title": "Minute",
+            "type": "number"
+          },
+          "spieler_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spieler Name"
+          }
+        },
+        "required": [
+          "minute",
+          "heim",
+          "spieler_name"
+        ],
+        "title": "MomentumTor",
+        "type": "object"
+      },
       "PanelSlot": {
         "description": "Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur\nbefuellenden Story null, ``absence`` traegt die deutsche Erklaerung.",
         "properties": {
@@ -1891,6 +1993,39 @@
           "meta"
         ],
         "title": "SourcesResponse",
+        "type": "object"
+      },
+      "SpielerRef": {
+        "description": "Spieler-Referenz eines Events: kanonische player_id plus Name aus dem\ncore.player-Join. Ohne player_id rendert das UI keinen Link (AR-5);\nNone heisst unbekannt, nie ein geratener Spieler.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          }
+        },
+        "required": [
+          "player_id",
+          "name"
+        ],
+        "title": "SpielerRef",
         "type": "object"
       },
       "StatistikenData": {
@@ -2058,6 +2193,176 @@
           "spiele"
         ],
         "title": "TeamForm",
+        "type": "object"
+      },
+      "TimelineData": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "TimelineData",
+        "type": "object"
+      },
+      "TimelineEvent": {
+        "description": "Ein Spielereignis in Minutenreihenfolge (Tupel Periode/Minute/Zusatz,\nAR-17: null heisst unbekannt). ``quelle`` weist die Herkunft je Zeile\naus (AR-15); ``spieler`` ist der Torschuetze/Verwarnte/Ausgewechselte,\n``spieler_ein`` der Eingewechselte, ``assist`` der Vorlagengeber.",
+        "properties": {
+          "assist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpielerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "heim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heim"
+          },
+          "karten_typ": {
+            "anyOf": [
+              {
+                "enum": [
+                  "gelb",
+                  "rot",
+                  "gelbrot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Karten Typ"
+          },
+          "minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minute"
+          },
+          "minute_added": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minute Added"
+          },
+          "periode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periode"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "spieler": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpielerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spieler_ein": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpielerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "typ": {
+            "enum": [
+              "tor",
+              "karte",
+              "wechsel"
+            ],
+            "title": "Typ",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "typ",
+          "periode",
+          "minute",
+          "minute_added",
+          "karten_typ",
+          "heim",
+          "spieler",
+          "assist",
+          "spieler_ein",
+          "quelle"
+        ],
+        "title": "TimelineEvent",
+        "type": "object"
+      },
+      "TimelineSlot": {
+        "description": "Timeline-Slot (Absence-Vertrag): genau eines von data/absence.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimelineData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "TimelineSlot",
         "type": "object"
       },
       "ValidationError": {

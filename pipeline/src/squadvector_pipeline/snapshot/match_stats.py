@@ -474,12 +474,16 @@ class _SofascoreClient:
         fetch_json: Callable[[str], Any],
         throttle: Throttle,
         summary: dict[str, int],
+        label: str = "Match-Stats",
     ) -> None:
         self.data_dir = data_dir
         self.budget = budget
         self.fetch_json = fetch_json
         self.throttle = throttle
         self.summary = summary
+        # Log-Prefix des nutzenden Build-Schritts (Story 2.4 teilt den
+        # Client mit der Events-Phase): Meldungen bleiben zuordenbar.
+        self.label = label
         self.netz_ok = 0
         self.netz_fehler = 0
 
@@ -503,8 +507,9 @@ class _SofascoreClient:
         if self.known_empty(cache_name):
             self.summary["uebersprungen_404"] += 1
             log.info(
-                "Match-Stats: %s ist als 404 (keine Daten) vorgemerkt — "
+                "%s: %s ist als 404 (keine Daten) vorgemerkt — "
                 "Abruf uebersprungen.",
+                self.label,
                 url,
             )
             return None, "kein_inhalt"
@@ -513,7 +518,8 @@ class _SofascoreClient:
         self.throttle.wait()
         self.summary["requests"] += 1
         log.info(
-            "Match-Stats: GET %s (Request %d von %d)",
+            "%s: GET %s (Request %d von %d)",
+            self.label,
             url,
             self.summary["requests"],
             self.budget,
@@ -529,8 +535,9 @@ class _SofascoreClient:
                 _write_cache(path.with_suffix(".leer.json"), {"http_status": 404})
                 return None, "kein_inhalt"
             log.warning(
-                "Match-Stats: Abruf fehlgeschlagen (%s) fuer %s — "
+                "%s: Abruf fehlgeschlagen (%s) fuer %s — "
                 "betroffenes Spiel wird uebersprungen.",
+                self.label,
                 exc,
                 url,
             )
@@ -538,8 +545,9 @@ class _SofascoreClient:
         if not validator(payload):
             self.netz_fehler += 1
             log.warning(
-                "Match-Stats: Antwort von %s weicht strukturell vom "
+                "%s: Antwort von %s weicht strukturell vom "
                 "Datenkatalog ab — betroffenes Spiel wird uebersprungen.",
+                self.label,
                 url,
             )
             return None, "fehler"
@@ -772,7 +780,18 @@ def run_match_stats_step(
                     threshold,
                 )
                 continue
-            event_id = int(event["id"])
+            try:
+                event_id = int(event["id"])
+            except (KeyError, TypeError, ValueError):
+                # Gematchtes Event ohne numerische id: Spiel ueberspringen,
+                # nie den Build abbrechen.
+                summary["unzuordenbar"] += 1
+                log.info(
+                    "Match-Stats: Sofascore-Event ohne numerische id fuer "
+                    "Spiel %d — bleibt ohne Statistik.",
+                    game.game_id,
+                )
+                continue
             gematchte_events.add(event_id)
 
             # 4) Statistiken (immutabel fuer beendete Spiele: Cache gilt
@@ -853,3 +872,17 @@ def run_match_stats_step(
         raise SnapshotError(f"Match-Stats: Staging-DB-Fehler: {exc}") from exc
     finally:
         con.close()
+
+
+# Oeffentliche Namen fuer den Events-Schritt (Story 2.4, game_events.py):
+# dieselbe Discovery (seasons/events/match_event) und derselbe cache-first-
+# Client — keine _privaten Importe ueber Modulgrenzen (Muster aus
+# mapping/ingest.py).
+SofascoreClient = _SofascoreClient
+TargetGame = _TargetGame
+default_fetch_json = _fetch_json
+resolve_season_id = _resolve_season_id
+parse_round_number = _round_number
+season_year_code = _season_year_code
+is_valid_seasons = _valid_seasons
+is_valid_events = _valid_events

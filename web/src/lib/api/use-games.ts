@@ -19,6 +19,11 @@ export type StatistikenSlot = components["schemas"]["StatistikenSlot"];
 export type StatsPeriode = components["schemas"]["StatsPeriode"];
 export type StatsKategorie = components["schemas"]["StatsKategorie"];
 export type StatsPeriodeName = StatsPeriode["periode"];
+export type TimelineSlot = components["schemas"]["TimelineSlot"];
+export type TimelineEvent = components["schemas"]["TimelineEvent"];
+export type SpielerRef = components["schemas"]["SpielerRef"];
+export type MomentumData = components["schemas"]["MomentumData"];
+export type MomentumTor = components["schemas"]["MomentumTor"];
 
 /**
  * Tagesliste eines Europe/Berlin-Kalendertages (Story 2.1). Status und

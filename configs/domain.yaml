@@ -79,6 +79,32 @@ match_stats:
   request_budget: 40
   fuzzy_threshold: 0.80
 
+# Event-Timeline (Story 2.4): TM-game_events als Massenbasis (cache-first,
+# 1 Download), Sofascore-incidents als Anreicherung je gemapptem Spiel plus
+# graph-Fallback fuer Spiele ohne Events. request_budget deckelt die echten
+# Netz-Requests je Build-Lauf (Discovery, incidents, graph; Gecachtes ist
+# gratis), der Backfill laeuft inkrementell ueber Builds. Die Join-Schwelle
+# der Event-Zuordnung ist match_stats.fuzzy_threshold (dieselbe Zuordnung).
+game_events:
+  request_budget: 40
+
+# Momentum (Story 2.4): eigene Event-Berechnung je Spielminute — gewichtete
+# Events im rueckblickenden Fenster (fenster_minuten), Differenz Heim minus
+# Auswaerts, gleitend geglaettet (glaettung_minuten, muss ungerade sein:
+# zentriertes Fenster), fest gegen das Tor-Gewicht normalisiert (ein Tor im
+# Fenster = fester Ausschlag, Werte dadurch ueber Spiele hinweg
+# vergleichbar) und auf -100..100 gekappt (positiv = Heim). Gewichte je
+# Ereignistyp: Tor stark, Karte zaehlt fuer das Gegenteam (sie belastet
+# das eigene), Wechsel schwach; mindestens ein Gewicht muss > 0 sein.
+# Alle Werte sind justierbare Startwerte (AR-13).
+momentum:
+  fenster_minuten: 10
+  glaettung_minuten: 3
+  gewichte:
+    tor: 1.0
+    karte: 0.5
+    wechsel: 0.2
+
 # Datenqualitaets-Gate (FR-48, AD-2): Checks je Snapshot-Build in Staging.
 # Schweregrad je Check-Typ: kritisch blockiert die Aktivierung (Snapshot
 # bleibt in Staging), unkritisch aktiviert mit Ausweis. Die Klassifikation
@@ -119,6 +145,12 @@ dq:
       # Match-Statistiken (Story 2.3): genau eine Zeile je Spiel und Periode.
       - table: stats.match_stats
         key_columns: [game_id, periode]
+      # Event-Timeline (Story 2.4): sort-stabile event_id je Spiel eindeutig.
+      - table: stats.game_event
+        key_columns: [game_id, event_id]
+      # Momentum (Story 2.4): genau ein Wert je Spiel und Minute.
+      - table: stats.game_momentum
+        key_columns: [game_id, minute]
   # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
   # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
   # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).

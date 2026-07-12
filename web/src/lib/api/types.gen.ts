@@ -394,6 +394,7 @@ export interface components {
             form_heim: components["schemas"]["TeamForm"];
             /** H2H */
             h2h: components["schemas"]["H2hEntry"][];
+            momentum: components["schemas"]["MomentumData"] | null;
             /** Saison */
             saison: number | null;
             spiel: components["schemas"]["GameRow"];
@@ -402,6 +403,7 @@ export interface components {
             /** Stadion */
             stadion: string | null;
             statistiken: components["schemas"]["StatistikenSlot"];
+            timeline: components["schemas"]["TimelineSlot"];
             vorhersage: components["schemas"]["VorhersageSlot"];
             /** Wettbewerb Code */
             wettbewerb_code: string | null;
@@ -826,6 +828,42 @@ export interface components {
             meta: components["schemas"]["ResponseMeta"];
         };
         /**
+         * MomentumData
+         * @description Momentum-Reihe mit Tor-Markern und Herkunft (AR-15). Kein Slot:
+         *     momentum null heisst laut FR-8 Sektion ausblenden, keine Absence.
+         */
+        MomentumData: {
+            /** Punkte */
+            punkte: components["schemas"]["MomentumPunkt"][];
+            /** Quelle */
+            quelle: string;
+            /** Tore */
+            tore: components["schemas"]["MomentumTor"][];
+        };
+        /**
+         * MomentumPunkt
+         * @description Ein Punkt der Momentum-Reihe: minute (Nachspielzeit der Quell-Reihe
+         *     als Dezimalschritt moeglich), wert -100..100 (positiv = Heim).
+         */
+        MomentumPunkt: {
+            /** Minute */
+            minute: number;
+            /** Wert */
+            wert: number;
+        };
+        /**
+         * MomentumTor
+         * @description Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz.
+         */
+        MomentumTor: {
+            /** Heim */
+            heim: boolean | null;
+            /** Minute */
+            minute: number;
+            /** Spieler Name */
+            spieler_name: string | null;
+        };
+        /**
          * PanelSlot
          * @description Absence-Vertrag je Detail-Panel (AD-7): ``data`` bleibt bis zur
          *     befuellenden Story null, ``absence`` traegt die deutsche Erklaerung.
@@ -874,6 +912,18 @@ export interface components {
         SourcesResponse: {
             data: components["schemas"]["SourcesData"] | null;
             meta: components["schemas"]["ResponseMeta"];
+        };
+        /**
+         * SpielerRef
+         * @description Spieler-Referenz eines Events: kanonische player_id plus Name aus dem
+         *     core.player-Join. Ohne player_id rendert das UI keinen Link (AR-5);
+         *     None heisst unbekannt, nie ein geratener Spieler.
+         */
+        SpielerRef: {
+            /** Name */
+            name: string | null;
+            /** Player Id */
+            player_id: number | null;
         };
         /** StatistikenData */
         StatistikenData: {
@@ -935,6 +985,50 @@ export interface components {
             name: string | null;
             /** Spiele */
             spiele: components["schemas"]["FormEntry"][];
+        };
+        /** TimelineData */
+        TimelineData: {
+            /** Events */
+            events: components["schemas"]["TimelineEvent"][];
+        };
+        /**
+         * TimelineEvent
+         * @description Ein Spielereignis in Minutenreihenfolge (Tupel Periode/Minute/Zusatz,
+         *     AR-17: null heisst unbekannt). ``quelle`` weist die Herkunft je Zeile
+         *     aus (AR-15); ``spieler`` ist der Torschuetze/Verwarnte/Ausgewechselte,
+         *     ``spieler_ein`` der Eingewechselte, ``assist`` der Vorlagengeber.
+         */
+        TimelineEvent: {
+            assist: components["schemas"]["SpielerRef"] | null;
+            /** Event Id */
+            event_id: string;
+            /** Heim */
+            heim: boolean | null;
+            /** Karten Typ */
+            karten_typ: ("gelb" | "rot" | "gelbrot") | null;
+            /** Minute */
+            minute: number | null;
+            /** Minute Added */
+            minute_added: number | null;
+            /** Periode */
+            periode: number | null;
+            /** Quelle */
+            quelle: string;
+            spieler: components["schemas"]["SpielerRef"] | null;
+            spieler_ein: components["schemas"]["SpielerRef"] | null;
+            /**
+             * Typ
+             * @enum {string}
+             */
+            typ: "tor" | "karte" | "wechsel";
+        };
+        /**
+         * TimelineSlot
+         * @description Timeline-Slot (Absence-Vertrag): genau eines von data/absence.
+         */
+        TimelineSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["TimelineData"] | null;
         };
         /** ValidationError */
         ValidationError: {

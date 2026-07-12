@@ -51,6 +51,11 @@ from ..mapping.engine import validate_mapping_config
 from . import SnapshotError
 from .activate import VERSION_PATTERN, activate, fsync_dir, snapshots_dir, staging_dir
 from .dq import run_dq_gate, validate_dq_config
+from .game_events import (
+    run_game_events_step,
+    validate_game_events_config,
+    validate_momentum_config,
+)
 from .match_stats import (
     REPLACEMENTS_FILENAME,
     load_teamname_replacements,
@@ -142,6 +147,10 @@ def load_domain_config() -> dict[str, Any]:
     validate_mapping_config(data)
     # Match-Statistiken (Story 2.3): Budget und Join-Schwelle, gleiche Haerte.
     validate_match_stats_config(data)
+    # Event-Timeline und Momentum (Story 2.4): Budget bzw. Fenster/Gewichte/
+    # Glaettung, gleiche Haerte.
+    validate_game_events_config(data)
+    validate_momentum_config(data)
     return data
 
 
@@ -466,10 +475,12 @@ def _write_snapshot_db(
             mapping_json = json.dumps(domain["mapping"], ensure_ascii=False)
             competitions_json = json.dumps(domain["competitions"], ensure_ascii=False)
             match_stats_json = json.dumps(domain["match_stats"], ensure_ascii=False)
+            game_events_json = json.dumps(domain["game_events"], ensure_ascii=False)
+            momentum_json = json.dumps(domain["momentum"], ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             raise SnapshotError(
-                f"configs/domain.yaml: dq-/mapping-/competitions-/match_stats-"
-                f"Sektion nicht JSON-serialisierbar: {exc}"
+                f"configs/domain.yaml: dq-/mapping-/competitions-/match_stats-/"
+                f"game_events-/momentum-Sektion nicht JSON-serialisierbar: {exc}"
             ) from exc
         con.executemany(
             "INSERT INTO meta.parameters (key, value_json) VALUES (?, ?)",
@@ -484,6 +495,9 @@ def _write_snapshot_db(
                 ["competitions", competitions_json],
                 # Statistik-Budget und Join-Schwelle (Story 2.3, AR-13).
                 ["match_stats", match_stats_json],
+                # Event-Budget und Momentum-Parameter (Story 2.4, AR-13).
+                ["game_events", game_events_json],
+                ["momentum", momentum_json],
             ],
         )
 
@@ -629,11 +643,27 @@ def build_snapshot(
         # stats.match_stats wird mitgeprueft. Sofascore-Ausfall degradiert
         # nur die Statistiken (Zeilen fehlen, Logzeile), bricht nie den Build.
         _phase("match-stats", True)
+        replacements = load_teamname_replacements(
+            get_configs_dir() / REPLACEMENTS_FILENAME
+        )
         run_match_stats_step(
             build_dir / SNAPSHOT_DB_FILENAME,
             data_dir,
-            load_teamname_replacements(get_configs_dir() / REPLACEMENTS_FILENAME),
+            replacements,
             config=domain["match_stats"],
+        )
+        # Event-Timeline und Momentum (Story 2.4): nach den Match-Stats, vor
+        # dem DQ-Gate — stats.game_event und stats.game_momentum werden
+        # mitgeprueft. Quell-Ausfaelle (TM-Datei, Sofascore) degradieren nur
+        # die Events, bricht nie den Build.
+        _phase("events", True)
+        run_game_events_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            replacements,
+            config=domain["game_events"],
+            momentum_config=domain["momentum"],
+            fuzzy_threshold=float(domain["match_stats"]["fuzzy_threshold"]),
         )
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
@@ -659,6 +689,8 @@ def build_snapshot(
                     "mapping": domain["mapping"],
                     "competitions": domain["competitions"],
                     "match_stats": domain["match_stats"],
+                    "game_events": domain["game_events"],
+                    "momentum": domain["momentum"],
                 },
             },
         )

@@ -319,6 +319,26 @@ LINEUPS_NOT_COVERED_TEXT_ANSTEHEND = (
     "Die Aufstellungen werden erst kurz vor Anpfiff bekannt: für dieses "
     "Spiel liegen noch keine vor."
 )
+# Timeline-Absence-Texte (Story 2.4): statusabhängig wie die Statistiken.
+# Anstehende Spiele bekommen laut UI gar keine Timeline-Sektion — die API
+# liefert die Absence trotzdem typisiert, das Web blendet die Sektion aus.
+TIMELINE_NOT_COVERED_TEXT = (
+    "Für dieses Spiel sind noch keine Spielereignisse im Datenbestand: "
+    "der Event-Backfill läuft schrittweise, spätere Datenstände können "
+    "sie ergänzen."
+)
+TIMELINE_NOT_COVERED_TEXT_ANSTEHEND = (
+    "Die Event-Timeline entsteht erst nach Anpfiff: für dieses Spiel "
+    "liegen noch keine Ereignisse vor."
+)
+TIMELINE_NOT_COVERED_TEXT_LIVE = (
+    "Das Spiel läuft noch: Spielereignisse sind noch nicht im Datenbestand."
+)
+TIMELINE_SOURCE_FAILED_TEXT = (
+    "Für dieses Spiel liegen Spielereignisse im Datenbestand, sie lassen "
+    "sich aber nicht lesen. Ein neuer Build (squadvector-pipeline build) "
+    "schreibt den Bestand neu."
+)
 
 
 class GameWeather(BaseModel):
@@ -402,6 +422,80 @@ class StatistikenSlot(BaseModel):
         return self
 
 
+# --- Event-Timeline und Momentum (Story 2.4) --------------------------------
+
+
+class SpielerRef(BaseModel):
+    """Spieler-Referenz eines Events: kanonische player_id plus Name aus dem
+    core.player-Join. Ohne player_id rendert das UI keinen Link (AR-5);
+    None heisst unbekannt, nie ein geratener Spieler."""
+
+    player_id: int | None
+    name: str | None
+
+
+class TimelineEvent(BaseModel):
+    """Ein Spielereignis in Minutenreihenfolge (Tupel Periode/Minute/Zusatz,
+    AR-17: null heisst unbekannt). ``quelle`` weist die Herkunft je Zeile
+    aus (AR-15); ``spieler`` ist der Torschuetze/Verwarnte/Ausgewechselte,
+    ``spieler_ein`` der Eingewechselte, ``assist`` der Vorlagengeber."""
+
+    event_id: str
+    typ: Literal["tor", "karte", "wechsel"]
+    periode: int | None
+    minute: int | None
+    minute_added: int | None
+    karten_typ: Literal["gelb", "rot", "gelbrot"] | None
+    heim: bool | None
+    spieler: SpielerRef | None
+    assist: SpielerRef | None
+    spieler_ein: SpielerRef | None
+    quelle: str
+
+
+class TimelineData(BaseModel):
+    events: list[TimelineEvent]
+
+
+class TimelineSlot(BaseModel):
+    """Timeline-Slot (Absence-Vertrag): genau eines von data/absence."""
+
+    data: TimelineData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "TimelineSlot":
+        # Absence-Vertrag (AD-7) erzwungen im Schema: nie beides, nie keines.
+        if (self.data is None) == (self.absence is None):
+            raise ValueError("TimelineSlot braucht genau eines von data/absence.")
+        return self
+
+
+class MomentumPunkt(BaseModel):
+    """Ein Punkt der Momentum-Reihe: minute (Nachspielzeit der Quell-Reihe
+    als Dezimalschritt moeglich), wert -100..100 (positiv = Heim)."""
+
+    minute: float
+    wert: float
+
+
+class MomentumTor(BaseModel):
+    """Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz."""
+
+    minute: float
+    heim: bool | None
+    spieler_name: str | None
+
+
+class MomentumData(BaseModel):
+    """Momentum-Reihe mit Tor-Markern und Herkunft (AR-15). Kein Slot:
+    momentum null heisst laut FR-8 Sektion ausblenden, keine Absence."""
+
+    punkte: list[MomentumPunkt]
+    tore: list[MomentumTor]
+    quelle: str
+
+
 class H2hEntry(BaseModel):
     """Ein frueheres Duell beider Vereine (nur beendete Spiele)."""
 
@@ -452,6 +546,9 @@ class GameDetailData(BaseModel):
     form_heim: TeamForm
     form_auswaerts: TeamForm
     statistiken: StatistikenSlot
+    timeline: TimelineSlot
+    # null heisst: Sektion ausblenden (FR-8), bewusst keine Absence.
+    momentum: MomentumData | None
     aufstellungen: PanelSlot
     vorhersage: VorhersageSlot
 
@@ -1339,6 +1436,118 @@ def _statistiken_slot(
     )
 
 
+_TIMELINE_TYPEN = ("tor", "karte", "wechsel")
+_KARTEN_TYPEN = ("gelb", "rot", "gelbrot")
+
+
+def _spieler_ref(player_id: Any, name: Any) -> SpielerRef | None:
+    """Referenz nur, wenn die Zeile ueberhaupt einen Spieler traegt."""
+    if player_id is None and name is None:
+        return None
+    return SpielerRef(
+        player_id=None if player_id is None else int(player_id),
+        name=None if name is None else str(name),
+    )
+
+
+def _timeline_events(rows: list[tuple]) -> list[TimelineEvent]:
+    """TimelineEvent-Liste aus stats.game_event-Zeilen (mit Namens-Join).
+
+    Unfug (unbekannter Typ, fehlende Herkunft, kaputte Zellen) wirft
+    ValueError/TypeError — der Aufrufer degradiert dann nur den Slot
+    (source_failed), nie die Seite.
+    """
+    events: list[TimelineEvent] = []
+    for row in rows:
+        (
+            event_id, typ, periode, minute, minute_added, karten_typ, heim,
+            quelle, player_id, player_name, assist_id, assist_name,
+            in_id, in_name,
+        ) = row
+        if typ not in _TIMELINE_TYPEN:
+            raise ValueError(f"unbekannter Event-Typ {typ!r}")
+        if karten_typ is not None and karten_typ not in _KARTEN_TYPEN:
+            raise ValueError(f"unbekannter Karten-Typ {karten_typ!r}")
+        if quelle is None:
+            raise ValueError("Event ohne Herkunfts-Angabe")
+        events.append(
+            TimelineEvent(
+                event_id=str(event_id),
+                typ=typ,
+                periode=None if periode is None else int(periode),
+                minute=None if minute is None else int(minute),
+                minute_added=None if minute_added is None else int(minute_added),
+                karten_typ=karten_typ,
+                heim=None if heim is None else bool(heim),
+                spieler=_spieler_ref(player_id, player_name),
+                assist=_spieler_ref(assist_id, assist_name),
+                spieler_ein=_spieler_ref(in_id, in_name),
+                quelle=str(quelle),
+            )
+        )
+    return events
+
+
+def _timeline_slot(
+    events: list[TimelineEvent], kaputt: bool, erklaerung: str
+) -> TimelineSlot:
+    """Timeline-Slot: data bei Events, sonst Absence. Kaputter Bestand wird
+    ehrlich als source_failed ausgewiesen, nie als "noch keine"."""
+    if events:
+        return TimelineSlot(data=TimelineData(events=events))
+    if kaputt:
+        return TimelineSlot(
+            absence=Absence(
+                code="source_failed", erklaerung=TIMELINE_SOURCE_FAILED_TEXT
+            )
+        )
+    return TimelineSlot(absence=Absence(code="not_covered", erklaerung=erklaerung))
+
+
+def _momentum_data(
+    rows: list[tuple], events: list[TimelineEvent]
+) -> MomentumData | None:
+    """Momentum-Reihe aus stats.game_momentum plus Tor-Marker aus den
+    Timeline-Events. Kaputte Zellen (NaN, falsche Typen, fehlende, leere
+    oder ueber die Reihe gemischte Herkunft) liefern None: die Sektion
+    wird ausgeblendet (FR-8), nie ein 500er.
+    """
+    if not rows:
+        return None
+    punkte: list[MomentumPunkt] = []
+    quelle: str | None = None
+    for minute, wert, row_quelle in rows:
+        minute_f = _finite_or_none(minute)
+        wert_f = _finite_or_none(wert)
+        # Leere Herkunft ("") ist wie fehlende Herkunft kaputter Bestand.
+        if minute_f is None or wert_f is None or not row_quelle:
+            return None
+        # Gemischte Herkunft innerhalb eines Spiels ist kaputter Bestand
+        # (der Build schreibt je Spiel genau eine Quelle): Sektion
+        # ausblenden (None), nie eine Herkunft erfinden.
+        if quelle is None:
+            quelle = str(row_quelle)
+        elif quelle != str(row_quelle):
+            return None
+        punkte.append(MomentumPunkt(minute=minute_f, wert=wert_f))
+    # Tor-Marker nur fuer die eigene Berechnung: die graph-Reihe nutzt
+    # Dezimalminuten auf einer anderen Achse — Event-Minuten-Marker saessen
+    # dort auf falschen Stellen.
+    tore: list[MomentumTor] = []
+    if quelle == "eigene-berechnung":
+        tore = [
+            MomentumTor(
+                # Marker auf der flachen Achse der Reihe: Minute inkl. Zusatz.
+                minute=float(event.minute + (event.minute_added or 0)),
+                heim=event.heim,
+                spieler_name=event.spieler.name if event.spieler else None,
+            )
+            for event in events
+            if event.typ == "tor" and event.minute is not None
+        ]
+    return MomentumData(punkte=punkte, tore=tore, quelle=quelle)
+
+
 @app.get(
     "/api/games/{game_id}",
     response_model=GameDetailResponse,
@@ -1440,6 +1649,39 @@ def get_game_detail(
                     ).fetchall()
                 except (duckdb.CatalogException, duckdb.BinderException):
                     verfuegbar_rows = []
+            # Event-Timeline (Story 2.4) einzeln abfangen: ein Alt-Snapshot
+            # ohne stats.game_event degradiert nur den Timeline-Slot zur
+            # Absence, nie die Seite. Reihenfolge: die sort-stabile event_id
+            # traegt die Minutenreihenfolge (im Build vergeben).
+            try:
+                event_rows = con.execute(
+                    """
+                    SELECT e.event_id, e.typ, e.periode, e.minute,
+                           e.minute_added, e.karten_typ, e.heim, e.quelle,
+                           e.player_id, ps.name,
+                           e.assist_player_id, pa.name,
+                           e.player_in_id, pe.name
+                    FROM stats.game_event e
+                    LEFT JOIN core.player ps ON ps.player_id = e.player_id
+                    LEFT JOIN core.player pa ON pa.player_id = e.assist_player_id
+                    LEFT JOIN core.player pe ON pe.player_id = e.player_in_id
+                    WHERE e.game_id = ?
+                    ORDER BY e.event_id
+                    """,
+                    [game_id],
+                ).fetchall()
+            except (duckdb.CatalogException, duckdb.BinderException):
+                event_rows = []
+            # Momentum (Story 2.4) einzeln abfangen: ohne Tabelle oder ohne
+            # Zeilen bleibt momentum null (Sektion ausblenden, FR-8).
+            try:
+                momentum_rows = con.execute(
+                    "SELECT minute, wert, quelle FROM stats.game_momentum "
+                    "WHERE game_id = ? ORDER BY minute",
+                    [game_id],
+                ).fetchall()
+            except (duckdb.CatalogException, duckdb.BinderException):
+                momentum_rows = []
             # H2H: die letzten 5 frueheren Duelle (beide Orientierungen, nur
             # beendete Spiele mit beiden Endstaenden, wie _team_form),
             # weniger als 5 ohne Auffuellung. "Frueher" heisst date <=
@@ -1526,12 +1768,28 @@ def get_game_detail(
         if spiel.status == "anstehend":
             stats_text = STATS_NOT_COVERED_TEXT_ANSTEHEND
             lineups_text = LINEUPS_NOT_COVERED_TEXT_ANSTEHEND
+            timeline_text = TIMELINE_NOT_COVERED_TEXT_ANSTEHEND
         elif spiel.status == "live":
             stats_text = STATS_NOT_COVERED_TEXT_LIVE
             lineups_text = LINEUPS_NOT_COVERED_TEXT
+            timeline_text = TIMELINE_NOT_COVERED_TEXT_LIVE
         else:
             stats_text = STATS_NOT_COVERED_TEXT
             lineups_text = LINEUPS_NOT_COVERED_TEXT
+            timeline_text = TIMELINE_NOT_COVERED_TEXT
+        # Kaputte Event-Zeilen degradieren nur den Timeline-Slot (source_
+        # failed) und ziehen keine Tor-Marker in die Momentum-Reihe.
+        timeline_kaputt = False
+        try:
+            timeline_events = _timeline_events(event_rows)
+        except (ValueError, TypeError):
+            timeline_events = []
+            timeline_kaputt = bool(event_rows)
+        # Kaputte Momentum-Zeilen blenden nur die Sektion aus (null, FR-8).
+        try:
+            momentum = _momentum_data(momentum_rows, timeline_events)
+        except (ValueError, TypeError):
+            momentum = None
         data = GameDetailData(
             spiel=spiel,
             wettbewerb_code=None if row[12] is None else str(row[12]),
@@ -1548,6 +1806,8 @@ def get_game_detail(
             statistiken=_statistiken_slot(
                 stats_perioden, stats_kaputt, verfuegbar_rows, stats_text
             ),
+            timeline=_timeline_slot(timeline_events, timeline_kaputt, timeline_text),
+            momentum=momentum,
             aufstellungen=PanelSlot(
                 absence=Absence(code="not_covered", erklaerung=lineups_text)
             ),

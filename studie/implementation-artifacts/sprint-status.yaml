@@ -1,0 +1,112 @@
+# generated: 2026-07-11
+# last_updated: 2026-07-11
+# project: wbs_final_project
+# project_key: NOKEY
+# tracking_system: file-system
+# story_location: {project-root}/studie/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog -> in-progress: Automatically when first story is created (via create-story)
+#   - in-progress -> done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; sprint-status surfaces open ones
+
+generated: 2026-07-11
+last_updated: 2026-07-12 (Epic 1 komplett done via Umsetzungs-Lauf-Loop)
+project: wbs_final_project
+project_key: NOKEY
+tracking_system: file-system
+story_location: "{project-root}/studie/implementation-artifacts"
+
+development_status:
+  epic-1: done
+  1-1-projekt-fundament-mit-token-theme-und-api-vertragskette: done
+  1-2-app-shell-mit-navigation-accessibility-floor-und-responsive-verhalten: done
+  1-3-daten-inventur-mit-coverage-report: done
+  1-4-versionierter-snapshot-als-datenbasis-der-app: done
+  1-5-datenqualitaets-gate-fuer-die-snapshot-freigabe: done
+  1-6-quellenuebergreifendes-id-mapping-mit-pruef-queue: done
+  1-7-job-infrastruktur-und-nutzergesteuerter-refresh: done
+  epic-1-retrospective: optional
+  epic-2: backlog
+  2-1-spieldaten-ingest-und-tagesliste-mit-datums-navigation-und-status-filter: backlog
+  2-2-spieldetail-grundgeruest-spielkopf-statusabhaengige-tabs-h2h-und-form: backlog
+  2-3-chart-basisschicht-und-match-statistiken-mit-perioden-filter: backlog
+  2-4-event-timeline-und-momentum-graph: backlog
+  2-5-pitch-koordinatensystem-spielfeld-grafik-und-reale-aufstellungen: backlog
+  2-6-beispiel-snapshot-als-kanonische-test-fixture-des-match-centers: backlog
+  epic-2-retrospective: optional
+  epic-3: backlog
+  3-1-spieler-profilseite-mit-profilkopf-soft-facts-und-absenz-slots: backlog
+  3-2-diakritik-tolerante-spieler-suche-und-globale-suche: backlog
+  3-3-marktwert-historie-und-transferhistorie: backlog
+  3-4-saison-statistiken-und-match-log: backlog
+  3-5-saison-heatmap-und-shotmap: backlog
+  epic-3-retrospective: optional
+  epic-4: backlog
+  4-1-sv-match-rating-modell-feature-views-und-rating-chips-im-spieldetail: backlog
+  4-2-rating-transparenz-erklaerbarkeit-und-validierungs-report: backlog
+  4-3-saison-rating-und-rating-verlauf-in-profil-und-suche: backlog
+  4-4-rollen-clustering-mit-rollen-badge-und-such-filter: backlog
+  4-5-perzentil-radar-und-similar-player-liste: backlog
+  4-6-spieler-vergleich-mit-globalem-vergleichs-tray: backlog
+  epic-4-retrospective: optional
+  epic-5: backlog
+  5-1-kalibriertes-1x2-modell-mit-prognose-ledger-und-kanonischer-vorhersage-zeile: backlog
+  5-2-vorhersage-badge-in-der-tagesliste-und-vorhersage-panel-im-spieldetail: backlog
+  5-3-vorhersage-tabelle-im-forebet-stil: backlog
+  5-4-backtest-und-kalibrierungs-report-mit-laufender-treffer-statistik: backlog
+  epic-5-retrospective: optional
+  epic-6: backlog
+  6-1-vereinsprofile-mit-spielstil-dimensionen-und-auto-vorschlag: backlog
+  6-2-fit-score-je-spieler-und-vereinsprofil-mit-teilscores-und-erklaerung: backlog
+  6-3-transfererfolgs-modell-training-feature-kodierungen-und-guete-report: backlog
+  6-4-transfererfolgs-prognose-mit-unsicherheitsband-im-fit-tab: backlog
+  6-5-kuratierte-kandidatenliste-je-vereinsprofil: backlog
+  epic-6-retrospective: optional
+  epic-7: backlog
+  7-1-voraussichtliche-aufstellung-mit-konfidenz-und-abgleich: backlog
+  7-2-experimenteller-naechstes-spiel-forecast-je-spieler: backlog
+  7-3-news-sammlung-und-news-feed-je-spieler: backlog
+  7-4-ereignis-tags-und-anreicherung-der-aufstellungs-prognose: backlog
+  epic-7-retrospective: optional
+  epic-8: backlog
+  8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: backlog
+  8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: backlog
+  8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: backlog
+  8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: backlog
+  8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: backlog
+  epic-8-retrospective: optional
+  epic-9: backlog
+  9-1-quickstart-readme-endfassung-mit-beispiel-snapshot-und-gemessenem-15-minuten-test: backlog
+  9-2-demo-video-der-kern-flows: backlog
+  epic-9-retrospective: optional

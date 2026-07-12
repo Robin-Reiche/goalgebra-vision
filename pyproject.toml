@@ -1,0 +1,21 @@
+[project]
+name = "squadvector"
+version = "0.1.0"
+description = "SquadVector: Fussball-Scouting-Plattform (uv-Workspace-Root)"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "squadvector-core",
+    "squadvector-pipeline",
+    "squadvector-api",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+squadvector-core = { workspace = true }
+squadvector-pipeline = { workspace = true }
+squadvector-api = { workspace = true }
+
+[tool.uv.workspace]
+members = ["core", "pipeline", "api"]

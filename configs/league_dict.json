@@ -1,0 +1,17 @@
+{
+  "GER-2. Bundesliga": {
+    "FBref": "2. Fußball-Bundesliga",
+    "ESPN": "ger.2",
+    "MatchHistory": "D2",
+    "WhoScored": "Germany - 2. Bundesliga",
+    "ClubElo": "GER_2",
+    "season_start": "Aug",
+    "season_end": "May"
+  },
+  "GER-3. Liga": {
+    "FBref": "3. Fußball-Liga",
+    "WhoScored": "Germany - 3. Liga",
+    "season_start": "Aug",
+    "season_end": "May"
+  }
+}

@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector · Key Screen: Vereins-Fit</title>
+<style>
+/* ============================================================
+   KEY SCREEN · VEREINS-FIT (Surface 7) · Theme Dark
+   ------------------------------------------------------------
+   Regierende Spine-Sektionen:
+
+   EXPERIENCE.md
+   - Information Architecture · Zeile "7 · Vereins-Fit":
+     Vereinsprofile (anlegen, editieren, löschen) und
+     gespeichertes Kandidaten-Ranking
+   - Component Patterns · "Vereinsprofil-Formular": mehrere
+     Profile, lokal persistiert über App-Neustarts,
+     Auto-Vorschlag aus Teamdaten als Vorschlag gekennzeichnet
+     und editierbar, existiert nur bei ausreichender
+     Teamdaten-Abdeckung, sonst rein manuelle Pflege
+   - State Patterns · "Erst-Lauf leer": erklärender Leerzustand
+     mit primärer Aktion (Vereinsprofil anlegen)
+   - State Patterns · "Experimentell": Tag "Experimentell" plus
+     Unsicherheitsintervall plus Baseline-Vergleich, immer alle
+     drei zusammen (hier an der Transfererfolgs-Prognose)
+   - Datenehrlichkeit · Punkt 1 (kein ML-Punktwert ohne
+     Unsicherheit: Prognose als Spanne mit Band), Punkt 3
+     (Fit-Erklärung mit Passungs- und Risiko-Faktoren in
+     Klartext), Punkt 7 (Datenbasis-Angabe am Panel), Punkt 8
+     (Lücken erklären: "unbekannt", degradierte Teilscores)
+   - Voice and Tone: "unbekannt" für fehlende Einzelwerte,
+     "Heuristik" an Abgeleitetem, Rollen-Namen die ein Scout
+     wiedererkennt ("Abräumer", "tiefer Spielmacher")
+   - Key Flows · UJ-3 (Jonas prüft die Vereinspassung):
+     Schritte 1 (hinterlegtes Vereinsprofil), 3 (Gesamt-Fit-
+     Score mit Teilscores sportlich/stilistisch/Umfeld plus
+     Klartext-Erklärung), 4 (Transfererfolgs-Prognose mit
+     Unsicherheitsband), 6 (Kandidaten-Ranking bleibt
+     gespeichert, beim nächsten Öffnen wieder da) sowie der
+     Edge Case (Kandidat ohne ausreichende Datenbasis zeigt
+     degradierte Teilscores mit Kennzeichnung statt eines
+     scheinpräzisen Gesamtwerts, Zeile Bergmann)
+
+   DESIGN.md
+   - components.panel, sidebar (216px, aus nav-sidebar.html),
+     topbar (46px, globale Suche), tag (exp neutral/gold),
+     role-badge-Systematik (Akzent-Tint), table (Header in
+     label-micro/text-muted, Zahlen rechtsbündig in num,
+     Hairline-Trenner, Hover recess, Perzentil-Zellen-Muster:
+     Mono-Zahl plus 44px-Mini-Balken in accent auf recess)
+   - Fortschrittsbalken: Füllung accent auf recess-Track, Wert
+     als Mono-Zahl daneben. Die Spielstil-Dimensionen des
+     Formulars nutzen dieses Muster, bewusst keine erfundene
+     Slider-Optik (Editierbarkeit steht als Text am Wert)
+   - Forecast-Band: Akzent-Tint-Range mit Akzent-Median-Marke
+     und Baseline-Marke in text-secondary, immer mit
+     Unsicherheits-Fußnote (Markup-Muster aus
+     direction-fusion.html, .fc-band)
+   - Buttons und Eingaben: Eingabefelder-Grund recess,
+     Werkzeug-Buttons als Mono-Buttons auf recess
+   - colors: accent nur funktional (Fit-Balken analog zum
+     Ähnlichkeits-Score, Forecast-Band, aktive Zustände),
+     exp = Gold der Skala, Kontrast-Hexes der Validierungs-
+     runde (text-muted #868B94)
+   - typography: label-micro als Strukturanker, num-hero für
+     den Gesamt-Fit-Score, jede Zahl in num mit tabular-nums
+
+   Anmerkungen:
+   - Kein Refresh-Button in der Topbar: die Spine verortet den
+     Refresh-Auslöser im Daten-Bereich (bei Konflikt mit
+     nav-sidebar.html gewinnt die Spine).
+   - Frame 1 zeigt den Auto-Vorschlag-Fall (FR-32) am Profil
+     "Karlsruher SC" (2. Bundesliga, volle Teamdaten-Abdeckung,
+     Cast konsistent zu key-vergleich.html). Der UJ-3-Fall
+     "Regionalligist ohne Auto-Vorschlag, manuelle Pflege"
+     steht als Verhaltensregel im Hinweistext des leeren
+     Erst-Lauf-Formulars (Frame 2).
+   - Spielstil-Achsen (Pressing-Intensität, Ballbesitz-Neigung,
+     Umschaltgeschwindigkeit, Linienhöhe) folgen der
+     PRD-Beispielliste (§10, offene Frage 2), keine Erfindung.
+
+   Frame 1: kanonischer Zustand (gespeichertes Vereinsprofil
+   mit Auto-Vorschlag, daneben Fit-Bewertung eines Kandidaten,
+   darunter das persistente Kandidaten-Ranking)
+   Frame 2: Load-bearing Alternate (leeres Erst-Lauf-Formular
+   vor dem ersten Profil, Erst-Lauf-Leerzustände rechts und im
+   Ranking)
+   ============================================================ */
+
+:root{
+  --floor:#08090A;
+  --s1:#0E0F12;
+  --s2:#14161A;
+  --s3:#1B1E24;
+  --recess:#1B1E24;
+  --line:#FFFFFF12;
+  --line2:#FFFFFF1F;
+  --tx:#E4E5E9;
+  --tx2:#8A8F98;
+  --tx3:#868B94;
+  --acc:#5E6AD2;
+  --acc-text:#A9B2F0;
+  --exp:#D9AF00;
+  --exp-text:#D9AF00;
+  --sans:"Inter Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--floor);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  padding:48px 40px 96px;
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+svg{display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Dokument-Rahmen (Meta, nicht Teil des Systems) ---------- */
+.section-label{
+  max-width:1280px;margin:0 auto 14px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--tx3);
+}
+.stage{
+  max-width:1280px;margin:0 auto;
+  background:var(--floor);
+  border:1px solid var(--line2);border-radius:12px;
+  padding:24px;overflow-x:auto;
+}
+.stage + .section-label{margin-top:44px}
+.footnote{max-width:1280px;margin:40px auto 0;color:var(--tx3);font-size:11.5px;line-height:1.6}
+.footnote b{color:var(--tx2);font-weight:500}
+
+/* ---------- Browser-Frame ---------- */
+.browser{
+  background:var(--s1);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  overflow:hidden;
+}
+.browser.hero{width:1176px}
+.chrome{
+  display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;
+  background:var(--s2);
+  border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:var(--s3);border:1px solid var(--line2)}
+.urlbar{
+  flex:0 0 auto;margin-left:8px;
+  font-family:var(--mono);font-size:11px;color:var(--tx3);
+  background:var(--s1);border:1px solid var(--line);
+  border-radius:5px;padding:3px 12px;
+}
+
+/* ---------- App-Shell: 216px-Sidebar + Main (aus nav-sidebar.html) ---------- */
+.app{display:grid;grid-template-columns:216px 1fr;background:var(--s1);min-height:560px;position:relative}
+
+.sidebar{
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--line);
+  background:var(--s1);
+  padding:14px 10px 12px;
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;letter-spacing:-0.01em;padding:0 10px 14px}
+.brand .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  display:inline-block;position:relative;flex:0 0 auto;
+}
+.brand .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#f2f3f7;transform:rotate(-45deg);border-radius:1px;
+}
+.snav{display:flex;flex-direction:column;gap:2px}
+.snav a{
+  display:flex;align-items:center;gap:10px;
+  color:var(--tx2);text-decoration:none;font-size:12.5px;letter-spacing:-0.01em;
+  padding:6px 10px;border-radius:6px;
+}
+.snav a svg{width:16px;height:16px;flex:0 0 auto}
+.snav a:hover{background:var(--recess);color:var(--tx)}
+.snav a.active{background:var(--recess);color:var(--tx)}
+.snav a.active svg{color:var(--acc-text)}
+
+.sfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.snapshot{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  border:1px solid var(--line);border-radius:5px;padding:5px 9px;line-height:1.5;
+}
+.snapshot .k{text-transform:uppercase;letter-spacing:0.07em;font-size:9px}
+.snapshot b{color:var(--tx2);font-weight:500;display:block}
+.ttoggle{
+  display:flex;gap:2px;width:max-content;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;padding:2px;
+}
+.ttoggle button{
+  display:flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  background:transparent;border:1px solid transparent;border-radius:4px;
+  padding:3px 8px;cursor:pointer;
+}
+.ttoggle button svg{width:12px;height:12px}
+.ttoggle button.on{background:var(--s2);color:var(--tx);border-color:var(--line2)}
+
+/* ---------- Topbar mit globaler Suche ---------- */
+.topbar{
+  display:flex;align-items:center;gap:14px;
+  height:46px;padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:var(--s1);
+}
+.search{
+  display:flex;align-items:center;gap:8px;
+  flex:0 1 400px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;color:var(--tx3);font-size:12px;cursor:text;
+}
+.search svg{width:14px;height:14px;flex:0 0 auto}
+.search .kbd{
+  margin-left:auto;font-family:var(--mono);font-size:9.5px;
+  border:1px solid var(--line2);border-radius:4px;padding:1px 5px;color:var(--tx3);
+}
+
+/* ---------- Content, Seitenkopf, Controls ---------- */
+.content{padding:16px 20px 22px;background:var(--s1)}
+.pagehead h2{font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.pagehead .sub{font-size:11.5px;color:var(--tx3);margin-top:1px}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.pselect{
+  display:flex;align-items:center;gap:8px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;font-size:12px;color:var(--tx);cursor:pointer;min-width:280px;
+}
+.pselect .k{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:0.07em;color:var(--tx3)}
+.pselect .chev{margin-left:auto;color:var(--tx3)}
+.pselect .chev svg{width:12px;height:12px}
+.refbtn{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx);
+  background:var(--recess);border:1px solid var(--line2);
+  border-radius:5px;padding:3px 9px;cursor:pointer;
+}
+.refbtn:hover{border-color:var(--tx3)}
+.refbtn.accent{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 55%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+
+/* ---------- Grid: Zwei-Spalten-Duo + volle Zeile ---------- */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.fullrow{margin-top:14px}
+
+/* ---------- Panel ---------- */
+.panel{
+  background:var(--s2);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.panel .phead{
+  display:flex;align-items:baseline;gap:10px;
+  padding:11px 14px 9px;
+  border-bottom:1px solid var(--line);
+}
+.panel .phead h3{font-size:12.5px;font-weight:600;letter-spacing:-0.01em}
+.panel .phead .sub{font-size:11px;color:var(--tx3)}
+.panel .pbody{padding:14px}
+.secfoot{
+  padding:9px 14px;
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  display:flex;gap:14px;flex-wrap:wrap;
+  border-top:1px solid var(--line);
+}
+.secfoot a{color:var(--acc-text);text-decoration:underline;text-underline-offset:2px}
+.tag{
+  font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;
+  padding:2px 7px;border-radius:4px;border:1px solid var(--line2);color:var(--tx2);
+  white-space:nowrap;
+}
+.tag.exp{
+  color:var(--exp-text);
+  border-color:color-mix(in srgb,var(--exp) 45%,transparent);
+  background:color-mix(in srgb,var(--exp) 9%,transparent);
+}
+.tag.ghost{border-style:dashed;color:var(--tx3)}
+
+/* ---------- Vereinsprofil-Formular ---------- */
+.field{margin-bottom:12px}
+.field .flabel{
+  display:flex;align-items:baseline;gap:8px;
+  font-family:var(--mono);font-size:10px;font-weight:500;text-transform:uppercase;
+  letter-spacing:0.07em;color:var(--tx3);margin-bottom:5px;
+}
+.input{
+  display:flex;align-items:center;gap:8px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:6px 10px;font-size:12.5px;color:var(--tx);
+}
+.input .ph{color:var(--tx3)}
+.input .chev{margin-left:auto;color:var(--tx3)}
+.input .chev svg{width:12px;height:12px}
+.postags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.suggest{
+  display:flex;gap:9px;align-items:flex-start;
+  margin:2px 0 12px;padding:8px 10px;
+  border:1px solid var(--line);border-radius:6px;background:var(--s1);
+  font-size:11px;color:var(--tx2);line-height:1.45;
+}
+.suggest .tag{flex:0 0 auto;margin-top:1px}
+.dims{display:flex;flex-direction:column;gap:9px}
+.dim{display:grid;grid-template-columns:148px 1fr 30px 92px;align-items:center;gap:10px;font-size:11.5px}
+.dim .dl{color:var(--tx2)}
+.dim .track{height:4px;border-radius:2px;background:var(--recess);overflow:hidden}
+.dim .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.dim .dv{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--tx);text-align:right}
+.dim .src{font-family:var(--mono);font-size:9.5px;color:var(--tx3);text-align:right;white-space:nowrap}
+.dim .dv.empty,.dim .src.empty{color:var(--tx3)}
+.formfoot{
+  display:flex;align-items:center;gap:10px;margin-top:16px;
+  padding-top:12px;border-top:1px solid var(--line);
+}
+.formfoot .meta{font-size:10.5px;color:var(--tx3)}
+
+/* ---------- Fit-Bewertung ---------- */
+.fitwrap{display:flex;gap:20px;align-items:flex-start}
+.fitscore{flex:0 0 auto}
+.fitscore .k{font-size:10.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:0.06em}
+.fitscore .v{
+  font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:-0.02em;
+  font-variant-numeric:tabular-nums;margin-top:2px;color:var(--acc-text);
+}
+.fitscore .v .dim2{font-size:12px;color:var(--tx3);font-weight:400}
+.fitbar{width:120px;height:4px;border-radius:2px;background:var(--recess);overflow:hidden;margin-top:7px}
+.fitbar i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.subscores{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:2px}
+.subscore{display:grid;grid-template-columns:78px 1fr 30px;gap:10px;align-items:center;font-size:11.5px}
+.subscore .sl{color:var(--tx2)}
+.subscore .track{height:3px;border-radius:2px;background:var(--recess);overflow:hidden}
+.subscore .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.subscore .sv{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--tx2);text-align:right}
+.sslegend{font-size:10.5px;color:var(--tx3);margin-top:10px;line-height:1.45}
+
+.expl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.expl .h{
+  font-family:var(--mono);font-size:10px;font-weight:500;text-transform:uppercase;
+  letter-spacing:0.07em;color:var(--tx3);margin-bottom:7px;
+}
+.drivers{display:flex;flex-direction:column;gap:6px}
+.driver{display:flex;align-items:baseline;gap:8px;font-size:11.5px;color:var(--tx2);line-height:1.45}
+.driver .dot{width:5px;height:5px;border-radius:50%;background:var(--tx3);flex:0 0 auto;transform:translateY(-1px)}
+.driver b{color:var(--tx);font-weight:500}
+.driver .mut{color:var(--tx3)}
+
+/* ---------- Transfererfolgs-Prognose (Forecast-Band-Muster) ---------- */
+.fc-vals{display:flex;gap:18px;flex-wrap:wrap}
+.fc-vals .k{font-size:10.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:0.06em}
+.fc-vals .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;margin-top:1px}
+.fc-vals .v .dim2{color:var(--tx3)}
+.fc-band{position:relative;height:34px;margin:14px 4px 4px}
+.fc-axis{position:absolute;left:0;right:0;top:16px;height:1px;background:var(--line2)}
+.fc-range{
+  position:absolute;top:10px;height:13px;border-radius:4px;
+  background:color-mix(in srgb,var(--acc) 16%,transparent);
+  border:1px solid color-mix(in srgb,var(--acc) 50%,transparent);
+}
+.fc-med{position:absolute;top:7px;width:2px;height:19px;background:var(--acc);border-radius:1px}
+.fc-base{position:absolute;top:7px;width:2px;height:19px;background:var(--tx2);border-radius:1px}
+.fc-tick{position:absolute;top:24px;font-family:var(--mono);font-size:9.5px;color:var(--tx3);transform:translateX(-50%)}
+.fnote{font-size:10.5px;color:var(--tx3);margin-top:12px;line-height:1.45}
+
+/* ---------- Kandidaten-Ranking (Tabelle) ---------- */
+table{width:100%;border-collapse:collapse}
+th{
+  text-align:left;font-family:var(--mono);font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;
+  padding:9px 8px 7px;border-bottom:1px solid var(--line);
+}
+th:first-child{padding-left:14px}
+th:last-child{padding-right:14px}
+th.r{text-align:right}
+th .sort{color:var(--acc-text)}
+td{
+  padding:7px 8px;font-size:12px;color:var(--tx);
+  border-bottom:1px solid var(--line);vertical-align:middle;
+}
+td:first-child{padding-left:14px}
+td:last-child{padding-right:14px}
+td.r{text-align:right}
+tr.crow:hover td{background:var(--recess);cursor:pointer}
+tr.crow.sel td{background:var(--recess)}
+tr:last-child td{border-bottom:none}
+td .mut{color:var(--tx3)}
+.cname{font-weight:500;letter-spacing:-0.01em;white-space:nowrap}
+.cmeta{font-size:10.5px;color:var(--tx3);margin-top:1px;white-space:nowrap}
+.trank{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--tx3)}
+.trole{font-size:11.5px;color:var(--tx2);white-space:nowrap}
+.trole.grp{color:var(--tx3)}
+.tsub{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--tx2);white-space:nowrap}
+.tavail{font-family:var(--mono);font-size:10.5px;color:var(--tx2);white-space:nowrap}
+.tavail .mut{font-size:9.5px}
+.pctcell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.pctcell .num{color:var(--tx2);font-size:11px}
+.pctbar{width:44px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto}
+.pctbar i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.miss{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  border:1px dashed var(--line2);border-radius:4px;padding:1px 6px;white-space:nowrap;
+}
+.dash{color:var(--tx3)}
+
+/* ---------- Erst-Lauf-Leerzustand ---------- */
+.emptybox{padding:34px 16px;text-align:center}
+.emptybox .et{font-size:12.5px;font-weight:500;color:var(--tx)}
+.emptybox .ed{font-size:11.5px;color:var(--tx2);margin-top:6px;line-height:1.5;max-width:380px;margin-left:auto;margin-right:auto}
+</style>
+</head>
+<body>
+
+<!-- ================= FRAME 1 · KANONISCH: GESPEICHERTES PROFIL + FIT-BEWERTUNG + RANKING ================= -->
+<div class="section-label">Vereins-Fit · gespeichertes Vereinsprofil mit Auto-Vorschlag · Fit-Bewertung des gewählten Kandidaten · Kandidaten-Ranking · Theme Dark (Default)</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/vereins-fit</div>
+    </div>
+
+    <div class="app">
+      <a class="sr" href="#main-1">Zum Inhalt springen</a>
+
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+        </div>
+
+        <div class="content" id="main-1">
+          <div class="pagehead">
+            <h2>Vereins-Fit</h2>
+            <div class="sub">Vereinsprofile und Kandidaten-Ranking · lokal gespeichert, ohne Login</div>
+          </div>
+
+          <div class="controls">
+            <div class="pselect" role="button" aria-haspopup="listbox" aria-label="Vereinsprofil wählen: Karlsruher SC, 1 von 2 Profilen">
+              <span class="k">Profil</span>
+              Karlsruher SC · 2. Bundesliga
+              <span class="chev">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 10 12 16 18 10"/></svg>
+              </span>
+            </div>
+            <button type="button" class="refbtn">Neues Profil</button>
+            <button type="button" class="refbtn">Profil löschen</button>
+            <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--tx3)">2 Profile gespeichert</span>
+          </div>
+
+          <div class="duo">
+
+            <!-- Vereinsprofil-Formular -->
+            <div class="panel">
+              <div class="phead">
+                <h3>Vereinsprofil</h3>
+                <span class="sub">anlegen, editieren, löschen · übersteht App-Neustart</span>
+              </div>
+              <div class="pbody">
+                <div class="field">
+                  <div class="flabel"><label for="f-verein">Vereinsname</label></div>
+                  <div class="input" id="f-verein">Karlsruher SC</div>
+                </div>
+                <div class="field">
+                  <div class="flabel"><label for="f-liga">Liga / Niveau</label></div>
+                  <div class="input" id="f-liga">2. Bundesliga
+                    <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 10 12 16 18 10"/></svg></span>
+                  </div>
+                </div>
+                <div class="field">
+                  <div class="flabel"><label for="f-budget">Budgetrahmen Ablöse</label></div>
+                  <div class="input num" id="f-budget">bis 1,0 Mio €</div>
+                </div>
+                <div class="field">
+                  <div class="flabel">Positionsbedarf</div>
+                  <div class="postags">
+                    <span class="tag">ZDM</span>
+                    <span class="tag">IV</span>
+                    <button type="button" class="tag ghost" style="background:transparent;cursor:pointer">+ Position</button>
+                  </div>
+                </div>
+
+                <div class="field" style="margin-bottom:0">
+                  <div class="flabel">Spielstil-Dimensionen <span style="letter-spacing:0;text-transform:none;font-size:9.5px">Skala 0 bis 100</span></div>
+                  <div class="suggest">
+                    <span class="tag">Vorschlag</span>
+                    <span>Auto-Vorschlag aus Teamdaten Karlsruher SC, Saison 25/26 (34 Spiele). Als Vorschlag gekennzeichnet, jeder Wert editierbar.</span>
+                  </div>
+                  <div class="dims">
+                    <div class="dim">
+                      <span class="dl">Pressing-Intensität</span>
+                      <span class="track"><i style="width:72%"></i></span>
+                      <span class="dv">72</span>
+                      <span class="src">Vorschlag</span>
+                    </div>
+                    <div class="dim">
+                      <span class="dl">Ballbesitz-Neigung</span>
+                      <span class="track"><i style="width:68%"></i></span>
+                      <span class="dv">68</span>
+                      <span class="src">Vorschlag</span>
+                    </div>
+                    <div class="dim">
+                      <span class="dl">Umschaltgeschwindigkeit</span>
+                      <span class="track"><i style="width:61%"></i></span>
+                      <span class="dv">61</span>
+                      <span class="src">Vorschlag</span>
+                    </div>
+                    <div class="dim">
+                      <span class="dl">Linienhöhe</span>
+                      <span class="track"><i style="width:55%"></i></span>
+                      <span class="dv">55</span>
+                      <span class="src">manuell angepasst</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="formfoot">
+                  <button type="button" class="refbtn accent">Profil speichern</button>
+                  <button type="button" class="refbtn">Auf Vorschlag zurücksetzen</button>
+                  <span class="meta" style="margin-left:auto">Zuletzt gespeichert 08.07.2026</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Fit-Bewertung + Transfererfolgs-Prognose -->
+            <div class="stack">
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Fit-Bewertung · Luca Hennings</h3>
+                  <span class="sub">gegen Profil Karlsruher SC</span>
+                  <span class="sub" style="margin-left:auto">Datenbasis: 24 Spiele 25/26</span>
+                </div>
+                <div class="pbody">
+                  <div class="fitwrap">
+                    <div class="fitscore">
+                      <div class="k">Gesamt-Fit</div>
+                      <div class="v">76 <span class="dim2">/ 100</span></div>
+                      <div class="fitbar"><i style="width:76%"></i></div>
+                    </div>
+                    <div class="subscores">
+                      <div class="subscore">
+                        <span class="sl">Sportlich</span>
+                        <span class="track"><i style="width:84%"></i></span>
+                        <span class="sv">84</span>
+                      </div>
+                      <div class="subscore">
+                        <span class="sl">Stilistisch</span>
+                        <span class="track"><i style="width:68%"></i></span>
+                        <span class="sv">68</span>
+                      </div>
+                      <div class="subscore">
+                        <span class="sl">Umfeld</span>
+                        <span class="track"><i style="width:79%"></i></span>
+                        <span class="sv">79</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="sslegend">Sportlich = Rolle und Leistungsniveau · Stilistisch = Spielstil-Abgleich · Umfeld = Liga-Sprung, Ausland und Sprachraum</div>
+
+                  <div class="expl">
+                    <div>
+                      <div class="h">Stärkste Passungs-Faktoren</div>
+                      <div class="drivers">
+                        <div class="driver"><span class="dot"></span><span>Rolle <b>„Abräumer"</b> <span class="mut num">· Konfidenz 81 %</span> deckt den Positionsbedarf ZDM</span></div>
+                        <div class="driver"><span class="dot"></span><span>Leistungsniveau hält das Liga-Niveau des Profils <span class="mut num">· SV-Saisonrating 7,18</span></span></div>
+                        <div class="driver"><span class="dot"></span><span>Kein Liga- und Sprachraum-Wechsel <span class="mut">· 2. Bundesliga, Deutsch</span></span></div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="h">Risiko-Faktoren</div>
+                      <div class="drivers">
+                        <div class="driver"><span class="dot"></span><span>Ballbesitz-Neigung des Profils <span class="num">(68)</span> über seinem Aufbau-Profil <span class="mut num">· progressive Pässe 46. Perzentil</span></span></div>
+                        <div class="driver"><span class="dot"></span><span>Vertrag ausgelaufen: Verfügbarkeit hoch, Gehaltsforderung <b>unbekannt</b></span></div>
+                        <div class="driver"><span class="dot"></span><span>Stilistischer Abgleich auf mittlerer Datenbasis <span class="mut num">· 24 Spiele Eventdaten</span></span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="secfoot">
+                  <span>Im Kandidaten-Ranking · Rang 1</span>
+                  <span style="margin-left:auto"><a href="#">Spieler-Profil öffnen</a> · Bewertung auch in der Profil-Sektion Vereins-Fit</span>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Transfererfolgs-Prognose</h3>
+                  <span class="tag exp">Experimentell</span>
+                  <span class="sub" style="margin-left:auto">Hennings → Karlsruher SC</span>
+                </div>
+                <div class="pbody">
+                  <div class="fc-vals">
+                    <div><div class="k">Erwartetes SV-Rating nach Wechsel</div><div class="v">6,8 bis 7,4 <span class="dim2">· Median 7,1</span></div></div>
+                    <div><div class="k">Stammspieler nach 12 Monaten</div><div class="v">63 % <span class="dim2">(48 bis 74 %)</span></div></div>
+                  </div>
+                  <div class="fc-band" role="img" aria-label="Unsicherheitsband des erwarteten SV-Ratings: Spanne 6,8 bis 7,4, Median 7,1, Baseline aktueller Saisonschnitt 7,18">
+                    <div class="fc-axis"></div>
+                    <div class="fc-range" style="left:26.7%;width:20%"></div>
+                    <div class="fc-med" style="left:36.7%"></div>
+                    <div class="fc-base" style="left:39.3%" title="Baseline: aktueller Saisonschnitt"></div>
+                    <div class="fc-tick" style="left:0%">6,0</div>
+                    <div class="fc-tick" style="left:33.3%">7,0</div>
+                    <div class="fc-tick" style="left:66.6%">8,0</div>
+                    <div class="fc-tick" style="left:100%">9,0</div>
+                  </div>
+                  <div class="fnote">Spanne aus 187 historischen Wechseln vergleichbaren Profils (Rolle, Alter, Liga-Kontext), kein Versprechen. Baseline: aktueller Saisonschnitt 7,18 (graue Marke). Modell in Validierung, Details im Bereich Daten.</div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Kandidaten-Ranking, persistent -->
+          <div class="panel fullrow">
+            <div class="phead">
+              <h3>Kandidaten-Ranking</h3>
+              <span class="sub">Profil Karlsruher SC · 4 Kandidaten</span>
+              <span class="sub" style="margin-left:auto">lokal gespeichert · beim nächsten Öffnen wieder da</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Spieler</th>
+                  <th>Rolle</th>
+                  <th class="r">Teilscores S · St · U</th>
+                  <th class="r">Fit gesamt</th>
+                  <th>Verfügbarkeit · Heuristik</th>
+                  <th class="r" aria-sort="descending"><button type="button" style="all:unset;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit">Rang-Score <span class="sort">▾</span></button></th>
+                  <th class="r">Marktwert</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="crow sel" aria-current="true">
+                  <td class="trank">1</td>
+                  <td>
+                    <div class="cname">Luca Hennings</div>
+                    <div class="cmeta">Hannover 96 · 2. Bundesliga · 21 J.</div>
+                  </td>
+                  <td class="trole">Abräumer</td>
+                  <td class="r"><span class="tsub">84 · 68 · 79</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">76</span><span class="pctbar"><i style="width:76%"></i></span></span></td>
+                  <td class="tavail">hoch <span class="mut">· ablösefrei, Vertrag ausgelaufen 30.06.2026</span></td>
+                  <td class="r"><span class="num">72</span></td>
+                  <td class="r"><span class="num">950 Tsd €</span></td>
+                </tr>
+                <tr class="crow">
+                  <td class="trank">2</td>
+                  <td>
+                    <div class="cname">Melih Aydin</div>
+                    <div class="cmeta">Rot-Weiss Essen · 3. Liga · 20 J.</div>
+                  </td>
+                  <td class="trole">Abräumer</td>
+                  <td class="r"><span class="tsub">74 · 71 · 60</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">69</span><span class="pctbar"><i style="width:69%"></i></span></span></td>
+                  <td class="tavail">hoch <span class="mut">· Vertrag bis 30.06.2027</span></td>
+                  <td class="r"><span class="num">63</span></td>
+                  <td class="r"><span class="num">400 Tsd €</span></td>
+                </tr>
+                <tr class="crow">
+                  <td class="trank">3</td>
+                  <td>
+                    <div class="cname">Jannik Roth</div>
+                    <div class="cmeta">SC Paderborn 07 · 2. Bundesliga · 24 J.</div>
+                  </td>
+                  <td class="trole">Box-to-Box</td>
+                  <td class="r"><span class="tsub">76 · 64 · 82</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">71</span><span class="pctbar"><i style="width:71%"></i></span></span></td>
+                  <td class="tavail">mittel <span class="mut">· Vertrag bis 30.06.2028</span></td>
+                  <td class="r"><span class="num">58</span></td>
+                  <td class="r"><span class="num">1,1 Mio €</span></td>
+                </tr>
+                <tr class="crow">
+                  <td class="trank">—</td>
+                  <td>
+                    <div class="cname">Niklas Bergmann</div>
+                    <div class="cmeta">VfB Lübeck · Regionalliga Nord · 22 J.</div>
+                  </td>
+                  <td class="trole grp">Mittelfeld zentral <span class="mut">· Rolle entfällt: Stichprobe zu klein</span></td>
+                  <td class="r"><span class="tsub">72 · <span class="dash">—</span> · <span class="dash">—</span></span></td>
+                  <td class="r"><span class="miss">degradiert · Datenbasis</span></td>
+                  <td class="tavail">hoch <span class="mut">· ablösefrei</span></td>
+                  <td class="r"><span class="dash">—</span></td>
+                  <td class="r"><span class="mut">unbekannt</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="secfoot">
+              <span>Rang-Score = Fit-Score × Verfügbarkeits-Heuristik</span>
+              <span>degradierte Teilscores statt scheinpräzisem Gesamtwert</span>
+              <span style="margin-left:auto">Zeile wählt den Kandidaten für die Fit-Bewertung · öffnet das Spieler-Profil</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ================= FRAME 2 · ALTERNATE: ERST-LAUF, LEERES FORMULAR VOR DEM ERSTEN PROFIL ================= -->
+<div class="section-label">Load-bearing Alternate · Erst-Lauf: leeres Formular vor dem ersten Profil · Leerzustände für Fit-Bewertung und Ranking</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/vereins-fit</div>
+    </div>
+
+    <div class="app">
+      <a class="sr" href="#main-2">Zum Inhalt springen</a>
+
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+        </div>
+
+        <div class="content" id="main-2">
+          <div class="pagehead">
+            <h2>Vereins-Fit</h2>
+            <div class="sub">Noch kein Vereinsprofil angelegt · das erste Profil unten anlegen</div>
+          </div>
+
+          <div class="duo" style="margin-top:14px">
+
+            <!-- Leeres Erst-Lauf-Formular -->
+            <div class="panel">
+              <div class="phead">
+                <h3>Neues Vereinsprofil</h3>
+                <span class="sub">wird lokal gespeichert · übersteht App-Neustart</span>
+              </div>
+              <div class="pbody">
+                <div class="field">
+                  <div class="flabel"><label for="e-verein">Vereinsname</label></div>
+                  <div class="input" id="e-verein"><span class="ph">Vereinsname eingeben</span></div>
+                </div>
+                <div class="field">
+                  <div class="flabel"><label for="e-liga">Liga / Niveau</label></div>
+                  <div class="input" id="e-liga"><span class="ph">Liga wählen …</span>
+                    <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 10 12 16 18 10"/></svg></span>
+                  </div>
+                </div>
+                <div class="field">
+                  <div class="flabel"><label for="e-budget">Budgetrahmen Ablöse</label></div>
+                  <div class="input" id="e-budget"><span class="ph">z. B. bis 500 Tsd €</span></div>
+                </div>
+                <div class="field">
+                  <div class="flabel">Positionsbedarf</div>
+                  <div class="postags">
+                    <button type="button" class="tag ghost" style="background:transparent;cursor:pointer">+ Position</button>
+                  </div>
+                </div>
+
+                <div class="field" style="margin-bottom:0">
+                  <div class="flabel">Spielstil-Dimensionen <span style="letter-spacing:0;text-transform:none;font-size:9.5px">Skala 0 bis 100</span></div>
+                  <div class="suggest">
+                    <span class="tag ghost">Vorschlag</span>
+                    <span>Auto-Vorschlag aus Teamdaten erscheint nach Vereins- und Liga-Angabe, wenn die Teamdaten-Abdeckung ausreicht. Sonst bleibt die Pflege manuell.</span>
+                  </div>
+                  <div class="dims">
+                    <div class="dim">
+                      <span class="dl">Pressing-Intensität</span>
+                      <span class="track"></span>
+                      <span class="dv empty">—</span>
+                      <span class="src empty">nicht gesetzt</span>
+                    </div>
+                    <div class="dim">
+                      <span class="dl">Ballbesitz-Neigung</span>
+                      <span class="track"></span>
+                      <span class="dv empty">—</span>
+                      <span class="src empty">nicht gesetzt</span>
+                    </div>
+                    <div class="dim">
+                      <span class="dl">Umschaltgeschwindigkeit</span>
+                      <span class="track"></span>
+                      <span class="dv empty">—</span>
+                      <span class="src empty">nicht gesetzt</span>
+                    </div>
+                    <div class="dim">
+                      <span class="dl">Linienhöhe</span>
+                      <span class="track"></span>
+                      <span class="dv empty">—</span>
+                      <span class="src empty">nicht gesetzt</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="formfoot">
+                  <button type="button" class="refbtn" aria-disabled="true" style="opacity:0.55;cursor:default">Profil speichern</button>
+                  <span class="meta">wird aktiv, sobald Vereinsname und Liga gesetzt sind</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Erst-Lauf-Leerzustand Fit-Bewertung -->
+            <div class="panel">
+              <div class="emptybox">
+                <div class="et">Noch kein Vereinsprofil angelegt.</div>
+                <div class="ed">Fit-Bewertung, Transfererfolgs-Prognose und Kandidaten-Ranking entstehen gegen ein gespeichertes Vereinsprofil. Das erste Profil links anlegen.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Erst-Lauf-Leerzustand Kandidaten-Ranking -->
+          <div class="panel fullrow">
+            <div class="phead">
+              <h3>Kandidaten-Ranking</h3>
+              <span class="sub" style="margin-left:auto">lokal gespeichert · beim nächsten Öffnen wieder da</span>
+            </div>
+            <div class="emptybox">
+              <div class="et">Noch keine Kandidaten im Ranking.</div>
+              <div class="ed">Kandidaten kommen aus der Vereins-Fit-Sektion des Spieler-Profils: dort „Ins Kandidaten-Ranking aufnehmen" wählen. Voraussetzung ist ein gespeichertes Vereinsprofil.</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="footnote">
+  <b>Gezeigt:</b> Der Vereins-Fit-Bereich (Surface 7) im App-Frame mit persistenter 216px-Sidebar (aktiv: Vereins-Fit) und globaler Suche, kein Refresh in der Topbar (Spine verortet den Refresh im Daten-Bereich). Frame 1 ist der kanonische Zustand: links das Vereinsprofil-Formular (Profil-Auswahl bei mehreren Profilen, Vereinsname, Liga, Budgetrahmen, Positionsbedarf als Tags, Spielstil-Dimensionen nach der PRD-Beispielliste als Fortschrittsbalken mit Wert, Auto-Vorschlag aus Teamdaten als Vorschlag gekennzeichnet und editierbar, ein Wert manuell angepasst), rechts die Fit-Bewertung des gewählten Kandidaten (Gesamt-Fit-Score 76/100 in Mono mit Akzent-Balken, Teilscores sportlich/stilistisch/Umfeld, Klartext-Erklärung der stärksten Passungs- und Risiko-Faktoren mit „unbekannt" statt Lücke) und darunter die Transfererfolgs-Prognose: Tag „Experimentell" plus Unsicherheitsband (Akzent-Tint-Range, Median-Marke, graue Baseline-Marke) plus Baseline-Vergleich als Fußnote, immer alle drei zusammen. Unten das persistente Kandidaten-Ranking als dichte Tabelle: Teilscores je Kandidat, Fit gesamt mit Mini-Balken, Verfügbarkeits-Heuristik in Klartext, Rang-Score (Fit × Verfügbarkeit) als sortierte Spalte mit aria-sort, dazu der UJ-3-Edge-Case (Regionalliga-Kandidat Bergmann mit degradierten Teilscores und Kennzeichnung „degradiert · Datenbasis" statt scheinpräzisem Gesamtwert, Rolle entfällt bei zu kleiner Stichprobe). Frame 2 ist der Load-bearing Alternate: das leere Erst-Lauf-Formular vor dem ersten Profil (Platzhalter, ungesetzte Dimensionen, Hinweis wann der Auto-Vorschlag erscheint und dass sonst manuell gepflegt wird, Speichern-Button erst nach Pflichtangaben aktiv) plus die erklärenden Erst-Lauf-Leerzustände für Fit-Bewertung und Kandidaten-Ranking. Token und Komponentenformen aus direction-fusion.html und nav-sidebar.html, Kontrast-Hexes nach DESIGN.md (text-muted #868B94).
+</div>
+
+</body>
+</html>

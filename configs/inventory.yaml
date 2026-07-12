@@ -1,0 +1,401 @@
+# Inventur-Konfiguration (Story 1.3).
+# Kanonische Referenz: docs/daten-katalog.md (Stand 2026-07-10).
+# Kernfeld-Listen je Quelle/Reader sind daraus destilliert: Identitaets-Spalten
+# plus die im Katalog dokumentierten Kennzahlen-Kernfelder.
+# readers[].enabled steuert, was ein Standard-Inventurlauf abruft:
+# nur Reader mit ~1 Request je Liga+Saison. Reader mit 1 Request pro Spiel/Team/
+# Spieler bleiben deklariert (enabled: false) und sind Betriebsaufgabe.
+
+seasons:
+  # Startjahr-Integer, Default-Scope der Inventur
+  default: [2021, 2022, 2023, 2024, 2025]
+
+budgets:
+  # Request-Budgets je Quelle und Lauf fuer ToS-Graubereichs-Quellen (NFR-7).
+  # Bei Erreichen stoppt nur dieser Quell-Lauf mit Klartext-Befund.
+  sofascore: 40
+  whoscored: 40
+  transfermarkt_api: 10
+
+sources:
+  clubelo:
+    kind: soccerdata
+    reader_class: ClubElo
+    cache_dir: ClubElo
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+      - GER-2. Bundesliga
+    readers:
+      - method: read_by_date
+        enabled: true
+        note: "1 Request pro Stichtag (liefert immer ALLE Klubs), Stichtag je Saison: 01.03. des Folgejahres"
+        fields: [team, elo, rank, country, level, league, from, to]
+      - method: read_team_history
+        enabled: false
+        note: "1 Request pro Klub, nur gezielt"
+        fields: [from, to, team, elo, rank, country, level]
+
+  espn:
+    kind: soccerdata
+    reader_class: ESPN
+    cache_dir: ESPN
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+      - GER-2. Bundesliga
+    readers:
+      - method: read_schedule
+        enabled: true
+        note: "1 Kalender-Request plus 1 Request pro Spieltag; KEINE Ergebnisse/Tore enthalten"
+        fields: [league, season, game, date, home_team, away_team, game_id]
+      - method: read_matchsheet
+        enabled: false
+        note: "1 Summary-Request pro Spiel"
+        fields: [league, season, game, team, is_home, venue, attendance]
+      - method: read_lineup
+        enabled: false
+        note: "1 Summary-Request pro Spiel (Cache geteilt mit read_matchsheet)"
+        fields: [league, season, game, team, player, is_home, position]
+
+  fbref:
+    kind: soccerdata
+    reader_class: FBref
+    cache_dir: FBref
+    throttle_seconds: 7.0
+    requires_browser: true
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+      - GER-2. Bundesliga
+      - GER-3. Liga
+    readers:
+      - method: read_leagues
+        enabled: true
+        fields: [league, first_season, last_season, tier, country]
+      - method: read_seasons
+        enabled: true
+        fields: [league, season, format]
+      - method: read_schedule
+        enabled: true
+        note: "Kein xG mehr (Opta-Entfernung 2026-01-20)"
+        fields: [league, season, game, round, week, date, home_team, away_team, score, venue, referee, game_id]
+      - method: read_team_season_stats
+        enabled: true
+        kwargs: {stat_type: standard}
+        fields: [league, season, team, players_used, Age, Poss, Playing Time/MP, Playing Time/Min, Performance/Gls, Performance/Ast, Performance/CrdY, Performance/CrdR]
+      - method: read_player_season_stats
+        enabled: true
+        kwargs: {stat_type: standard}
+        fields: [league, season, team, player, nation, pos, age, born, Playing Time/MP, Playing Time/Min, Performance/Gls, Performance/Ast, Performance/CrdY, Performance/CrdR]
+      - method: read_team_match_stats
+        enabled: false
+        kwargs: {stat_type: schedule}
+        note: "1 Request pro Team und Saison"
+        fields: [league, season, team, game, date, round]
+      - method: read_player_match_stats
+        enabled: false
+        kwargs: {stat_type: summary}
+        note: "1 Request pro Spiel"
+        fields: [league, season, game, team, player, jersey_number, nation]
+      - method: read_lineup
+        enabled: false
+        note: "1 Request pro Spiel"
+        fields: [league, season, game, team, player, jersey_number, is_starter]
+      - method: read_events
+        enabled: false
+        note: "1 Request pro Spiel"
+        fields: [league, season, game, team, minute, score, player1]
+
+  understat:
+    kind: soccerdata
+    reader_class: Understat
+    cache_dir: Understat
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+    readers:
+      - method: read_schedule
+        enabled: true
+        note: "1 Request pro Liga+Saison (getLeagueData-Payload)"
+        fields: [league, season, game, game_id, date, home_team, away_team, home_goals, away_goals, home_xg, away_xg, is_result]
+      - method: read_team_match_stats
+        enabled: true
+        note: "gleicher Payload wie read_schedule, kein Extra-Request"
+        fields: [league, season, game, game_id, date]
+      - method: read_player_season_stats
+        enabled: true
+        note: "gleicher Payload wie read_schedule, kein Extra-Request"
+        fields: [league, season, team, player, player_id, position, matches, minutes, goals, xg, np_goals, np_xg, assists, xa, shots, key_passes, xg_chain, xg_buildup]
+      - method: read_player_match_stats
+        enabled: false
+        note: "1 Request pro Spiel"
+        fields: [league, season, game, team, player]
+      - method: read_shot_events
+        enabled: false
+        note: "1 Request pro Spiel"
+        fields: [league, season, game, team, player]
+
+  sofascore:
+    kind: soccerdata
+    reader_class: Sofascore
+    cache_dir: Sofascore
+    throttle_seconds: 1.0
+    requires_browser: false
+    budget: sofascore
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+    readers:
+      - method: read_leagues
+        enabled: true
+        fields: [league, league_id, region]
+      - method: read_seasons
+        enabled: true
+        fields: [league, season, league_id, season_id]
+      - method: read_league_table
+        enabled: true
+        fields: [league, season, team, MP, W, D, L]
+      - method: read_schedule
+        enabled: false
+        note: "~35 Requests pro Saison (rounds + je Runde); Duplikat-Bug bei Extra-Runden: drop_duplicates(game_id)"
+        fields: [league, season, game, round, week, date, home_team, away_team, home_score, away_score, game_id]
+
+  whoscored:
+    kind: soccerdata
+    reader_class: WhoScored
+    cache_dir: WhoScored
+    throttle_seconds: 5.0
+    requires_browser: true
+    budget: whoscored
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+      - GER-2. Bundesliga
+      - GER-3. Liga
+    readers:
+      - method: read_leagues
+        enabled: true
+        fields: [league, region_id, region, league_id]
+      - method: read_seasons
+        enabled: true
+        fields: [league, season, league_id, season_id]
+      - method: read_schedule
+        enabled: true
+        note: "monatsweise Fixture-JSONs, ~10-12 Requests pro Saison"
+        fields: [league, season, game, game_id, status, start_time, home_team, away_team]
+      - method: read_missing_players
+        enabled: false
+        note: "1 Request pro Spiel (Preview-Seite)"
+        fields: [league, season, game, team, player, game_id, player_id]
+      - method: read_events
+        enabled: false
+        note: "1 Request pro Spiel, 10-15s; Issue #941: Event-ID fehlt im formatierten Output, Workaround output_fmt='raw'"
+        fields: [league, season, game, game_id, period, minute, second]
+
+  sofifa:
+    kind: soccerdata
+    reader_class: SoFIFA
+    cache_dir: SoFIFA
+    throttle_seconds: 3.0
+    requires_browser: true
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+    readers:
+      - method: read_leagues
+        enabled: true
+        fields: [league, league_id]
+      - method: read_versions
+        enabled: true
+        fields: [version_id, fifa_edition, update]
+      - method: read_teams
+        enabled: true
+        fields: [team_id, team, league, fifa_edition, update]
+      - method: read_team_ratings
+        enabled: true
+        note: "FC 24/25/26: nur noch 8 von 23 Rating-Spalten gefuellt (EA hat Taktik-Attribute entfernt)"
+        fields: [league, team, overall, attack, midfield, defence, transfer_budget]
+      - method: read_players
+        enabled: false
+        note: "1 Request pro Team und Version"
+        fields: [player_id, player, team, league, fifa_edition]
+      - method: read_player_ratings
+        enabled: false
+        note: "1 Request pro Spieler und Version (Big-5 komplett ~3000 Seiten); hl=en-US Pflicht (Lokalisierungs-Falle)"
+        fields: [player, fifa_edition, update, overallrating, potential]
+
+  matchhistory:
+    kind: soccerdata
+    reader_class: MatchHistory
+    cache_dir: MatchHistory
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+      - GER-2. Bundesliga
+    readers:
+      - method: read_games
+        enabled: true
+        note: "Katalog: HTTP-Client aktuell 503-geblockt (Cloudflare), Workaround = Cache-Seeding mit Browser-UA (Betriebsthema)"
+        fields: [league, season, game, date, home_team, away_team, FTHG, FTAG, FTR, HTHG, HTAG, HS, AS, HST, AST, HF, AF, HC, AC, HY, AY, HR, AR, B365H]
+
+  statsbomb:
+    kind: statsbomb
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+    readers:
+      - method: competitions
+        enabled: true
+        note: "Open Data lokal spiegeln (git clone statsbomb/open-data) statt requests_cache zu vertrauen"
+        fields: [competition_id, season_id, country_name, competition_name, competition_gender]
+      - method: matches
+        enabled: true
+        note: "aus lokalem Spiegel; Bundesliga-Abdeckung nur Bayer Leverkusen (je 34 Spiele)"
+        fields: [match_id, match_date, kick_off, home_score, away_score, match_status, match_status_360]
+      - method: events
+        enabled: false
+        note: "~3300-3900 Events pro Spiel, nur gezielt aus dem Spiegel"
+        fields: [id, index, period, timestamp, minute, second, type]
+      - method: lineups
+        enabled: false
+        fields: [player_id, player_name, jersey_number, country, positions]
+
+  transfermarkt:
+    kind: transfermarkt
+    throttle_seconds: 1.5
+    requires_browser: false
+    budget: transfermarkt_api
+    leagues:
+      - ENG-Premier League
+      - ESP-La Liga
+      - GER-Bundesliga
+      - ITA-Serie A
+      - FRA-Ligue 1
+    # Datenpfad: dcaribou/transfermarkt-datasets (CC0), Kaggle Version 671 /
+    # R2-DuckDB, Datenstand 2026-06-28. competition_id-Mapping der Ziel-Ligen:
+    # GB1, ES1, L1, IT1, FR1. 2./3. Bundesliga nur via transfermarkt-api (L2/L3),
+    # deren Self-Hosting deferred ist.
+    competition_ids:
+      ENG-Premier League: GB1
+      ESP-La Liga: ES1
+      GER-Bundesliga: L1
+      ITA-Serie A: IT1
+      FRA-Ligue 1: FR1
+    readers:
+      - method: games
+        enabled: true
+        fields: [game_id, competition_id, season, round, date, home_club_id, away_club_id]
+      - method: players
+        enabled: true
+        fields: [player_id, name, last_season, current_club_id, player_code]
+      - method: player_valuations
+        enabled: true
+        fields: [player_id, date, market_value_in_eur, current_club_id]
+      - method: transfers
+        enabled: true
+        fields: [player_id, transfer_date, transfer_season, from_club_id, to_club_id]
+      - method: appearances
+        enabled: true
+        fields: [appearance_id, game_id, player_id, player_club_id, date]
+      - method: game_lineups
+        enabled: true
+        fields: [game_lineups_id, date, game_id, player_id, club_id, type]
+      - method: game_events
+        enabled: true
+        fields: [game_event_id, date, game_id, minute, type, club_id]
+      - method: clubs
+        enabled: true
+        fields: [club_id, club_code, name, domestic_competition_id, squad_size, average_age]
+      - method: competitions
+        enabled: true
+        fields: [competition_id, competition_code, name, sub_type, type, country_name]
+
+  reep:
+    kind: reep
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues: []
+    # Entitaeten-Register, nicht ligagebunden. CSVs mit dtype=str,
+    # keep_default_na=False laden (fuehrende Nullen, leere Strings gewollt).
+    readers:
+      - method: people
+        enabled: true
+        fields: [reep_id, key_wikidata, type, name, date_of_birth, nationality, key_transfermarkt, key_fbref, key_sofascore, key_opta, key_espn]
+      - method: teams
+        enabled: true
+        fields: [reep_id, key_wikidata, name, country, key_transfermarkt, key_clubelo]
+      - method: competitions
+        enabled: true
+        fields: [reep_id, key_wikidata, name, key_transfermarkt, key_fbref, key_opta]
+      - method: seasons
+        enabled: true
+        fields: [reep_id, key_wikidata, name, competition_reep_id]
+      - method: names
+        enabled: true
+        fields: [reep_id, key_wikidata, name, alias]
+
+  ergaenzung:
+    kind: ergaenzung
+    throttle_seconds: 1.0
+    requires_browser: false
+    leagues: []
+    # Open-Meteo (Wetter), GDELT (429-geblockt, nur doku), Google News RSS,
+    # kicker RSS, Sportschau RSS. Query-/koordinatenbasiert, kein Liga-Konzept.
+    readers:
+      - method: open_meteo_geocoding
+        enabled: true
+        fields: [id, name, latitude, longitude, country_code]
+      - method: open_meteo_archive
+        enabled: true
+        fields: [latitude, longitude, time, temperature_2m, precipitation, wind_speed_10m]
+      - method: kicker_rss
+        enabled: true
+        fields: [title, link, pub_date, category]
+      - method: sportschau_rss
+        enabled: true
+        fields: [title, link, pub_date]
+      - method: google_news_rss
+        enabled: true
+        fields: [title, link, pub_date, source]
+      - method: gdelt_doc
+        enabled: false
+        note: "Katalog: durchgehend HTTP 429 von dieser IP, max 1 Request/5s, nur doku-verifiziert"
+        fields: [url, title, seendate, domain, language]

@@ -1,0 +1,127 @@
+{
+  "coverage": {
+    "combinations": 31,
+    "fehlt": 0,
+    "rows": 247,
+    "teilweise": 25,
+    "voll": 6
+  },
+  "cutoff_utc": "2026-07-12T01:12:12.999048+00:00",
+  "dq": {
+    "findings": {
+      "kritisch": 0,
+      "unkritisch": 0
+    },
+    "gate": "bestanden",
+    "scope": [
+      {
+        "check_type": "duplicates",
+        "reason": null,
+        "status": "geprueft",
+        "target": "meta.coverage"
+      },
+      {
+        "check_type": "minutes_sum",
+        "reason": "Tabelle stats.player_season_stats existiert im Snapshot nicht.",
+        "status": "nicht_anwendbar",
+        "target": "stats.player_season_stats.minutes"
+      },
+      {
+        "check_type": "null_semantics",
+        "reason": "Tabelle stats.player_season_stats existiert im Snapshot nicht.",
+        "status": "nicht_anwendbar",
+        "target": "stats.player_season_stats.minutes"
+      },
+      {
+        "check_type": "outliers",
+        "reason": null,
+        "status": "geprueft",
+        "target": "meta.coverage.fill_rate"
+      }
+    ]
+  },
+  "parameters": {
+    "coverage": {
+      "teilweise": 0.3,
+      "voll": 0.9
+    },
+    "dq": {
+      "duplicates": {
+        "max_duplicates": 0,
+        "severity": "kritisch",
+        "targets": [
+          {
+            "key_columns": [
+              "source",
+              "league",
+              "season",
+              "reader",
+              "field"
+            ],
+            "table": "meta.coverage"
+          }
+        ]
+      },
+      "minutes_sum": {
+        "severity": "unkritisch",
+        "targets": [
+          {
+            "max_minutes": 6000,
+            "min_minutes": 0,
+            "minutes_column": "minutes",
+            "player_column": "player_id",
+            "season_column": "season",
+            "table": "stats.player_season_stats"
+          }
+        ]
+      },
+      "null_semantics": {
+        "severity": "unkritisch",
+        "targets": [
+          {
+            "column": "minutes",
+            "max_zero_share": 0.25,
+            "table": "stats.player_season_stats"
+          }
+        ]
+      },
+      "outliers": {
+        "severity": "unkritisch",
+        "targets": [
+          {
+            "column": "fill_rate",
+            "max": 1.0,
+            "min": 0.0,
+            "severity": "kritisch",
+            "table": "meta.coverage"
+          }
+        ]
+      }
+    },
+    "snapshot_keep_last": 5
+  },
+  "schema_version": 1,
+  "snapshot_id": "0004_20260712",
+  "sources": [
+    {
+      "coverage_rows": 240,
+      "cutoff_utc": "2026-07-11T22:44:14.057251+00:00",
+      "source": "clubelo"
+    },
+    {
+      "coverage_rows": 7,
+      "cutoff_utc": "2026-07-11T22:02:14.547625+00:00",
+      "source": "espn"
+    },
+    {
+      "coverage_rows": 0,
+      "cutoff_utc": "2026-07-11T22:03:57.251685+00:00",
+      "source": "sofascore"
+    },
+    {
+      "coverage_rows": 0,
+      "cutoff_utc": "2026-07-11T22:04:23.152666+00:00",
+      "source": "transfermarkt"
+    }
+  ]
+}

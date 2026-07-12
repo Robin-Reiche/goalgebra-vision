@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector · Key Screen: Daten</title>
+<style>
+/* ============================================================
+   KEY SCREEN · DATEN-BEREICH (Surface 10)
+   ------------------------------------------------------------
+   Regierende Spine-Sektionen (was ein Reviewer hier prüft):
+
+   EXPERIENCE.md
+   · Foundation: das Datenfundament (Reports, Datenstand,
+     Mapping-Qualität) ist sichtbarer Teil der Navigation,
+     keine versteckte Admin-Ecke. Offline aus dem Snapshot,
+     nur der Refresh braucht Internet
+   · IA: Surface 10 (Daten), erreichbar über Sidebar und
+     Datenstand-Chip. Kein Bereich ist Sackgasse: Einstiegs-
+     karten führen zu Rating-Validierung (hier) und
+     Vorhersage-Kalibrierung (Bereich Vorhersagen)
+   · Component Patterns: "Prüf-Queue" (bestätigen, ablehnen,
+     manuell zuordnen, Quellenwerte je Fall nebeneinander,
+     jede Aktion wirkt sofort und ist im Mapping-Report
+     nachvollziehbar), "Refresh je Quelle" (nutzergesteuerter
+     Auslöser, Fortschritt je Quelle, Erfolg/Fehlschlag je
+     Quelle protokolliert, Datenstand-Chip aktualisiert)
+   · State Patterns: "Quell-Ausfall" (Panel-Degradation statt
+     Seitenausfall, Lauf bricht nicht ab)
+   · Voice: "Für diese Liga nicht verfügbar", Lücken erklären
+     statt leer brechen, keine Fehlermeldungen für Datenlage
+   · Datenehrlichkeit Punkt 4 (Baselines und Validierung sind
+     Produkt: Rating-Validierungs-Report wohnt im Daten-Bereich,
+     Modell-Report im Vorhersagen-Bereich), Punkt 7 (Datenstand
+     immer greifbar), Punkt 8 (Lücken erklären statt füllen)
+   · Accessibility: Prüf-Queue-Entscheidungen tastaturbedienbar,
+     "Saved"-Momente per aria-live (statisch nicht darstellbar,
+     im Footnote dokumentiert)
+
+   DESIGN.md
+   · colors: Flächen-Leiter Dark, text-muted #868B94, Akzent nur
+     funktional (Fortschritt, Konfidenz-Balken), Status-Rollen
+     an der Skala (Fehlschlag = r-bad via shadcn-Mapping
+     destructive, Datentiefe: Basis = r-low-Tint)
+   · typography: body 13px, heading-page, heading-panel,
+     label-micro (Mono-Uppercase-Strukturanker), num (Mono +
+     tabular-nums, rechtsbündig in Tabellen)
+   · components: sidebar (216px, 1:1 aus nav-sidebar.html),
+     topbar, panel, table, tag (basis, gestricheltes Mono-Tag
+     für Fehlendes), Fortschrittsbalken (Akzent auf recess-
+     Track, Mono-Wert daneben), Werkzeug-Buttons (Mono auf
+     recess mit hairline-strong)
+   · Elevation: Hairlines statt Schatten · Shapes: Radius-Band
+     4 bis 10px, Pills nur Filter-Chips
+
+   App-Shell und Icon-Set 1:1 aus .working/nav-sidebar.html,
+   Komponentenformen aus .working/direction-fusion.html.
+   Dark-Theme (Default). Kein JS, keine Netzwerk-Requests.
+   ============================================================ */
+
+:root{
+  --floor:#08090A;
+  --s1:#0E0F12;
+  --s2:#14161A;
+  --s3:#1B1E24;
+  --recess:#1B1E24;
+  --line:#FFFFFF12;
+  --line2:#FFFFFF1F;
+  --tx:#E4E5E9;
+  --tx2:#8A8F98;
+  --tx3:#868B94;
+  --acc:#5E6AD2;
+  --acc-text:#A9B2F0;
+  --r-none:#A4A9B3;
+  --r-bad:#DC0C00;
+  --r-bad-text:#F4594E;
+  --r-low:#ED7E07;
+  --r-low-text:#ED7E07;
+  --r-mid:#D9AF00;
+  --r-mid-text:#D9AF00;
+  --r-good:#00C424;
+  --r-good-text:#00C424;
+  --r-vgood:#00ADC4;
+  --r-vgood-text:#00ADC4;
+  --r-top:#374DF5;
+  --r-top-text:#8FA0FF;
+  --exp:var(--r-mid);
+  --exp-text:var(--r-mid-text);
+  --live:var(--r-bad);
+  --live-text:var(--r-bad-text);
+  --hit:var(--r-good);
+  --hit-text:var(--r-good-text);
+  --sans:"Inter Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--floor);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  padding:48px 40px 96px;
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+svg{display:block}
+
+/* ---------- Dokument-Rahmen (Meta, nicht Teil des Systems) ---------- */
+.intro{max-width:1280px;margin:0 auto 32px}
+.intro .kicker{
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--acc-text);margin-bottom:10px;
+}
+.intro h1{font-size:26px;font-weight:600;letter-spacing:-0.02em;margin-bottom:12px}
+.intro p{color:var(--tx2);max-width:900px;font-size:14px}
+.section-label{
+  max-width:1280px;margin:44px auto 14px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--tx3);
+}
+.stage{
+  max-width:1280px;margin:0 auto;
+  background:var(--floor);
+  border:1px solid var(--line2);border-radius:12px;
+  padding:24px;overflow-x:auto;
+}
+.footnote{max-width:1280px;margin:40px auto 0;color:var(--tx3);font-size:11.5px;line-height:1.6}
+.footnote b{color:var(--tx2);font-weight:500}
+
+/* ---------- Browser-Frame ---------- */
+.browser{
+  background:var(--s1);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  overflow:hidden;
+}
+.browser.hero{width:1176px}
+.chrome{
+  display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;
+  background:var(--s2);
+  border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:var(--s3);border:1px solid var(--line2)}
+.urlbar{
+  flex:0 0 auto;margin-left:8px;
+  font-family:var(--mono);font-size:11px;color:var(--tx3);
+  background:var(--s1);border:1px solid var(--line);
+  border-radius:5px;padding:3px 12px;
+}
+
+/* ---------- App-Shell: Sidebar (216px) + Main ---------- */
+.app{display:grid;grid-template-columns:216px 1fr;background:var(--s1);min-height:560px}
+.sidebar{
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--line);
+  background:var(--s1);
+  padding:14px 10px 12px;
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;letter-spacing:-0.01em;padding:0 10px 14px}
+.brand .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  display:inline-block;position:relative;flex:0 0 auto;
+}
+.brand .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#f2f3f7;transform:rotate(-45deg);border-radius:1px;
+}
+.snav{display:flex;flex-direction:column;gap:2px}
+.snav a{
+  display:flex;align-items:center;gap:10px;
+  color:var(--tx2);text-decoration:none;font-size:12.5px;letter-spacing:-0.01em;
+  padding:6px 10px;border-radius:6px;
+}
+.snav a svg{width:16px;height:16px;flex:0 0 auto}
+.snav a:hover{background:var(--recess);color:var(--tx)}
+.snav a.active{background:var(--recess);color:var(--tx)}
+.snav a.active svg{color:var(--acc-text)}
+.sfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.snapshot{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  border:1px solid var(--line);border-radius:5px;padding:5px 9px;line-height:1.5;
+}
+.snapshot .k{text-transform:uppercase;letter-spacing:0.07em;font-size:9px}
+.snapshot b{color:var(--tx2);font-weight:500;display:block}
+.ttoggle{
+  display:flex;gap:2px;width:max-content;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;padding:2px;
+}
+.ttoggle button{
+  display:flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  background:transparent;border:1px solid transparent;border-radius:4px;
+  padding:3px 8px;cursor:pointer;
+}
+.ttoggle button svg{width:12px;height:12px}
+.ttoggle button.on{background:var(--s2);color:var(--tx);border-color:var(--line2)}
+
+/* ---------- Topbar mit globaler Suche ---------- */
+.topbar{
+  display:flex;align-items:center;gap:14px;
+  height:46px;padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:var(--s1);
+}
+.search{
+  display:flex;align-items:center;gap:8px;
+  flex:0 1 400px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;color:var(--tx3);font-size:12px;cursor:text;
+}
+.search svg{width:14px;height:14px;flex:0 0 auto}
+.search .kbd{
+  margin-left:auto;font-family:var(--mono);font-size:9.5px;
+  border:1px solid var(--line2);border-radius:4px;padding:1px 5px;color:var(--tx3);
+}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.refbtn{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx);
+  background:var(--recess);border:1px solid var(--line2);
+  border-radius:5px;padding:3px 9px;cursor:pointer;white-space:nowrap;
+}
+.refbtn:hover{border-color:var(--tx3)}
+
+/* ---------- Seitenkopf + Grid ---------- */
+.content{padding:16px 20px 22px;background:var(--s1)}
+.pagehead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pagehead h2{font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.pagehead .sub{flex-basis:100%;font-size:11.5px;color:var(--tx3);margin-top:1px}
+.pgrid{display:grid;grid-template-columns:1fr 316px;gap:14px;margin-top:14px;align-items:start}
+.pcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* ---------- Panels ---------- */
+.panel{
+  background:var(--s2);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.panel .phead{
+  display:flex;align-items:baseline;gap:10px;
+  padding:11px 14px 9px;
+  border-bottom:1px solid var(--line);
+}
+.panel .phead h3{font-size:12.5px;font-weight:600;letter-spacing:-0.01em}
+.panel .phead .sub{font-size:11px;color:var(--tx3)}
+.panel .pbody{padding:14px}
+.secfoot{
+  padding:9px 14px;border-top:1px solid var(--line);
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  display:flex;gap:14px;flex-wrap:wrap;
+}
+.fnote{font-size:10.5px;color:var(--tx3);margin-top:12px;line-height:1.45}
+
+/* ---------- Tags und Status ---------- */
+.tag{
+  font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;
+  padding:2px 7px;border-radius:4px;border:1px solid var(--line2);color:var(--tx2);
+  white-space:nowrap;
+}
+.tag.basis{
+  color:var(--r-low-text);
+  border-color:color-mix(in srgb,var(--r-low) 40%,transparent);
+  background:color-mix(in srgb,var(--r-low) 8%,transparent);
+}
+.tag.st-run{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 45%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+.tag.st-fail{
+  color:var(--r-bad-text);
+  border-color:color-mix(in srgb,var(--r-bad) 35%,transparent);
+  background:color-mix(in srgb,var(--r-bad) 10%,transparent);
+}
+.miss{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  border:1px dashed var(--line2);border-radius:4px;padding:1px 6px;white-space:nowrap;
+}
+
+/* ---------- Tabellen ---------- */
+table{width:100%;border-collapse:collapse}
+th{
+  text-align:left;font-family:var(--mono);font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;
+  padding:0 8px 7px;border-bottom:1px solid var(--line);
+}
+th.r,td.r{text-align:right}
+td{
+  padding:6px 8px;font-size:12px;color:var(--tx);
+  border-bottom:1px solid var(--line);vertical-align:top;
+}
+tr:last-child td{border-bottom:none}
+td .mut{color:var(--tx3)}
+td .sub2{display:block;font-size:10.5px;color:var(--tx3);margin-top:1px}
+td .fail{color:var(--r-bad-text)}
+.grouprow td{
+  font-family:var(--mono);font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.08em;padding:9px 8px 5px;
+}
+
+/* ---------- Coverage-Zellen (Zweikanal: Wort ist der Träger) ---------- */
+.cv-full{font-family:var(--mono);font-size:11px;color:var(--tx)}
+.cv-part{font-family:var(--mono);font-size:11px;color:var(--tx2)}
+
+/* ---------- Mapping: Kennzahlen ---------- */
+.statgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.stat{
+  background:var(--s1);border:1px solid var(--line);border-radius:6px;
+  padding:9px 11px;
+}
+.stat .sk{
+  font-family:var(--mono);font-size:9.5px;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;display:block;
+}
+.stat .sv{
+  font-family:var(--mono);font-variant-numeric:tabular-nums;
+  font-size:16px;font-weight:600;letter-spacing:-0.02em;color:var(--tx);
+  display:block;margin-top:2px;
+}
+
+/* ---------- Prüf-Queue ---------- */
+.qhead{
+  font-family:var(--mono);font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;margin:16px 0 8px;
+}
+.case{
+  border:1px solid var(--line);border-radius:7px;background:var(--s1);
+  margin-bottom:10px;overflow:hidden;
+}
+.case:last-of-type{margin-bottom:0}
+.casehead{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:9px 12px;border-bottom:1px solid var(--line);
+}
+.casehead .cid{font-family:var(--mono);font-size:10px;color:var(--tx3)}
+.casehead .creason{font-size:11.5px;color:var(--tx2)}
+.conf{display:flex;align-items:center;gap:8px;margin-left:auto}
+.conf .k{font-family:var(--mono);font-size:9.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:0.07em}
+.conf .track{width:64px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto}
+.conf .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.conf .num{font-size:11px;color:var(--tx)}
+.casegrid{width:100%;border-collapse:collapse}
+.casegrid th{
+  padding:7px 12px 5px;border-bottom:1px solid var(--line);
+}
+.casegrid td{
+  padding:5px 12px;font-size:12px;border-bottom:1px solid var(--line);
+}
+.casegrid tr:last-child td{border-bottom:none}
+.casegrid .fk{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;width:96px;
+}
+.dev{border-bottom:1px dashed var(--line2)}
+.devnote{font-family:var(--mono);font-size:9.5px;color:var(--tx3);margin-left:6px;white-space:nowrap}
+.caseact{
+  display:flex;align-items:center;gap:8px;
+  padding:9px 12px;border-top:1px solid var(--line);
+}
+.caseact .note{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--tx3)}
+
+/* ---------- Refresh-Protokoll (Seitenspalte) ---------- */
+.runhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.runhead .rt{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--tx)}
+.runhead .rs{font-family:var(--mono);font-size:10px;color:var(--tx3)}
+.runhead .rs.fail{color:var(--r-bad-text)}
+.runlines{margin-top:8px;display:flex;flex-direction:column}
+.runline{
+  display:flex;align-items:baseline;gap:8px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx2);
+  padding:4px 0;border-bottom:1px solid var(--line);
+}
+.runline:last-child{border-bottom:none}
+.runline .q{color:var(--tx)}
+.runline .v{margin-left:auto;color:var(--tx3);font-variant-numeric:tabular-nums;text-align:right}
+.runline.fail .q{color:var(--r-bad-text)}
+.runline.fail .v{color:var(--r-bad-text)}
+.oldrun{
+  display:flex;align-items:baseline;gap:8px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  padding:7px 0;border-top:1px solid var(--line);margin-top:8px;
+}
+.oldrun .rt{color:var(--tx2);font-variant-numeric:tabular-nums}
+.oldrun .v{margin-left:auto}
+
+/* ---------- Modell-Report-Einstiegskarten ---------- */
+.kv{display:flex;flex-direction:column;gap:8px}
+.kvrow{display:flex;align-items:center;gap:10px;font-size:12px}
+.kvrow .k{color:var(--tx2)}
+.kvrow .v{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--tx)}
+.kvrow .v .dim{color:var(--tx3)}
+.cardact{margin-top:12px;display:flex;align-items:center;gap:10px}
+.cardact .whither{font-family:var(--mono);font-size:10px;color:var(--tx3)}
+
+/* ---------- Refresh-Lauf (Alternate) ---------- */
+.pipe{width:680px}
+.progrow{display:flex;align-items:center;gap:10px}
+.progrow .k{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;flex:0 0 auto;
+}
+.progrow .track{flex:1;height:6px;border-radius:3px;background:var(--recess);overflow:hidden}
+.progrow .track i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+.progrow .num{font-size:11px;color:var(--tx)}
+.srcrows{margin-top:12px;display:flex;flex-direction:column}
+.srcrow{
+  display:flex;align-items:center;gap:10px;
+  padding:7px 2px;border-bottom:1px solid var(--line);
+  font-size:12px;
+}
+.srcrow:last-child{border-bottom:none}
+.srcrow .sname{color:var(--tx);flex:0 0 148px}
+.srcrow.todo .sname{color:var(--tx3)}
+.srcrow .smeta{font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+.srcrow .sstat{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--tx2);text-align:right}
+.srcrow .sstat.run{color:var(--acc-text)}
+.srcrow.todo .sstat{color:var(--tx3)}
+.srcrow.fail .sstat{color:var(--r-bad-text)}
+.srcrow .track{width:88px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto;margin-left:auto}
+.srcrow .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.srcrow .track + .sstat{margin-left:0}
+.failline{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:2px 0 4px;padding:7px 10px;
+  border:1px solid color-mix(in srgb,var(--r-bad) 35%,transparent);
+  background:color-mix(in srgb,var(--r-bad) 8%,transparent);
+  border-radius:6px;
+}
+.failline .ft{font-size:11.5px;color:var(--r-bad-text)}
+.failline .fd{font-size:11px;color:var(--tx2)}
+.pipefoot{
+  display:flex;align-items:flex-start;gap:14px;
+  padding:11px 14px;border-top:1px solid var(--line);
+}
+.pipefoot .note{font-size:10.5px;color:var(--tx3);line-height:1.45}
+</style>
+</head>
+<body>
+
+<!-- ================= RATIONALE ================= -->
+<div class="intro">
+  <div class="kicker">Key Screen · Daten · Surface 10</div>
+  <h1>Daten-Bereich: Datenstand, Coverage, Prüf-Queue, Reports</h1>
+  <p>Das Datenfundament als sichtbarer Teil des Produkts, keine versteckte Admin-Ecke: Datenstand je Quelle mit Refresh-Auslöser, der Coverage-Report als Ligen-mal-Statistik-Tiefe-Matrix mit erklärter Lücken-Kennzeichnung, der Mapping-Report mit bedienbarer Prüf-Queue (Quellenwerte je Fall nebeneinander, bestätigen, ablehnen, manuell zuordnen), das Refresh-Protokoll und die Einstiegskarten zu Rating-Validierung und Vorhersage-Kalibrierung. Als load-bearing Alternate: der laufende Refresh mit Fortschritt je Quelle, in dem der Ausfall einer Quelle den Lauf nicht abbricht, sondern nur die betroffenen Panels degradiert. App-Shell und Token unverändert aus nav-sidebar.html und DESIGN.md.</p>
+</div>
+
+<!-- ================= CANONICAL: DATEN-BEREICH ================= -->
+<div class="section-label">Canonical · Daten-Bereich: Datenstand je Quelle, Coverage, Mapping mit Prüf-Queue, Protokoll, Report-Einstiege · Theme Dark (Default)</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/daten</div>
+    </div>
+
+    <div class="app">
+
+      <!-- Sidebar (1:1 aus nav-sidebar.html, aktiv: Daten) -->
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main -->
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+          <div class="right">
+            <button type="button" class="refbtn">Refresh</button>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="pagehead">
+            <h2>Daten</h2>
+            <div class="sub">Datenstand, Coverage- und Mapping-Reports, Prüf-Queue und Refresh · die App läuft vollständig aus dem versionierten Snapshot</div>
+          </div>
+
+          <div class="pgrid">
+            <div class="pcol">
+
+              <!-- Datenstand je Quelle -->
+              <div class="panel">
+                <div class="phead">
+                  <h3>Datenstand je Quelle</h3>
+                  <span class="sub">Stichtag je Quelle · Aktualisierung nur auf Anstoß</span>
+                  <button type="button" class="refbtn" style="margin-left:auto">Refresh starten</button>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Quelle</th>
+                      <th>Inhalte</th>
+                      <th>Abdeckung</th>
+                      <th class="r">Stichtag</th>
+                      <th class="r">Letzter Lauf</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Sofascore</td>
+                      <td class="mut">Spiele, Aufstellungen, Match-Ratings</td>
+                      <td class="mut">Big-5 ab 2015/16 · 2. BL/3. Liga ab 2020/21</td>
+                      <td class="r num">10.07.2026 · 06:05</td>
+                      <td class="r num">Erfolg</td>
+                    </tr>
+                    <tr>
+                      <td>Transfermarkt</td>
+                      <td class="mut">Marktwerte, Transfers, Bio</td>
+                      <td class="mut">alle abgedeckten Ligen</td>
+                      <td class="r num">10.07.2026 · 06:07</td>
+                      <td class="r num">Erfolg</td>
+                    </tr>
+                    <tr>
+                      <td>FBref</td>
+                      <td class="mut">Saison-Statistiken<span class="sub2">Advanced-Statistiken seit 01/2026 entfallen</span></td>
+                      <td class="mut">Big-5 + 2. Bundesliga</td>
+                      <td class="r num">10.07.2026 · 06:09</td>
+                      <td class="r num">Erfolg</td>
+                    </tr>
+                    <tr>
+                      <td>Understat</td>
+                      <td class="mut">xG-Eventdaten</td>
+                      <td class="mut">nur Big-5, ab 2014/15</td>
+                      <td class="r num">10.07.2026 · 06:10</td>
+                      <td class="r num">Erfolg</td>
+                    </tr>
+                    <tr>
+                      <td>Quoten-Archiv</td>
+                      <td class="mut">1X2-Schlussquoten</td>
+                      <td class="mut">ab 1993/94</td>
+                      <td class="r num">10.07.2026 · 06:11</td>
+                      <td class="r num">Erfolg</td>
+                    </tr>
+                    <tr>
+                      <td>Open-Meteo</td>
+                      <td class="mut">Wetter zum Anpfiff<span class="sub2">Panels degradiert: Wetter im Spielkopf und in der Vorhersage-Tabelle</span></td>
+                      <td class="mut">geocodierte Stadien</td>
+                      <td class="r num">09.07.2026 · 22:40</td>
+                      <td class="r num"><span class="fail">Fehlschlag · Zeitüberschreitung</span></td>
+                    </tr>
+                    <tr>
+                      <td>News-Feeds</td>
+                      <td class="mut">Schlagzeilen, Ereignis-Tags</td>
+                      <td class="mut">deutsche und englische Quellen</td>
+                      <td class="r num">10.07.2026 · 06:12</td>
+                      <td class="r num">Erfolg</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="secfoot">
+                  <span>Nur der Refresh braucht Internet, offline bleibt der Snapshot vollständig nutzbar</span>
+                  <span style="margin-left:auto">Snapshot versioniert</span>
+                </div>
+              </div>
+
+              <!-- Coverage-Report -->
+              <div class="panel">
+                <div class="phead">
+                  <h3>Coverage-Report</h3>
+                  <span class="sub">Ligen × Statistik-Tiefe · Stand Snapshot 10.07.2026</span>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Wettbewerb</th>
+                      <th class="r">Basisdaten</th>
+                      <th class="r">SV-Rating</th>
+                      <th class="r">Eventdaten</th>
+                      <th class="r">xG</th>
+                      <th class="r">Marktwert</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="grouprow"><td colspan="6">Big-5-Erstligen</td></tr>
+                    <tr>
+                      <td>Bundesliga</td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr>
+                      <td>Premier League</td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr>
+                      <td>La Liga</td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr>
+                      <td>Serie A</td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr>
+                      <td>Ligue 1</td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr class="grouprow"><td colspan="6">Deutsche Ligen</td></tr>
+                    <tr>
+                      <td>2. Bundesliga</td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-part">teilweise</span></td>
+                      <td class="r"><span class="cv-part">teilweise</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr>
+                      <td>3. Liga <span class="tag basis" style="margin-left:6px;font-size:9px">Datentiefe: Basis</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                      <td class="r"><span class="miss">fehlt</span></td>
+                      <td class="r"><span class="miss">fehlt</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                    <tr>
+                      <td>Regionalliga <span class="tag basis" style="margin-left:6px;font-size:9px">Datentiefe: Basis</span></td>
+                      <td class="r"><span class="cv-part">teilweise</span></td>
+                      <td class="r"><span class="cv-part">teilweise</span></td>
+                      <td class="r"><span class="miss">fehlt</span></td>
+                      <td class="r"><span class="miss">fehlt</span></td>
+                      <td class="r"><span class="cv-full">voll</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="secfoot">
+                  <span>voll = alle Felder · teilweise = reduzierter Feldumfang, im Profil gekennzeichnet · fehlt = für diese Liga nicht verfügbar, im Profil als Gapbox erklärt</span>
+                </div>
+              </div>
+
+              <!-- Mapping-Report mit Prüf-Queue -->
+              <div class="panel">
+                <div class="phead">
+                  <h3>Mapping-Report</h3>
+                  <span class="sub">Entity Resolution über 4 ID-Quellen · unsichere Fälle werden als unmatched geführt statt geraten</span>
+                </div>
+                <div class="pbody">
+
+                  <div class="statgrid">
+                    <div class="stat"><span class="sk">Verknüpfte Spieler-IDs</span><span class="sv">14.812</span></div>
+                    <div class="stat"><span class="sk">Automatisch</span><span class="sv">96,4&nbsp;%</span></div>
+                    <div class="stat"><span class="sk">Offene Fälle</span><span class="sv">38</span></div>
+                    <div class="stat"><span class="sk">Unmatched</span><span class="sv">121</span></div>
+                  </div>
+
+                  <div class="qhead">Prüf-Queue · 38 offene Fälle</div>
+
+                  <!-- Fall 1: Namensschreibweise -->
+                  <div class="case">
+                    <div class="casehead">
+                      <span class="cid num">#0417</span>
+                      <span class="creason">Namensschreibweise weicht zwischen den Quellen ab</span>
+                      <span class="conf"><span class="k">Übereinstimmung</span><span class="track"><i style="width:87%"></i></span><span class="num">87&nbsp;%</span></span>
+                    </div>
+                    <table class="casegrid">
+                      <thead>
+                        <tr>
+                          <th class="fk">Feld</th>
+                          <th>Transfermarkt</th>
+                          <th>FBref</th>
+                          <th>Sofascore</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td class="fk">Name</td>
+                          <td>Yannik Schreiber</td>
+                          <td><span class="dev">Yannick Schreiber</span><span class="devnote">weicht ab</span></td>
+                          <td>Yannik Schreiber</td>
+                        </tr>
+                        <tr>
+                          <td class="fk">Geburtsdatum</td>
+                          <td class="num">14.03.2003</td>
+                          <td class="num">14.03.2003</td>
+                          <td class="num">14.03.2003</td>
+                        </tr>
+                        <tr>
+                          <td class="fk">Verein</td>
+                          <td>SC Paderborn 07</td>
+                          <td>Paderborn</td>
+                          <td>SC Paderborn 07</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div class="caseact">
+                      <button type="button" class="refbtn">Bestätigen</button>
+                      <button type="button" class="refbtn">Ablehnen</button>
+                      <button type="button" class="refbtn">Manuell zuordnen</button>
+                      <span class="note">Entscheidung wirkt sofort</span>
+                    </div>
+                  </div>
+
+                  <!-- Fall 2: Geburtsdatum vertauscht, Diakritik, FBref ohne 3. Liga -->
+                  <div class="case">
+                    <div class="casehead">
+                      <span class="cid num">#0423</span>
+                      <span class="creason">Geburtsdatum Tag/Monat vertauscht · Diakritik im Namen</span>
+                      <span class="conf"><span class="k">Übereinstimmung</span><span class="track"><i style="width:71%"></i></span><span class="num">71&nbsp;%</span></span>
+                    </div>
+                    <table class="casegrid">
+                      <thead>
+                        <tr>
+                          <th class="fk">Feld</th>
+                          <th>Transfermarkt</th>
+                          <th>FBref</th>
+                          <th>Sofascore</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td class="fk">Name</td>
+                          <td><span class="dev">Nikola Djuric</span><span class="devnote">weicht ab</span></td>
+                          <td><span class="miss">Liga nicht abgedeckt</span></td>
+                          <td>Nikola Đurić</td>
+                        </tr>
+                        <tr>
+                          <td class="fk">Geburtsdatum</td>
+                          <td class="num"><span class="dev">08.07.1999</span><span class="devnote">weicht ab</span></td>
+                          <td><span class="miss">Liga nicht abgedeckt</span></td>
+                          <td class="num"><span class="dev">07.08.1999</span><span class="devnote">weicht ab</span></td>
+                        </tr>
+                        <tr>
+                          <td class="fk">Verein</td>
+                          <td>F.C. Hansa Rostock</td>
+                          <td><span class="miss">Liga nicht abgedeckt</span></td>
+                          <td>Hansa Rostock</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div class="caseact">
+                      <button type="button" class="refbtn">Bestätigen</button>
+                      <button type="button" class="refbtn">Ablehnen</button>
+                      <button type="button" class="refbtn">Manuell zuordnen</button>
+                      <span class="note">Entscheidung wirkt sofort</span>
+                    </div>
+                  </div>
+
+                </div>
+                <div class="secfoot">
+                  <span>36 weitere offene Fälle</span>
+                  <span style="margin-left:auto">Jede Entscheidung ist im Mapping-Report nachvollziehbar</span>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Seitenspalte: Reports + Protokoll -->
+            <div class="pcol">
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Rating-Validierung</h3>
+                  <span class="sub" style="margin-left:auto">Report</span>
+                </div>
+                <div class="pbody">
+                  <div class="kv">
+                    <div class="kvrow"><span class="k">Spearman-Korrelation</span><span class="v">0,81 <span class="dim">vs. Profi-Ratings</span></span></div>
+                    <div class="kvrow"><span class="k">Stichprobe</span><span class="v">1.842 <span class="dim">Spieler-Saisons</span></span></div>
+                    <div class="kvrow"><span class="k">Saisons</span><span class="v">2021/22–2025/26</span></div>
+                  </div>
+                  <div class="cardact">
+                    <button type="button" class="refbtn">Report öffnen</button>
+                  </div>
+                  <div class="fnote">SV-Rating gegen professionelle Match-Ratings validiert, Methodik und Grenzen stehen im Report.</div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Vorhersage-Kalibrierung</h3>
+                  <span class="sub" style="margin-left:auto">Report</span>
+                </div>
+                <div class="pbody">
+                  <div class="kv">
+                    <div class="kvrow"><span class="k">Trefferquote</span><span class="v">53,1&nbsp;%</span></div>
+                    <div class="kvrow"><span class="k">Brier Score</span><span class="v">0,201</span></div>
+                    <div class="kvrow"><span class="k">Quoten-Benchmark</span><span class="v">0,198 <span class="dim">Buchmacher</span></span></div>
+                  </div>
+                  <div class="cardact">
+                    <button type="button" class="refbtn">Zum Modell-Report</button>
+                    <span class="whither">im Bereich Vorhersagen</span>
+                  </div>
+                  <div class="fnote">Baselines und Kalibrierungsdiagramm im Modell-Report. Die Quoten liegen aktuell knapp vorn, das steht hier bewusst sichtbar.</div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Refresh-Protokoll</h3>
+                  <span class="sub" style="margin-left:auto">letzte Läufe</span>
+                </div>
+                <div class="pbody">
+                  <div class="runhead">
+                    <span class="rt">10.07.2026 · 06:04–06:12</span>
+                    <span class="rs fail">6/7 Quellen · Wetter fehlgeschlagen</span>
+                  </div>
+                  <div class="runlines">
+                    <div class="runline"><span class="q">Sofascore</span><span class="v">Erfolg · 146 Spiele</span></div>
+                    <div class="runline"><span class="q">Transfermarkt</span><span class="v">Erfolg · 1.204 Marktwerte</span></div>
+                    <div class="runline"><span class="q">FBref</span><span class="v">Erfolg · 8.912 Zeilen</span></div>
+                    <div class="runline"><span class="q">Understat</span><span class="v">Erfolg · 3.480 Schüsse</span></div>
+                    <div class="runline"><span class="q">Quoten-Archiv</span><span class="v">Erfolg · 96 Spiele</span></div>
+                    <div class="runline fail"><span class="q">Open-Meteo</span><span class="v">Fehlschlag · Zeitüberschreitung</span></div>
+                    <div class="runline"><span class="q">News-Feeds</span><span class="v">Erfolg · 214 Schlagzeilen</span></div>
+                  </div>
+                  <div class="oldrun"><span class="rt">09.07.2026 · 22:32–22:40</span><span class="v">7/7 Quellen erfolgreich</span></div>
+                  <div class="oldrun" style="margin-top:0"><span class="rt">06.07.2026 · 07:11–07:19</span><span class="v">7/7 Quellen erfolgreich</span></div>
+                </div>
+                <div class="secfoot">
+                  <span>Erfolg und Fehlschlag je Quelle, jeder Lauf aktualisiert den Datenstand-Chip</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ================= ALTERNATE: REFRESH LÄUFT ================= -->
+<div class="section-label">Alternate · Refresh läuft: Fortschritt je Quelle · Ausfall einer Quelle bricht den Lauf nicht ab</div>
+<div class="stage">
+
+  <div class="panel pipe">
+    <div class="phead">
+      <h3>Refresh läuft</h3>
+      <span class="tag st-run">läuft</span>
+      <span class="sub" style="margin-left:auto">gestartet 10.07.2026 · 14:32 · nutzergesteuert</span>
+    </div>
+    <div class="pbody">
+      <div class="progrow">
+        <span class="k">Gesamt</span>
+        <span class="track"><i style="width:41%"></i></span>
+        <span class="num">41&nbsp;%</span>
+      </div>
+      <div class="srcrows">
+        <div class="srcrow">
+          <span class="sname">Sofascore</span>
+          <span class="smeta">146 Spiele · 9.406 Zeilen</span>
+          <span class="sstat">abgeschlossen</span>
+        </div>
+        <div class="srcrow">
+          <span class="sname">Transfermarkt</span>
+          <span class="smeta">1.204 Marktwerte</span>
+          <span class="sstat">abgeschlossen</span>
+        </div>
+        <div class="srcrow fail">
+          <span class="sname">Open-Meteo</span>
+          <span class="smeta">Wetter zum Anpfiff</span>
+          <span class="sstat">fehlgeschlagen</span>
+        </div>
+        <div class="failline">
+          <span class="ft">Zeitüberschreitung nach 3 Versuchen.</span>
+          <span class="fd">Der Lauf läuft ohne diese Quelle weiter, Wetter-Panels degradieren mit Kennzeichnung.</span>
+          <button type="button" class="refbtn" style="margin-left:auto">Quelle erneut versuchen</button>
+        </div>
+        <div class="srcrow">
+          <span class="sname">FBref</span>
+          <span class="track"><i style="width:62%"></i></span>
+          <span class="sstat run">läuft · 62&nbsp;%</span>
+        </div>
+        <div class="srcrow todo">
+          <span class="sname">Understat</span>
+          <span class="sstat">wartet</span>
+        </div>
+        <div class="srcrow todo">
+          <span class="sname">Quoten-Archiv</span>
+          <span class="sstat">wartet</span>
+        </div>
+        <div class="srcrow todo">
+          <span class="sname">News-Feeds</span>
+          <span class="sstat">wartet</span>
+        </div>
+      </div>
+    </div>
+    <div class="pipefoot">
+      <span class="note">Der Ausfall einer Quelle bricht den Lauf nicht ab: nur die betroffenen Panels degradieren mit erklärender Kennzeichnung. Nach Abschluss aktualisiert sich der Datenstand-Chip in der Sidebar, Erfolg und Fehlschlag je Quelle stehen im Refresh-Protokoll.</span>
+    </div>
+  </div>
+
+</div>
+
+<div class="footnote">
+  <b>Gezeigt:</b> Der Daten-Bereich als sichtbares Datenfundament (Surface 10, aktiv in der Sidebar, Ziel des Datenstand-Chips). Canonical: Datenstand je Quelle mit Stichtag, Abdeckung und Letzter-Lauf-Status (Open-Meteo mit älterem Stichtag und Fehlschlag-Kennzeichnung samt degradierter Panels), Coverage-Report als Ligen-mal-Statistik-Tiefe-Matrix (Big-5 voll, 2. Bundesliga teilweise, 3. Liga und Regionalliga mit Datentiefe-Basis-Tag und erklärter fehlt-Kennzeichnung statt leerer Zellen), Mapping-Report mit Kennzahlen (verknüpfte IDs, Auto-Quote, offene Fälle, unmatched) und bedienbarer Prüf-Queue: je Fall die Quellenwerte Name, Geburtsdatum und Verein nebeneinander, Abweichungen mit gestrichelter Unterstreichung plus Wortlabel „weicht ab", nicht abgedeckte Quellen als gestricheltes Tag, Aktionen Bestätigen, Ablehnen und Manuell zuordnen je Fall. Rechts die Einstiegskarten Rating-Validierung (Spearman, Stichprobe, wohnt hier) und Vorhersage-Kalibrierung (Trefferquote, Brier, Quoten-Benchmark, verlinkt in den Vorhersagen-Bereich) sowie das Refresh-Protokoll mit Erfolg/Fehlschlag je Quelle. Alternate: der laufende Refresh mit Gesamt- und Quellen-Fortschritt, in dem Open-Meteo nach drei Versuchen fehlschlägt, der Lauf aber weiterläuft. Im Live-Produkt werden Refresh-Fortschritt und die „Saved"-Momente der Prüf-Queue per aria-live angesagt, alle Queue-Entscheidungen sind tastaturbedienbar. Token, App-Shell und Komponentenformen unverändert aus DESIGN.md, nav-sidebar.html und direction-fusion.html.
+</div>
+
+</body>
+</html>

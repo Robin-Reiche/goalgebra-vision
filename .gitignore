@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/out/
+npm-debug.log*
+
+# Umgebung (lokale Werte, .env.example bleibt versioniert)
+.env
+.env.local
+
+# OS / Editor
+.DS_Store

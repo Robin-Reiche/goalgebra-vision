@@ -1,0 +1,119 @@
+# Justierbare fachliche Schwellen (AD-9/AR-13): genau eine Quelle, kein
+# Hardcoding. Die Pipeline liest diese Datei beim Build und schreibt die
+# Werte als meta.parameters in den Snapshot; zur Laufzeit gilt fuer API und
+# Frontend ausschliesslich meta.parameters des aktiven Snapshots.
+
+coverage:
+  # Stufen-Grenzen der Coverage-Matrix (Fuellgrad der Kernfelder).
+  # voll: alle Kernfelder erreichen mindestens diesen Fuellgrad.
+  # teilweise: Untergrenze der Stufe "teilweise" (justierbarer Startwert).
+  voll: 0.90
+  teilweise: 0.30
+
+# Snapshot-Aufbewahrung (AD-2): die letzten N Versionen bleiben liegen,
+# aktive und Beispiel-Version sind nie loeschbar, Loeschen nur beim Build-Start.
+snapshot_keep_last: 5
+
+# Job-Infrastruktur (FR-47, AD-6): der Job-Prozess schreibt alle
+# heartbeat_seconds einen Heartbeat in status.json; die API markiert Jobs
+# ohne frischen Heartbeat (aelter als orphan_after_seconds) oder mit totem
+# PID als verwaist/fehlgeschlagen. jobs_keep_last: der CLI-Befehl
+# jobs-cleanup behaelt die letzten N Job-Verzeichnisse.
+jobs:
+  heartbeat_seconds: 5
+  orphan_after_seconds: 30
+  jobs_keep_last: 10
+
+# ID-Mapping (FR-46, AD-3): Reihenfolge bindend Nutzer-Store > reep >
+# Fuzzy-Fallback. Alle Werte sind justierbare Startwerte (Spine).
+mapping:
+  fuzzy:
+    # Score-Schwellen [0,1]: ab auto wird ohne Interaktion gemappt, ab
+    # review landet der Fall in der Pruef-Queue, darunter bleibt die
+    # Quell-Entitaet unmatched.
+    auto: 0.92
+    review: 0.80
+    # Margin-Guard: liegt der zweitbeste Kandidat dichter als margin am
+    # besten, wird auch ein Score ueber auto zum review-Fall (kein
+    # stiller Auto-Match bei knappem Vorsprung).
+    margin: 0.04
+    # Gewichte des Score-Mixes: Name (rapidfuzz token_sort_ratio auf
+    # normalisierten Namen), Geburtsdatum (hart: Mismatch disqualifiziert,
+    # fehlend = neutral), Vereins-Kontext (Bonus). Nicht anwendbare
+    # Komponenten fallen raus, die restlichen Gewichte werden renormalisiert.
+    weights:
+      name: 0.70
+      birthdate: 0.20
+      club: 0.10
+  # Auto-Match-Stichprobe je Quellenpaar (AR-16): Mindestumfang der
+  # zufaellig gezogenen Auto-Matches; bei weniger werden alle gezogen.
+  audit_sample_size: 50
+  # Fachlicher Scope des kanonischen Registers: Top-5-Ligen plus deutsche
+  # 2./3. Liga, Saisons ab min_season. L2/L3 sind im Dataset (noch) nicht
+  # enthalten (Katalog Abschnitt 10) und liefern 0 Zeilen, bis eine Quelle
+  # sie traegt.
+  register:
+    competitions: [GB1, ES1, L1, IT1, FR1, L2, L3]
+    min_season: 2021
+
+# Datenqualitaets-Gate (FR-48, AD-2): Checks je Snapshot-Build in Staging.
+# Schweregrad je Check-Typ: kritisch blockiert die Aktivierung (Snapshot
+# bleibt in Staging), unkritisch aktiviert mit Ausweis. Die Klassifikation
+# lebt nur hier und ist je Typ umklassifizierbar, ohne Code anzufassen
+# (AD-9). Ziel-Tabellen, die im Snapshot (noch) nicht existieren oder leer
+# sind, melden "nicht anwendbar" statt zu scheitern. Alle Werte sind
+# justierbare Startwerte.
+dq:
+  # Duplikate: erlaubte doppelte Zeilen je konfiguriertem Schluessel.
+  duplicates:
+    severity: kritisch
+    max_duplicates: 0
+    targets:
+      - table: meta.coverage
+        key_columns: [source, league, season, reader, field]
+      # Kanonisches Register (AD-3): Transfermarkt-IDs muessen eindeutig
+      # sein, Duplikate hier sind kaputter Bestand.
+      - table: core.player
+        key_columns: [player_id]
+      - table: core.club
+        key_columns: [club_id]
+      - table: core.game
+        key_columns: [game_id]
+      # Mapping-Tabellen: je Quell-Entitaet genau eine Zeile.
+      - table: core.source_map_player
+        key_columns: [source, source_entity_id]
+      - table: core.source_map_club
+        key_columns: [source, source_entity_id]
+      - table: core.source_map_game
+        key_columns: [source, source_entity_id]
+  # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
+  # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
+  # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).
+  minutes_sum:
+    severity: unkritisch
+    targets:
+      - table: stats.player_season_stats
+        player_column: player_id
+        season_column: season
+        minutes_column: minutes
+        min_minutes: 0
+        max_minutes: 6000
+  # NULL-Semantik: Anteil exakter Nullen unter den Non-NULL-Werten in
+  # Spalten, die laut Konvention NULL (unbekannt) tragen, nie 0.
+  null_semantics:
+    severity: unkritisch
+    targets:
+      - table: stats.player_season_stats
+        column: minutes
+        max_zero_share: 0.25
+  # Ausreisser: numerische Spalten gegen konfigurierte Wertebereiche.
+  # Fuellgrade sind Anteile: Werte ausserhalb [0, 1] heissen kaputter
+  # Bestand, deshalb ueberstimmt hier severity: kritisch den Typ-Default.
+  outliers:
+    severity: unkritisch
+    targets:
+      - table: meta.coverage
+        column: fill_rate
+        min: 0.0
+        max: 1.0
+        severity: kritisch

@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector · Navigation Variante A: Persistente Sidebar</title>
+<style>
+/* ============================================================
+   NAVIGATION VARIANTE A · PERSISTENTE LINKE SIDEBAR
+   ------------------------------------------------------------
+   RATIONALE (2 Sätze): Die Sidebar hält alle 7 Bereiche und den
+   Datenstand dauerhaft sichtbar, egal wie tief der Nutzer in
+   Spieldetail oder Profil steckt, und lässt die Topbar frei für
+   die globale Suche. Der Preis sind rund 216px Horizontalbreite,
+   die der eingeklappte Rail-Modus (52px, nur Icons) zurückholt.
+
+   Token und Komponentenformen 1:1 aus direction-fusion.html
+   (bestätigtes Design-System), Dark-Theme als Default.
+   Kein JS, keine Netzwerk-Requests, Icons als Inline-SVG.
+   ============================================================ */
+
+:root{
+  --floor:#08090a;
+  --s1:#0e0f12;
+  --s2:#14161a;
+  --s3:#1b1e24;
+  --recess:#1b1e24;
+  --line:rgba(255,255,255,0.07);
+  --line2:rgba(255,255,255,0.12);
+  --tx:#e4e5e9;
+  --tx2:#8a8f98;
+  --tx3:#7d828b;
+  --acc:#5e6ad2;
+  --acc-text:#a9b2f0;
+  --r-none:#a4a9b3;
+  --r-bad:#dc0c00;
+  --r-bad-text:#f4594e;
+  --r-low:#ed7e07;
+  --r-low-text:#ed7e07;
+  --r-mid:#d9af00;
+  --r-mid-text:#d9af00;
+  --r-good:#00c424;
+  --r-good-text:#00c424;
+  --r-vgood:#00adc4;
+  --r-vgood-text:#00adc4;
+  --r-top:#374df5;
+  --r-top-text:#8fa0ff;
+  --live:var(--r-bad);
+  --live-text:var(--r-bad-text);
+  --hit:var(--r-good);
+  --hit-text:var(--r-good-text);
+  --sans:"Inter Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--floor);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  padding:48px 40px 96px;
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+svg{display:block}
+
+/* ---------- Dokument-Rahmen (Meta, nicht Teil des Systems) ---------- */
+.intro{max-width:1280px;margin:0 auto 32px}
+.intro .kicker{
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--acc-text);margin-bottom:10px;
+}
+.intro h1{font-size:26px;font-weight:600;letter-spacing:-0.02em;margin-bottom:12px}
+.intro p{color:var(--tx2);max-width:900px;font-size:14px}
+.section-label{
+  max-width:1280px;margin:44px auto 14px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--tx3);
+}
+.stage{
+  max-width:1280px;margin:0 auto;
+  background:var(--floor);
+  border:1px solid var(--line2);border-radius:12px;
+  padding:24px;overflow-x:auto;
+}
+.footnote{max-width:1280px;margin:40px auto 0;color:var(--tx3);font-size:11.5px;line-height:1.6}
+.footnote b{color:var(--tx2);font-weight:500}
+
+/* ---------- Browser-Frame ---------- */
+.browser{
+  background:var(--s1);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  overflow:hidden;
+}
+.browser.hero{width:1176px}
+.browser.mini{width:470px}
+.chrome{
+  display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;
+  background:var(--s2);
+  border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:var(--s3);border:1px solid var(--line2)}
+.urlbar{
+  flex:0 0 auto;margin-left:8px;
+  font-family:var(--mono);font-size:11px;color:var(--tx3);
+  background:var(--s1);border:1px solid var(--line);
+  border-radius:5px;padding:3px 12px;
+}
+
+/* ---------- App-Shell: Sidebar + Main ---------- */
+.app{display:grid;grid-template-columns:216px 1fr;background:var(--s1);min-height:560px}
+.app.collapsed{grid-template-columns:52px 1fr;min-height:0}
+
+.sidebar{
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--line);
+  background:var(--s1);
+  padding:14px 10px 12px;
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;letter-spacing:-0.01em;padding:0 10px 14px}
+.brand .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  display:inline-block;position:relative;flex:0 0 auto;
+}
+.brand .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#f2f3f7;transform:rotate(-45deg);border-radius:1px;
+}
+.snav{display:flex;flex-direction:column;gap:2px}
+.snav a{
+  display:flex;align-items:center;gap:10px;
+  color:var(--tx2);text-decoration:none;font-size:12.5px;letter-spacing:-0.01em;
+  padding:6px 10px;border-radius:6px;
+}
+.snav a svg{width:16px;height:16px;flex:0 0 auto}
+.snav a:hover{background:var(--recess);color:var(--tx)}
+.snav a.active{background:var(--recess);color:var(--tx)}
+.snav a.active svg{color:var(--acc-text)}
+
+.sfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.snapshot{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  border:1px solid var(--line);border-radius:5px;padding:5px 9px;line-height:1.5;
+}
+.snapshot .k{text-transform:uppercase;letter-spacing:0.07em;font-size:9px}
+.snapshot b{color:var(--tx2);font-weight:500;display:block}
+.ttoggle{
+  display:flex;gap:2px;width:max-content;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;padding:2px;
+}
+.ttoggle button{
+  display:flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  background:transparent;border:1px solid transparent;border-radius:4px;
+  padding:3px 8px;cursor:pointer;
+}
+.ttoggle button svg{width:12px;height:12px}
+.ttoggle button.on{background:var(--s2);color:var(--tx);border-color:var(--line2)}
+
+/* ---------- Topbar mit globaler Suche ---------- */
+.topbar{
+  display:flex;align-items:center;gap:14px;
+  height:46px;padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:var(--s1);
+}
+.search{
+  display:flex;align-items:center;gap:8px;
+  flex:0 1 400px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;color:var(--tx3);font-size:12px;cursor:text;
+}
+.search svg{width:14px;height:14px;flex:0 0 auto}
+.search .kbd{
+  margin-left:auto;font-family:var(--mono);font-size:9.5px;
+  border:1px solid var(--line2);border-radius:4px;padding:1px 5px;color:var(--tx3);
+}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.refbtn{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx);
+  background:var(--recess);border:1px solid var(--line2);
+  border-radius:5px;padding:3px 9px;cursor:pointer;
+}
+.refbtn:hover{border-color:var(--tx3)}
+
+/* ---------- Seitenkopf + Controls ---------- */
+.content{padding:16px 20px 22px;background:var(--s1)}
+.pagehead h2{font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.pagehead .sub{font-size:11.5px;color:var(--tx3);margin-top:1px}
+.controls{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:14px 0;
+}
+.datenav{display:flex;align-items:center;gap:6px}
+.navbtn{
+  width:26px;height:26px;display:flex;align-items:center;justify-content:center;
+  background:var(--s2);border:1px solid var(--line2);border-radius:6px;
+  color:var(--tx2);cursor:pointer;
+}
+.navbtn svg{width:13px;height:13px}
+.navbtn:hover{color:var(--tx);border-color:var(--tx3)}
+.daychip{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx2);
+  border:1px solid var(--line2);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap;
+}
+.daychip.on{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 50%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+.statusfilter{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.fchip{
+  font-family:var(--mono);font-size:10px;color:var(--tx2);
+  border:1px solid var(--line2);border-radius:99px;padding:2px 9px;cursor:pointer;
+}
+.fchip.on{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 50%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+
+/* ---------- Spielübersicht (aus Fusion übernommen) ---------- */
+.panel{
+  background:var(--s2);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.panel .phead{
+  display:flex;align-items:baseline;gap:10px;
+  padding:11px 14px 9px;
+  border-bottom:1px solid var(--line);
+}
+.panel .phead h3{font-size:12.5px;font-weight:600;letter-spacing:-0.01em}
+.panel .phead .sub{font-size:11px;color:var(--tx3)}
+.leaguehead{
+  display:flex;align-items:center;gap:8px;
+  padding:9px 14px 7px;
+  border-bottom:1px solid var(--line);
+  font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--tx2);
+}
+.leaguehead .cnt{font-family:var(--mono);color:var(--tx3);font-weight:400;text-transform:none;letter-spacing:0}
+.match{
+  display:grid;grid-template-columns:46px 1fr 30px 190px;
+  gap:0 10px;align-items:center;
+  padding:8px 14px;border-bottom:1px solid var(--line);
+}
+.match:hover{background:var(--recess)}
+.match.compact{grid-template-columns:40px 1fr 22px 74px;padding:7px 12px}
+.mtime{font-family:var(--mono);font-size:11px;color:var(--tx3)}
+.mtime.live{color:var(--live-text);font-weight:600}
+.mtime .end{font-size:9px;letter-spacing:0.06em}
+.mteams{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mteams span{font-size:12px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mteams span.lose{color:var(--tx2)}
+.mscore{font-family:var(--mono);font-size:12px;text-align:right;display:flex;flex-direction:column;gap:2px}
+.mscore .lose{color:var(--tx2)}
+.mpred{display:flex;gap:4px;justify-content:flex-end;align-items:center;min-width:0}
+.pbadge{
+  font-family:var(--mono);font-size:10px;color:var(--tx2);
+  border:1px solid var(--line);border-radius:4px;padding:2px 6px;white-space:nowrap;
+}
+.pbadge.tip{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 55%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+.pbadge.hit{
+  color:var(--hit-text);
+  border-color:color-mix(in srgb,var(--hit) 45%,transparent);
+  background:color-mix(in srgb,var(--hit) 8%,transparent);
+}
+.nopred{font-family:var(--mono);font-size:10px;color:var(--tx3)}
+.secfoot{
+  padding:9px 14px;
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  display:flex;gap:14px;
+}
+
+/* ---------- Rail (eingeklappte Sidebar) ---------- */
+.rail{
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  border-right:1px solid var(--line);background:var(--s1);
+  padding:14px 8px 12px;
+}
+.rail .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  position:relative;margin-bottom:10px;flex:0 0 auto;
+}
+.rail .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#f2f3f7;transform:rotate(-45deg);border-radius:1px;
+}
+.rail a{
+  width:32px;height:32px;display:flex;align-items:center;justify-content:center;
+  border-radius:6px;color:var(--tx2);position:relative;text-decoration:none;
+}
+.rail a svg{width:16px;height:16px}
+.rail a:hover{background:var(--recess);color:var(--tx)}
+.rail a.active{background:var(--recess);color:var(--tx)}
+.rail a.active svg{color:var(--acc-text)}
+.tip{
+  position:absolute;left:42px;top:50%;transform:translateY(-50%);
+  background:var(--s3);border:1px solid var(--line2);border-radius:5px;
+  padding:3px 9px;font-size:11px;color:var(--tx);white-space:nowrap;z-index:2;
+  box-shadow:0 2px 8px rgba(0,0,0,0.4);
+}
+.railfoot{margin-top:auto;display:flex;flex-direction:column;gap:6px;align-items:center;padding-top:10px;border-top:1px solid var(--line);width:100%}
+.railfoot .item{
+  width:32px;height:32px;display:flex;align-items:center;justify-content:center;
+  border-radius:6px;color:var(--tx3);border:0;background:transparent;cursor:pointer;
+}
+.railfoot .item svg{width:15px;height:15px}
+.railfoot .item:hover{background:var(--recess);color:var(--tx)}
+</style>
+</head>
+<body>
+
+<!-- ================= RATIONALE ================= -->
+<div class="intro">
+  <div class="kicker">Navigation · Variante A · Persistente Sidebar</div>
+  <h1>Linke Sidebar: 7 Bereiche und Datenstand immer im Blick</h1>
+  <p>Die Sidebar hält alle 7 Bereiche und den Datenstand dauerhaft sichtbar, egal wie tief der Nutzer in Spieldetail oder Profil steckt, und lässt die Topbar frei für die globale Suche über Spieler, Vereine und Spiele. Der Preis sind rund 216px Horizontalbreite für die dichten Listen und Tabellen, die der eingeklappte Rail-Modus (52px, nur Icons) zurückholt.</p>
+</div>
+
+<!-- ================= APP-FRAME: SIDEBAR EXPANDIERT ================= -->
+<div class="section-label">App-Frame · Sidebar expandiert · Startbereich Spiele · Theme Dark</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/spiele</div>
+    </div>
+
+    <div class="app">
+
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main -->
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+          <div class="right">
+            <button type="button" class="refbtn">Refresh</button>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="pagehead">
+            <h2>Spiele</h2>
+            <div class="sub">Spielübersicht des Tages · Status gemäß letztem Refresh</div>
+          </div>
+
+          <div class="controls">
+            <div class="datenav">
+              <button type="button" class="navbtn" aria-label="Vorheriger Tag">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14 6 8 12 14 18"/></svg>
+              </button>
+              <span class="daychip">Do 09.07.</span>
+              <span class="daychip on">Fr 10.07. · Heute</span>
+              <span class="daychip">Sa 11.07.</span>
+              <button type="button" class="navbtn" aria-label="Nächster Tag">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="10 6 16 12 10 18"/></svg>
+              </button>
+              <button type="button" class="navbtn" aria-label="Kalender öffnen">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
+              </button>
+            </div>
+            <div class="statusfilter">
+              <span class="fchip on">Alle</span>
+              <span class="fchip">Live</span>
+              <span class="fchip">Beendet</span>
+              <span class="fchip">Anstehend</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <h3>Spielübersicht</h3>
+              <span class="sub">Fr 10.07. · 1X2 in %</span>
+              <span class="sub" style="margin-left:auto">Top-Ligen zuerst</span>
+            </div>
+
+            <div class="leaguehead">Bundesliga · Deutschland <span class="cnt">3 Spiele</span></div>
+            <div class="match">
+              <div class="mtime live">63′</div>
+              <div class="mteams"><span>VfB Stuttgart</span><span>Werder Bremen</span></div>
+              <div class="mscore num"><span>1</span><span>1</span></div>
+              <div class="mpred"><span class="pbadge">1 · 42</span><span class="pbadge tip">X · 31</span><span class="pbadge">2 · 27</span></div>
+            </div>
+            <div class="match">
+              <div class="mtime"><span class="end">ENDE</span></div>
+              <div class="mteams"><span>SC Freiburg</span><span class="lose">1. FC Köln</span></div>
+              <div class="mscore num"><span>2</span><span class="lose">1</span></div>
+              <div class="mpred"><span class="pbadge hit">1 · 51 · Treffer</span></div>
+            </div>
+            <div class="match">
+              <div class="mtime num">20:30</div>
+              <div class="mteams"><span>Borussia Dortmund</span><span>RB Leipzig</span></div>
+              <div class="mscore num"><span>–</span><span>–</span></div>
+              <div class="mpred"><span class="pbadge tip">1 · 48</span><span class="pbadge">X · 27</span><span class="pbadge">2 · 25</span></div>
+            </div>
+
+            <div class="leaguehead">Premier League · England <span class="cnt">2 Spiele</span></div>
+            <div class="match">
+              <div class="mtime"><span class="end">ENDE</span></div>
+              <div class="mteams"><span>Manchester City</span><span class="lose">Aston Villa</span></div>
+              <div class="mscore num"><span>3</span><span class="lose">1</span></div>
+              <div class="mpred"><span class="pbadge hit">1 · 58 · Treffer</span></div>
+            </div>
+            <div class="match">
+              <div class="mtime num">18:45</div>
+              <div class="mteams"><span>Arsenal</span><span>Liverpool</span></div>
+              <div class="mscore num"><span>–</span><span>–</span></div>
+              <div class="mpred"><span class="pbadge tip">1 · 44</span><span class="pbadge">X · 28</span><span class="pbadge">2 · 28</span></div>
+            </div>
+
+            <div class="leaguehead">3. Liga · Deutschland <span class="cnt">1 Spiel</span></div>
+            <div class="match">
+              <div class="mtime num">16:30</div>
+              <div class="mteams"><span>SC Verl</span><span>Energie Cottbus</span></div>
+              <div class="mscore num"><span>–</span><span>–</span></div>
+              <div class="mpred"><span class="nopred">keine Vorhersage · Datenlage</span></div>
+            </div>
+
+            <div class="secfoot">
+              <span>Vorhersagen: Analyse-Demonstration, keine Wettberatung</span>
+              <span style="margin-left:auto">Jede Zeile führt zum Spieldetail</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ================= EINGEKLAPPTER ZUSTAND ================= -->
+<div class="section-label">Eingeklappt · 52px-Rail, nur Icons · Label als Tooltip (hier statisch an "Vorhersagen" gezeigt)</div>
+<div class="stage">
+
+  <div class="browser mini">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/spiele</div>
+    </div>
+
+    <div class="app collapsed">
+
+      <aside class="rail">
+        <span class="mark" title="SquadVector"></span>
+        <a href="#" class="active" aria-current="page" title="Spiele">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+        </a>
+        <a href="#" title="Vorhersagen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+          <span class="tip">Vorhersagen</span>
+        </a>
+        <a href="#" title="Spieler">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+        </a>
+        <a href="#" title="Vergleich">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+        </a>
+        <a href="#" title="Vereins-Fit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+        </a>
+        <a href="#" title="Video-Analyse">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+        </a>
+        <a href="#" title="Daten">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+        </a>
+
+        <div class="railfoot">
+          <button type="button" class="item" title="Datenstand: Snapshot 10.07.2026 · 06:12">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+          </button>
+          <button type="button" class="item" title="Theme wechseln">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+          </button>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="topbar" style="padding:0 14px">
+          <div class="search" role="search" style="flex:1 1 auto">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+        </div>
+        <div class="content" style="padding:14px">
+          <div class="pagehead">
+            <h2>Spiele</h2>
+            <div class="sub">Fr 10.07. · Heute</div>
+          </div>
+          <div class="panel" style="margin-top:12px">
+            <div class="leaguehead">Bundesliga <span class="cnt">3 Spiele</span></div>
+            <div class="match compact">
+              <div class="mtime live">63′</div>
+              <div class="mteams"><span>VfB Stuttgart</span><span>Werder Bremen</span></div>
+              <div class="mscore num"><span>1</span><span>1</span></div>
+              <div class="mpred"><span class="pbadge tip">X · 31</span></div>
+            </div>
+            <div class="match compact">
+              <div class="mtime num">20:30</div>
+              <div class="mteams"><span>Borussia Dortmund</span><span>RB Leipzig</span></div>
+              <div class="mscore num"><span>–</span><span>–</span></div>
+              <div class="mpred"><span class="pbadge tip">1 · 48</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="footnote">
+  <b>Gezeigt:</b> App-Frame mit persistenter Sidebar (Wortmarke, 7 Bereiche mit Inline-SVG-Icons, aktiver Zustand auf Spiele, unten Datenstand-Snapshot und Theme-Toggle), Topbar mit globaler Suche über Spieler, Vereine und Spiele, dazu die Spielübersicht in Kurzform (Datums-Navigation mit Tages-Chips und Kalender, Status-Filter, Liga-Gruppen mit Top-Ligen zuerst, 1X2-Badges mit Tipp- und Treffer-Kennzeichnung, Kein-Vorhersage-Zustand, Wettberatungs-Disclaimer). Der zweite Frame zeigt den eingeklappten 52px-Rail: nur Icons, Labels erscheinen als Tooltip (statisch an Vorhersagen demonstriert), Datenstand und Theme-Toggle werden zu Icon-Buttons. Token und Komponentenformen unverändert aus direction-fusion.html.
+</div>
+
+</body>
+</html>

@@ -1,0 +1,274 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Die dark:-Variante der shadcn-Komponenten folgt data-theme am html.
+ * Es gibt keinen .dark-Klassen-Toggle, Umschaltung nur über data-theme.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Zoom 200 % gibt Sticky-Höhe frei (UX-DR18): bei geringer effektiver
+ * Viewport-Höhe lösen sich Topbar und Sidebar aus dem Sticky-Verbund.
+ * Schwelle 35rem (560px): ein 1080p-Display bei 200 % Zoom hat ≈ 540px
+ * effektive Höhe und muss noch unter die Schwelle fallen.
+ */
+@custom-variant vh-short (@media (max-height: 35rem));
+
+/*
+ * SquadVector-Design-Token, einzige Quelle: DESIGN.md (Frontmatter), Werte 1:1.
+ * Unsuffixierte Token sind die Dark-Werte (Dark ist Default), die Light-Werte
+ * setzt der :root[data-theme="light"]-Override weiter unten auf dieselben
+ * Custom Properties.
+ * "static", damit alle Token auch ungenutzt als CSS-Variablen emittiert
+ * werden und der Light-Override in beiden Themes symmetrisch greift.
+ */
+@theme static {
+  /* ── Flächen-Leiter (kein reines Schwarz, Erhöhung = hellere Fläche) ── */
+  --color-floor: #08090a;
+  --color-surface-1: #0e0f12;
+  --color-surface-2: #14161a;
+  --color-surface-3: #1b1e24;
+  --color-recess: #1b1e24; /* Vertieft (Tracks, aktive Nav), = surface-3 */
+  --color-hairline: #ffffff12; /* weiß, α 0.07 */
+  --color-hairline-strong: #ffffff1f; /* weiß, α 0.12 */
+
+  /* ── Text-Stufen ── */
+  --color-text-primary: #e4e5e9; /* nie reines Weiß */
+  --color-text-secondary: #8a8f98;
+  --color-text-muted: #868b94; /* ≥ 4,5:1 auf allen Flächen inkl. recess */
+
+  /* ── Brand-Akzent (einziger chromatischer UI-Akzent) ── */
+  --color-accent: #5e6ad2;
+  --color-accent-text: #a9b2f0; /* Akzent-Ziffern/-Labels auf Tint */
+
+  /* ── SV-Rating-Skala mit -text-Token je Stufe ── */
+  --color-r-none: #a4a9b3; /* kein Rating, nur Flächen-/Border-Tint */
+  --color-r-bad: #dc0c00; /* < 6,0 */
+  --color-r-bad-text: #f4594e;
+  --color-r-low: #ed7e07; /* 6,0+ */
+  --color-r-low-text: #ed7e07;
+  --color-r-mid: #d9af00; /* 6,5+ */
+  --color-r-mid-text: #d9af00;
+  --color-r-good: #00c424; /* 7,0+ */
+  --color-r-good-text: #00c424;
+  --color-r-vgood: #00adc4; /* 8,0+ */
+  --color-r-vgood-text: #00adc4;
+  --color-r-top: #374df5; /* 9,0+ */
+  --color-r-top-text: #8fa0ff;
+
+  /* ── Status-Rollen (Aliase, fest an die Skala gekoppelt) ── */
+  --color-live: #dc0c00; /* = r-bad */
+  --color-live-text: #f4594e;
+  --color-hit: #00c424; /* = r-good, Vorhersage-Treffer */
+  --color-hit-text: #00c424;
+  --color-exp: #d9af00; /* = r-mid, Experimentell */
+  --color-exp-text: #d9af00;
+
+  /* ── Spielfeld und Heatmap-Thermik ── */
+  --color-pitch: #0d1110;
+  --color-pitch-line: #ffffff1a; /* weiß, α 0.10 */
+  --color-heat-cold: #374df533; /* α 0.20 */
+  --color-heat-cool: #00adc442; /* α 0.26 */
+  --color-heat-warm: #d9af0080; /* α 0.50 */
+  --color-heat-hot: #d9af00ad; /* α 0.68 */
+
+  /* ── Typografie: Inter als einzige UI-Schrift, Mono als Zahlen-Kanal ── */
+  --font-sans:
+    var(--font-inter), "Inter Variable", "Inter", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas,
+    monospace;
+  --font-heading: var(--font-sans);
+
+  --text-body: 13px;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 400;
+  --text-heading-page: 17px;
+  --text-heading-page--font-weight: 600;
+  --text-heading-page--letter-spacing: -0.02em;
+  --text-heading-entity: 21px;
+  --text-heading-entity--line-height: 1.2;
+  --text-heading-entity--font-weight: 600;
+  --text-heading-entity--letter-spacing: -0.02em;
+  --text-heading-panel: 12.5px;
+  --text-heading-panel--font-weight: 600;
+  --text-heading-panel--letter-spacing: -0.01em;
+  --text-meta: 11px;
+  --text-meta--line-height: 1.45;
+  --text-label-micro: 10px;
+  --text-label-micro--font-weight: 500;
+  --text-label-micro--letter-spacing: 0.07em;
+  --text-num-hero: 22px;
+  --text-num-hero--font-weight: 600;
+  --text-num-hero--letter-spacing: -0.02em;
+
+  /* ── Radius-Band 4 bis 10px (DEFAULT = md = 6px), kein rounded-2xl ── */
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-full: 9999px; /* ausschließlich Filter-Chips */
+
+  /* ── Spacing-Leiter (eigenes s-Präfix, damit Tailwinds numerische
+     Default-Skala über --spacing unangetastet bleibt) ── */
+  --spacing-s1: 2px;
+  --spacing-s2: 4px;
+  --spacing-s3: 6px;
+  --spacing-s4: 8px;
+  --spacing-s5: 10px;
+  --spacing-s6: 14px;
+  --spacing-s7: 20px;
+  --spacing-pad-panel: 14px; /* Panel-Innenraum */
+  --spacing-pad-page: 20px; /* Seiten-Innenraum */
+  --spacing-gap-grid: 14px; /* Abstand zwischen Panels */
+  --spacing-sidepanel-width: 316px; /* rechte Seitenspalte der Detail-Ansichten */
+
+  /* ── Shell-Maße (UX-DR2/UX-DR18): einzige Quelle für Layout-Grid,
+     Topbar und Sidebar ── */
+  --spacing-sidebar-width: 216px;
+  --spacing-rail-width: 52px;
+  --spacing-topbar-height: 46px;
+
+  /* ── Motion: nur Hover-/Fokus-Transitions, 120 bis 160ms (UX-DR17) ── */
+  --transition-duration-fast: 120ms;
+  --transition-duration-base: 160ms;
+}
+
+/*
+ * Light-Theme: identische Token-Namen, Light-Werte aus DESIGN.md.
+ * Kein Selektor unterscheidet die Themes, nur die Token-Werte wechseln.
+ */
+:root[data-theme="light"] {
+  --color-floor: #eceae7;
+  --color-surface-1: #f4f2ef;
+  --color-surface-2: #fbfaf8;
+  --color-surface-3: #ffffff;
+  --color-recess: #e7e5e4;
+  --color-hairline: #1c191714; /* Ink, α 0.08 */
+  --color-hairline-strong: #1c191726; /* Ink, α 0.15 */
+  --color-text-primary: #1c1917;
+  --color-text-secondary: #57534e;
+  --color-text-muted: #665f59;
+  --color-accent: #4c59c9; /* gleiche Indigo-Hue, für Hell abgedunkelt */
+  --color-accent-text: #3b47ae;
+  --color-r-none: #a4a9b3;
+  --color-r-bad: #d92d20;
+  --color-r-bad-text: #b42318;
+  --color-r-low: #dd7a02;
+  --color-r-low-text: #9a3412;
+  --color-r-mid: #b78e00;
+  --color-r-mid-text: #92600a;
+  --color-r-good: #189a4a;
+  --color-r-good-text: #166534;
+  --color-r-vgood: #0894ac;
+  --color-r-vgood-text: #155e75;
+  --color-r-top: #374df5;
+  --color-r-top-text: #374df5;
+  --color-live: #d92d20;
+  --color-live-text: #b42318;
+  --color-hit: #189a4a;
+  --color-hit-text: #166534;
+  --color-exp: #b78e00;
+  --color-exp-text: #92600a;
+  --color-pitch: #f3f1ee;
+  --color-pitch-line: #1c19171f; /* Ink, α 0.12 */
+  --color-heat-cold: #374df524; /* α 0.14 */
+  --color-heat-cool: #0894ac33; /* α 0.20 */
+  --color-heat-warm: #92600a8c; /* α 0.55 */
+  --color-heat-hot: #92600ae6; /* α 0.90 */
+}
+
+/*
+ * shadcn-Variablen auf SquadVector-Token gemappt (Mapping laut
+ * DESIGN.md-Frontmatter). Die *-foreground-Begleiter sind Ableitungen aus
+ * dem System (Text auf Flächen ist text-primary, auf Voll-Akzent Weiß).
+ * Nicht gemappte shadcn-Variablen (accent, chart-*, sidebar-*)
+ * existieren bewusst nicht: was das Mapping nicht abdeckt, ist
+ * SquadVector-Erweiterung über die eigenen Token.
+ */
+:root {
+  --background: var(--color-floor);
+  --foreground: var(--color-text-primary);
+  --card: var(--color-surface-2);
+  --card-foreground: var(--color-text-primary);
+  --popover: var(--color-surface-3);
+  --popover-foreground: var(--color-text-primary);
+  --primary: var(--color-accent);
+  --primary-foreground: #ffffff;
+  --secondary: var(--color-surface-3);
+  --secondary-foreground: var(--color-text-primary);
+  --muted: var(--color-recess);
+  --muted-foreground: var(--color-text-secondary);
+  --border: var(--color-hairline);
+  --input: var(--color-hairline-strong);
+  --ring: var(--color-accent);
+  --destructive: var(--color-r-bad);
+  --radius: var(--radius-lg);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+}
+
+/* typography.num: jede Zahl in Mono mit Tabellensatz */
+@utility num {
+  font-family: var(--font-mono);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: var(--text-body--font-weight);
+  }
+  /* Einheitlicher Fokus-Ring: 2px Akzent mit 2px Offset (UX-DR16) */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * prefers-reduced-motion schaltet alle Transitions und Animationen ab
+ * (UX-DR17). Unlayered mit !important, damit die Regel jede Utility schlägt.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

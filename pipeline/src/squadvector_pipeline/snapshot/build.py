@@ -1,0 +1,584 @@
+"""Snapshot-Build (AD-2): Staging, DuckDB-Namensraeume, Manifest, Aktivierung.
+
+Der Build liest den inventarisierten Bestand aus ``data/raw/`` (die
+Inventur-DuckDB wird nur ATTACH READ_ONLY geoeffnet). Der Mapping-Ingest
+(FR-46) schreibt dagegen beim Erst-Lauf selbst nach ``data/raw/``: die
+Transfermarkt- und reep-Spiegel werden cache-first geladen — der allererste
+Build braucht dafuer Netz, danach laeuft alles aus dem Cache. Fehlt beides
+(kein Cache, kein Netz), bricht der Build mit deutscher Meldung ab.
+Geschrieben werden die ``meta``-Tabellen (coverage, coverage_levels,
+sources, parameters, findings) plus Register-/Mapping-Tabellen in ``core``
+und ``stats``; ``ml`` bleibt leerer Namensraum mit Schema-Marker. Gebaut
+wird in ``data/snapshots/.staging/`` (fuer die API unsichtbar), der Wechsel
+nach ``data/snapshots/<laufnr>_<datum>/`` ist ein rename im selben
+Dateisystem, die Aktivierung der letzte Schritt. Das DQ-Gate (FR-48,
+``dq.py``) sitzt genau davor: kritische Befunde blockieren den rename, der
+Snapshot bleibt in Staging und ``active.json`` unveraendert.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Iterator
+
+import duckdb
+import yaml
+
+from squadvector_core import get_configs_dir
+from squadvector_core.schema import (
+    ACTIVE_POINTER_FILENAME,
+    EXAMPLE_POINTER_FILENAME,
+    MANIFEST_FILENAME,
+    MODELS_DIRNAME,
+    SNAPSHOT_DB_FILENAME,
+    SNAPSHOT_SCHEMA_VERSION,
+    PointerError,
+    SnapshotManifest,
+    parse_manifest,
+    read_pointer,
+)
+
+from ..jobs import pipeline_lock
+from ..mapping import run_mapping_step
+from ..mapping.engine import validate_mapping_config
+from . import SnapshotError
+from .activate import VERSION_PATTERN, activate, fsync_dir, snapshots_dir, staging_dir
+from .dq import run_dq_gate, validate_dq_config
+
+log = logging.getLogger("squadvector.snapshot")
+
+# Phasen-Hook des Build (AD-6): der Refresh-Job meldet darueber Phasenwechsel
+# und pollt die Cancel-Marke. cancellable=False heisst: das DQ-Gate ist
+# entschieden, der Point of no Return ueberschritten.
+PhaseCallback = Callable[[str, bool], None]
+
+
+@dataclass(frozen=True)
+class BuildResult:
+    snapshot_id: str
+    path: Path
+    manifest: SnapshotManifest
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader, der doppelte Mapping-Keys ablehnt statt still zu ueberschreiben.
+
+    YAML-Standardverhalten waere "letzter gewinnt": ein doppelter dq-Block
+    wuerde Schwellen kommentarlos verwerfen.
+    """
+
+    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict[Any, Any]:
+        seen: set[Any] = set()
+        for key_node, _value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                duplicate = key in seen
+            except TypeError:
+                continue  # unhashbare Keys lehnt der SafeLoader selbst ab
+            if duplicate:
+                raise yaml.MarkedYAMLError(
+                    problem=f"doppelter Schluessel '{key}' im Mapping",
+                    problem_mark=key_node.start_mark,
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_domain_config() -> dict[str, Any]:
+    """Laedt und validiert configs/domain.yaml (einzige Schwellen-Quelle, AR-13)."""
+    path = get_configs_dir() / "domain.yaml"
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SnapshotError(
+            f"configs/domain.yaml fehlt oder ist nicht lesbar ({path}): {exc}"
+        ) from exc
+    try:
+        data = yaml.load(raw, Loader=_UniqueKeyLoader)  # noqa: S506 — SafeLoader-Subklasse
+    except yaml.YAMLError as exc:
+        raise SnapshotError(f"configs/domain.yaml ist kein gueltiges YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SnapshotError("configs/domain.yaml: erwartet ein Mapping auf oberster Ebene.")
+
+    coverage = data.get("coverage")
+    if not isinstance(coverage, dict):
+        raise SnapshotError("configs/domain.yaml: Abschnitt 'coverage' fehlt.")
+    for key in ("voll", "teilweise"):
+        value = coverage.get(key)
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 1:
+            raise SnapshotError(
+                f"configs/domain.yaml: coverage.{key} muss eine Zahl zwischen 0 und 1 sein."
+            )
+    if coverage["voll"] < coverage["teilweise"]:
+        raise SnapshotError(
+            "configs/domain.yaml: coverage.voll darf nicht unter coverage.teilweise liegen."
+        )
+
+    keep_last = data.get("snapshot_keep_last")
+    if not isinstance(keep_last, int) or isinstance(keep_last, bool) or keep_last < 1:
+        raise SnapshotError(
+            "configs/domain.yaml: snapshot_keep_last muss eine Ganzzahl >= 1 sein."
+        )
+    # DQ-Schwellen (FR-48): kaputte dq-Sektion bricht vor den Checks ab.
+    validate_dq_config(data)
+    # Mapping-Schwellen (FR-46, AR-13): gleiche Haerte wie dq.
+    validate_mapping_config(data)
+    return data
+
+
+def _clean_staging(data_dir: Path) -> None:
+    """Raeumt verwaiste Staging-Verzeichnisse (Build-Abbrueche) beim Start.
+
+    Die Logzeile macht das Raeumen nachvollziehbar: hier verschwinden auch
+    DQ-blockierte Snapshots samt Befundbericht (Forensik), nie kommentarlos.
+    """
+    root = staging_dir(data_dir)
+    if not root.is_dir():
+        return
+    for entry in root.iterdir():
+        if entry.is_dir():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+        log.info(
+            "Staging-Rest %s geraeumt (Abbruch oder DQ-blockierter Build).", entry.name
+        )
+
+
+def _protected_versions(data_dir: Path) -> set[str]:
+    """Aktive und Beispiel-Version sind nie loeschbar (AD-2)."""
+    protected: set[str] = set()
+    root = snapshots_dir(data_dir)
+    for name in (ACTIVE_POINTER_FILENAME, EXAMPLE_POINTER_FILENAME):
+        try:
+            version = read_pointer(root / name)
+        except PointerError as exc:
+            # Unlesbarer Pointer: der Loeschschutz ist nicht bestimmbar,
+            # die Aufbewahrung bricht ab statt etwas freizugeben.
+            raise SnapshotError(
+                f"Aufbewahrung abgebrochen, {name} ist unlesbar und der "
+                f"Loeschschutz nicht bestimmbar: {exc}"
+            ) from exc
+        if version:
+            protected.add(version)
+    return protected
+
+
+def _apply_retention(data_dir: Path, keep_last: int) -> list[str]:
+    """Loescht alte Versionen beim Build-Start: die letzten N bleiben."""
+    root = snapshots_dir(data_dir)
+    if not root.is_dir():
+        return []
+    versions = sorted(
+        p.name for p in root.iterdir() if p.is_dir() and VERSION_PATTERN.match(p.name)
+    )
+    protected = _protected_versions(data_dir)
+    # Die Aufbewahrung greift nur beim Build-Start: nach einem Build liegen
+    # deshalb transient keep_last + 1 Versionen — gewollt.
+    removable = [v for v in versions[:-keep_last] if v not in protected]
+    for version in removable:
+        shutil.rmtree(root / version)
+    return removable
+
+
+def _next_snapshot_id(data_dir: Path, cutoff: datetime) -> str:
+    """<laufnr>_<datum>: laufnr fortlaufend ueber data/snapshots/, Datum UTC."""
+    root = snapshots_dir(data_dir)
+    highest = 0
+    if root.is_dir():
+        for entry in root.iterdir():
+            match = VERSION_PATTERN.match(entry.name)
+            if entry.is_dir() and match:
+                highest = max(highest, int(match.group(1)))
+    return f"{highest + 1:04d}_{cutoff.strftime('%Y%m%d')}"
+
+
+def _as_utc_iso(value: datetime | None) -> str | None:
+    """DuckDB-TIMESTAMP kommt naiv (UTC-Konvention der Inventur) zurueck."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _write_snapshot_db(
+    db_path: Path,
+    inventory_db: Path,
+    domain: dict[str, Any],
+    failed_sources: Iterable[str] = (),
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Erzeugt die Snapshot-DuckDB und liefert (sources, coverage_summary)."""
+    voll = float(domain["coverage"]["voll"])
+    teilweise = float(domain["coverage"]["teilweise"])
+    try:
+        con = duckdb.connect(str(db_path))
+    except duckdb.Error as exc:
+        raise SnapshotError(
+            f"Snapshot-DuckDB {db_path} laesst sich nicht anlegen: {exc}"
+        ) from exc
+    try:
+        for schema in ("core", "stats", "ml", "meta"):
+            con.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+        # Pfad als SQL-Literal: einfache Quotes verdoppeln (ATTACH kennt
+        # keine Parameter-Bindung fuer den Pfad).
+        attach_path = str(inventory_db).replace("'", "''")
+        con.execute(f"ATTACH '{attach_path}' AS inv (READ_ONLY)")
+
+        # Juengster Stand je (Quelle, Liga, Saison, Reader, Feld) — dieselbe
+        # Projektion wie ReportStore.latest_coverage, plus created_at.
+        con.execute(
+            """
+            CREATE TABLE meta.coverage AS
+            SELECT source, league, season, reader, field,
+                   row_count, non_null_count, fill_rate, status, created_at
+            FROM (
+                SELECT *, row_number() OVER (
+                    PARTITION BY source, coalesce(league, ''),
+                                 coalesce(season, -1), reader, field
+                    ORDER BY created_at DESC, run_id DESC
+                ) AS rn
+                FROM inv.coverage
+            )
+            WHERE rn = 1
+            ORDER BY source, league NULLS FIRST, season NULLS FIRST, reader, field
+            """
+        )
+
+        con.execute(
+            """
+            CREATE TABLE meta.findings AS
+            SELECT source, probe, befund, detail, created_at
+            FROM (
+                SELECT *, row_number() OVER (
+                    PARTITION BY source, probe
+                    ORDER BY created_at DESC, run_id DESC
+                ) AS rn
+                FROM inv.findings
+            )
+            WHERE rn = 1
+            ORDER BY created_at
+            """
+        )
+
+        # Stichtag je Quelle auf derselben Laeufe-Basis wie die Coverage:
+        # der juengste Lauf, dessen Coverage-Zeilen tatsaechlich in die
+        # uebernommene latest-Coverage eingeflossen sind. Quellen ohne
+        # Coverage (nur Verprobung) fallen auf den juengsten ok-Lauf zurueck
+        # und erscheinen mit coverage_rows 0.
+        con.execute(
+            """
+            CREATE TABLE meta.sources AS
+            WITH latest_runs AS (
+                SELECT DISTINCT source, run_id
+                FROM (
+                    SELECT source, run_id, row_number() OVER (
+                        PARTITION BY source, coalesce(league, ''),
+                                     coalesce(season, -1), reader, field
+                        ORDER BY created_at DESC, run_id DESC
+                    ) AS rn
+                    FROM inv.coverage
+                )
+                WHERE rn = 1
+            ),
+            contributing AS (
+                SELECT l.source, max(r.finished_at) AS cutoff_utc
+                FROM latest_runs l
+                JOIN inv.runs r USING (source, run_id)
+                GROUP BY l.source
+            ),
+            ok_runs AS (
+                SELECT source, max(finished_at) AS cutoff_utc
+                FROM inv.runs WHERE status = 'ok' GROUP BY source
+            ),
+            cov AS (
+                SELECT source, count(*) AS coverage_rows
+                FROM meta.coverage GROUP BY source
+            ),
+            all_sources AS (
+                SELECT source FROM ok_runs
+                UNION
+                SELECT source FROM cov
+                UNION
+                SELECT DISTINCT source FROM meta.findings
+            )
+            SELECT s.source,
+                   coalesce(k.cutoff_utc, o.cutoff_utc) AS cutoff_utc,
+                   coalesce(c.coverage_rows, 0) AS coverage_rows
+            FROM all_sources s
+            LEFT JOIN contributing k USING (source)
+            LEFT JOIN ok_runs o USING (source)
+            LEFT JOIN cov c USING (source)
+            ORDER BY s.source
+            """
+        )
+
+        # Dreistufige Coverage-Matrix (Aggregationsregel im Build, nie im
+        # Frontend): voll, wenn alle Kernfeld-Zeilen der Kombination die
+        # voll-Grenze erreichen; fehlt, wenn kein Feld die teilweise-Grenze
+        # erreicht (auch: keine Zeilen, fill_rate ueberall NULL); sonst
+        # teilweise. Beide Grenzen kommen aus configs/domain.yaml (AR-13).
+        con.execute(
+            """
+            CREATE TABLE meta.coverage_levels AS
+            SELECT source, league, season,
+                   count(*) AS fields_total,
+                   count(*) FILTER (
+                       WHERE fill_rate IS NOT NULL AND fill_rate >= ?
+                   ) AS fields_full,
+                   CASE
+                       WHEN count(*) FILTER (
+                           WHERE fill_rate IS NOT NULL AND fill_rate >= ?
+                       ) = 0 THEN 'fehlt'
+                       WHEN count(*) FILTER (
+                           WHERE fill_rate IS NOT NULL AND fill_rate >= ?
+                       ) = count(*) THEN 'voll'
+                       ELSE 'teilweise'
+                   END AS level
+            FROM meta.coverage
+            GROUP BY source, league, season
+            ORDER BY source, league NULLS FIRST, season NULLS FIRST
+            """,
+            [voll, teilweise, voll],
+        )
+
+        # source_failed-Kennzeichnung (FR-47, UX-DR3): Quellen, deren
+        # Refresh-Lauf fehlgeschlagen ist, werden in der Matrix als Flag
+        # ausgewiesen — die Stufe bleibt (bestehendes Absenz-Muster, kein
+        # neues Enum). Ohne Refresh-Kontext bleibt das Flag ueberall false.
+        con.execute(
+            "ALTER TABLE meta.coverage_levels ADD COLUMN source_failed BOOLEAN DEFAULT FALSE"
+        )
+        failed = sorted(set(failed_sources))
+        if failed:
+            placeholders = ", ".join("?" for _ in failed)
+            con.execute(
+                f"UPDATE meta.coverage_levels SET source_failed = TRUE "
+                f"WHERE source IN ({placeholders})",
+                failed,
+            )
+            # Fehlgeschlagene Quellen ohne eigene Coverage-Zeilen (z. B.
+            # transfermarkt vor der ersten Inventur) bekommen eine
+            # Fallback-Zeile: das Flag darf nie unsichtbar verschwinden.
+            for source in failed:
+                exists = con.execute(
+                    "SELECT count(*) FROM meta.coverage_levels WHERE source = ?",
+                    [source],
+                ).fetchone()[0]
+                if not exists:
+                    con.execute(
+                        "INSERT INTO meta.coverage_levels "
+                        "(source, league, season, fields_total, fields_full, "
+                        "level, source_failed) "
+                        "VALUES (?, NULL, NULL, 0, 0, 'fehlt', TRUE)",
+                        [source],
+                    )
+
+        con.execute(
+            "CREATE TABLE meta.parameters (key VARCHAR NOT NULL, value_json VARCHAR NOT NULL)"
+        )
+        # YAML kann Werte liefern, die JSON nicht kennt (z. B. Datumstypen):
+        # dann deutscher Config-Fehler statt Traceback.
+        try:
+            dq_json = json.dumps(domain["dq"], ensure_ascii=False)
+            mapping_json = json.dumps(domain["mapping"], ensure_ascii=False)
+        except (TypeError, ValueError) as exc:
+            raise SnapshotError(
+                f"configs/domain.yaml: dq-/mapping-Sektion nicht "
+                f"JSON-serialisierbar: {exc}"
+            ) from exc
+        con.executemany(
+            "INSERT INTO meta.parameters (key, value_json) VALUES (?, ?)",
+            [
+                ["coverage.voll", json.dumps(voll)],
+                ["coverage.teilweise", json.dumps(teilweise)],
+                ["snapshot_keep_last", json.dumps(domain["snapshot_keep_last"])],
+                ["dq", dq_json],
+                ["mapping", mapping_json],
+            ],
+        )
+
+        sources = [
+            {
+                "source": row[0],
+                "cutoff_utc": _as_utc_iso(row[1]),
+                "coverage_rows": int(row[2]),
+            }
+            for row in con.execute(
+                "SELECT source, cutoff_utc, coverage_rows FROM meta.sources ORDER BY source"
+            ).fetchall()
+        ]
+        coverage_rows = con.execute("SELECT count(*) FROM meta.coverage").fetchone()[0]
+        level_counts = dict(
+            con.execute(
+                "SELECT level, count(*) FROM meta.coverage_levels GROUP BY level"
+            ).fetchall()
+        )
+        summary = {
+            "rows": int(coverage_rows),
+            "combinations": int(sum(level_counts.values())),
+            "voll": int(level_counts.get("voll", 0)),
+            "teilweise": int(level_counts.get("teilweise", 0)),
+            "fehlt": int(level_counts.get("fehlt", 0)),
+        }
+        return sources, summary
+    except duckdb.Error as exc:
+        raise SnapshotError(f"Snapshot-DuckDB {db_path}: Build fehlgeschlagen: {exc}") from exc
+    finally:
+        con.close()
+
+
+@contextmanager
+def _noop_lock() -> Iterator[None]:
+    """Platzhalter, wenn der Aufrufer (Refresh-Job) das Lock schon haelt."""
+    yield
+
+
+def _write_manifest(target_dir: Path, manifest_data: dict[str, Any]) -> SnapshotManifest:
+    manifest = parse_manifest(manifest_data, origin=str(target_dir / MANIFEST_FILENAME))
+    # Crash-Haertung: Manifest-Inhalt vor dem Verzeichnis-rename auf Platte
+    # zwingen, sonst kann ein sichtbarer Snapshot ein leeres Manifest tragen.
+    with open(target_dir / MANIFEST_FILENAME, "w", encoding="utf-8") as handle:
+        handle.write(
+            json.dumps(manifest_data, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+        )
+        handle.flush()
+        os.fsync(handle.fileno())
+    return manifest
+
+
+def build_snapshot(
+    data_dir: Path,
+    *,
+    phase_callback: PhaseCallback | None = None,
+    failed_sources: Iterable[str] = (),
+    hold_lock: bool = True,
+) -> BuildResult:
+    """Baut einen Snapshot aus dem inventarisierten Roh-Bestand und aktiviert ihn.
+
+    Reihenfolge (AD-2): Staging raeumen, Aufbewahrung anwenden, in Staging
+    bauen, DQ-Gate entscheiden (FR-48), per rename sichtbar machen, als
+    letzten Schritt atomar aktivieren. Bricht der Build ab oder blockiert
+    das Gate, bleibt der aktive Snapshot unveraendert und der Staging-Rest
+    wird vom naechsten Build-Start geraeumt.
+
+    ``phase_callback(phase, cancellable)`` ist der Job-Hook (AD-6): er wird
+    an jeder Phasengrenze gerufen und darf bei ``cancellable=True`` per
+    Exception abbrechen (kooperativer Cancel); nach dem DQ-Entscheid kommt
+    nur noch ``cancellable=False`` (Point of no Return). ``failed_sources``
+    kennzeichnet Quellen des Refresh-Laufs als source_failed in der
+    Coverage. ``hold_lock=False`` nur, wenn der Aufrufer das Pipeline-Lock
+    bereits haelt (flock via zweitem fd wuerde sonst gegen sich selbst
+    verweigern).
+    """
+    cutoff = datetime.now(timezone.utc)  # Build-Start = globaler Stichtag (einzige Uhr)
+    domain = load_domain_config()
+
+    inventory_db = data_dir / "raw" / "inventory" / "inventory.duckdb"
+    if not inventory_db.is_file():
+        raise SnapshotError(
+            f"Kein inventarisierter Roh-Bestand: {inventory_db} fehlt. Erst die "
+            "Inventur ausfuehren, z. B.: squadvector-pipeline inventory --source clubelo"
+        )
+
+    def _phase(name: str, cancellable: bool) -> None:
+        if phase_callback is not None:
+            phase_callback(name, cancellable)
+
+    lock = (
+        pipeline_lock(data_dir, owner=f"cli:build:{os.getpid()}")
+        if hold_lock
+        else _noop_lock()
+    )
+    with lock:
+        snapshots_root = snapshots_dir(data_dir)
+        snapshots_root.mkdir(parents=True, exist_ok=True)
+        _clean_staging(data_dir)
+        _apply_retention(data_dir, keep_last=int(domain["snapshot_keep_last"]))
+
+        snapshot_id = _next_snapshot_id(data_dir, cutoff)
+        build_dir = staging_dir(data_dir) / snapshot_id
+        try:
+            build_dir.mkdir(parents=True)
+            (build_dir / MODELS_DIRNAME).mkdir()
+        except OSError as exc:
+            raise SnapshotError(
+                f"Staging-Verzeichnis {build_dir} laesst sich nicht anlegen: {exc}"
+            ) from exc
+
+        _phase("ingest", True)
+        sources, coverage_summary = _write_snapshot_db(
+            build_dir / SNAPSHOT_DB_FILENAME, inventory_db, domain, failed_sources
+        )
+        # Ingest + Mapping (FR-46) laufen vor dem DQ-Gate: das Register und
+        # die source_map-Tabellen entstehen in Staging und werden mitgeprueft.
+        _phase("mapping", True)
+        mapping_summary = run_mapping_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            domain["mapping"],
+            snapshot_id=snapshot_id,
+            cutoff_utc=cutoff.isoformat(),
+        )
+        # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
+        # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
+        _phase("dq-gate", True)
+        dq_result = run_dq_gate(build_dir / SNAPSHOT_DB_FILENAME, domain["dq"])
+        manifest = _write_manifest(
+            build_dir,
+            {
+                "snapshot_id": snapshot_id,
+                "schema_version": SNAPSHOT_SCHEMA_VERSION,
+                "cutoff_utc": cutoff.isoformat(),
+                "sources": sources,
+                "coverage": coverage_summary,
+                "dq": dq_result.summary(),
+                "mapping": mapping_summary,
+                "parameters": {
+                    "coverage": {
+                        "voll": float(domain["coverage"]["voll"]),
+                        "teilweise": float(domain["coverage"]["teilweise"]),
+                    },
+                    "snapshot_keep_last": int(domain["snapshot_keep_last"]),
+                    "dq": domain["dq"],
+                    "mapping": domain["mapping"],
+                },
+            },
+        )
+
+        # DQ-Gate (AD-2): kritische Befunde blockieren vor dem rename — das
+        # Verzeichnis bleibt in .staging/ (fuer die API unsichtbar, der
+        # naechste Build-Start raeumt es), active.json bleibt unangetastet.
+        if not dq_result.passed:
+            critical = dq_result.critical_findings
+            details = "; ".join(
+                f"[{f.check_type}] {f.table_name}: {f.description}" for f in critical
+            )
+            raise SnapshotError(
+                f"DQ-Gate blockiert Snapshot {snapshot_id}: "
+                f"{len(critical)} kritische(r) Befund(e). {details} "
+                f"Der Snapshot bleibt unter {build_dir} in Staging, "
+                f"der aktive Snapshot ist unveraendert."
+            )
+
+        # Point of no Return (AD-6): das Gate ist bestanden, ab hier ist
+        # Cancel wirkungslos — der Hook meldet nur noch die Phase.
+        _phase("aktivierung", False)
+        target_dir = snapshots_root / snapshot_id
+        try:
+            build_dir.rename(target_dir)  # gleicher FS: atomarer Verzeichnis-Wechsel
+        except OSError as exc:
+            raise SnapshotError(
+                f"Snapshot {snapshot_id} laesst sich nicht nach {target_dir} "
+                f"verschieben (Kollision oder Dateisystem-Fehler): {exc}"
+            ) from exc
+        fsync_dir(snapshots_root)  # Crash-Haertung: rename auf Platte zwingen
+        activate(data_dir, snapshot_id)  # letzter Schritt, nur nach bestandenem DQ-Gate
+    return BuildResult(snapshot_id=snapshot_id, path=target_dir, manifest=manifest)

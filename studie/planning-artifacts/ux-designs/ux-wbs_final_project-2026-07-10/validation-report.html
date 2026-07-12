@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>UX Design Validation: SquadVector</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+
+    --verdict-strong: #16a34a;
+    --verdict-adequate: #65a30d;
+    --verdict-thin: #d97706;
+    --verdict-broken: #dc2626;
+
+    --sev-low: #64748b;
+    --sev-medium: #ca8a04;
+    --sev-high: #ea580c;
+    --sev-critical: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  header.report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .title .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+  .synthesis {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--muted);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    font-size: 15.5px;
+  }
+  .synthesis p { margin: 0 0 10px; }
+  .synthesis p:last-child { margin-bottom: 0; }
+  .sev-counts { font-size: 13.5px; color: var(--muted); }
+
+  .dimension-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .dim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dim-card .dim-name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dim-card .dim-verdict { font-size: 14px; font-weight: 600; }
+
+  section.dimension, section.reviewer-section { margin-bottom: 14px; }
+  section.dimension details, section.reviewer-section details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  section summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  section summary::-webkit-details-marker { display: none; }
+  section summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+  section details[open] summary::before { transform: rotate(90deg); }
+  section summary h2 {
+    display: inline;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex: 1;
+  }
+  .verdict-pill {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: white;
+  }
+  .verdict-strong { background: var(--verdict-strong); }
+  .verdict-adequate { background: var(--verdict-adequate); }
+  .verdict-thin { background: var(--verdict-thin); }
+  .verdict-broken { background: var(--verdict-broken); }
+
+  .dim-body { padding: 4px 20px 18px; }
+  .dim-judgment { color: var(--text); font-size: 14.5px; }
+  .dim-judgment p { margin: 0 0 10px; }
+
+  .findings-list { padding: 0 20px 4px; }
+  article.finding {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  article.finding:first-child { border-top: none; }
+  article.finding header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+  .badge-sev-low { background: rgba(100, 116, 139, 0.12); color: var(--sev-low); }
+  .badge-sev-medium { background: rgba(202, 138, 4, 0.14); color: var(--sev-medium); }
+  .badge-sev-high { background: rgba(234, 88, 12, 0.14); color: var(--sev-high); }
+  .badge-sev-critical { background: rgba(220, 38, 38, 0.14); color: var(--sev-critical); }
+  .finding-title { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 200px; }
+  .finding-location { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .finding-note, .finding-fix { margin-top: 6px; font-size: 14px; }
+  .finding-fix strong { color: var(--muted); font-weight: 500; }
+
+  .reviewer-source {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  .contrast-table { border-collapse: collapse; font-size: 13px; margin: 10px 0 4px; }
+  .contrast-table th, .contrast-table td { border: 1px solid var(--border); padding: 4px 10px; text-align: left; }
+  .contrast-table th { color: var(--muted); font-weight: 600; }
+
+  .mechanical {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  .mechanical h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mechanical ul { margin: 0; padding-left: 20px; }
+  .mechanical li { margin-bottom: 4px; color: var(--text); }
+
+  footer.report-footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  footer .meta { display: flex; gap: 24px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <header class="report-header">
+      <div class="title">
+        <h1>SquadVector — UX Design Validation Report</h1>
+        <div class="subtitle">studie/planning-artifacts/ux-designs/ux-wbs_final_project-2026-07-10/ (DESIGN.md + EXPERIENCE.md)</div>
+      </div>
+    </header>
+
+    <div class="synthesis">
+      <p>Das Spine-Paar ist contract-fähig und deutlich über dem Beispiel-Niveau in Token-Disziplin und Assumption-Hygiene: alle 74 Farb-Token lösen mit Hex und Dark/Light-Paar auf, alle fünf User Journeys sind wortgetreu und mit Klimax plus Edge Case abgedeckt, jede ungesicherte Entscheidung ist ehrlich als [ASSUMPTION] markiert. Ein High-Finding bleibt: der Vergleichs-Tray ist als globales, persistentes UI-Element verhaltensseitig spezifiziert, hat aber weder Platzierung noch visuelle Spec. Dazu fünf Medium-Lücken (Tabs-Optik, 2D-Feld-Replay, Spieler-Marker-Form, Cold-Load, CV-Pipeline-Fehlschlag), die ein Story-Dev sonst selbst erfinden müsste.</p>
+      <p>Die Accessibility-Linse verschiebt das Bild: bedingt tragfähig, noch nicht AA-reif. Das Text-Kontrast-System hält der Nachrechnung stand (alle 24 geprüften Text-auf-Tint-Paare bestehen in beiden Themes), aber zwei dokumentierte Kontrast-Claims brechen auf der recess-Fläche, das Light-Theme reißt Nicht-Text-Kontraste flächig (Heatmap-Thermik maximal 1,74:1), der Modell-Tipp im 1X2-Badge verletzt die eigene Zweikanal-Regel und vier AA-Basics (Skip-Link, Seitentitel, prefers-reduced-motion, Sortier-ARIA) fehlen komplett. Mit den 2 High- und 8 Medium-Fixes ist AA erreichbar, das Fundament trägt.</p>
+      <p class="sev-counts">Befunde über beide Linsen: 0 Critical · 3 High · 13 Medium · 11 Low</p>
+    </div>
+
+    <div class="dimension-summary">
+      <div class="dim-card">
+        <div class="dim-name">Flow-Coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Token-Vollständigkeit</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Komponenten-Coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">State-Coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Visual-Reference-Coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Bloat &amp; Überspezifikation</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Inheritance-Disziplin</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Shape-Fit</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+    </div>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>1. Flow-Coverage (EXPERIENCE.md)</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Alle fünf UJs aus PRD §2.3 haben einen Key Flow mit benanntem Protagonisten, nummerierten Schritten, markiertem Klimax-Beat und mindestens einem Edge Case (UJ-5 sogar zwei). Namen und Beats sind wortgetreu, UX-Ergänzungen sind explizit als solche gekennzeichnet (UJ-3 Schritt 2). Die Spearman-Klarstellung in UJ-1 Schritt 6 löst eine echte PRD-Ambiguität (FR-15 vs. FR-30) sauber auf. Keine Misses.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>2. Token-Vollständigkeit (DESIGN.md)</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>37 Dark-Token und 37 Light-Token, jede Farbe mit Hex, jedes Dark/Light-Paar vollständig (r-none ohne -text ist in der Tabelle bewusst als "—" committet). Alle 100+ {path.to.token}-Referenzen in beiden Dateien lösen gegen das Frontmatter auf, per Grep verifiziert, null Waisen. Kontrastziele sind genannt: 4,5:1 für text-muted auf surface-2, WCAG AA als Systempflicht, -text-Token je Rating-Stufe als Kontrast-Mechanik.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">components.table.header trägt Prosa als Tokenwert</h3>
+              <span class="finding-location">DESIGN.md Frontmatter, components.table</span>
+            </header>
+            <div class="finding-note">Der Wert ("{typography.label-micro} in {colors.text-muted}, Uppercase") steht als Prosa statt in einem <code>note</code>-Feld. Ein Resolver, der Werte flach auflöst, stolpert hier.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Wert in <code>note:</code> umbenennen oder in Einzel-Token (header-typography, header-color) aufspalten.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>3. Komponenten-Coverage (beide)</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Die Kern-Komponenten (Rating-Chip, Gapbox, Badges, Tags, Tabellen, Sidebar, Charts) sind beidseitig sauber gedeckt: visuelle Spec in DESIGN.md, Verhaltensregeln in EXPERIENCE.md, keine Ein-Wort-Beschreibungen. Lücken bestehen bei global sichtbaren und komplexen Elementen.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Vergleichs-Tray ohne Platzierung und ohne visuelle Spec</h3>
+              <span class="finding-location">EXPERIENCE.md Component Patterns "Vergleichs-Tray", DESIGN.md fehlend</span>
+            </header>
+            <div class="finding-note">EXPERIENCE.md definiert Slots, Ersetzungs-Policy und Persistenz-Annahme, aber nirgends steht, wo der "persistente Tray" im App-Shell rendert (Bottom-Bar, Sidebar-Sockel, Floating?) und DESIGN.md hat weder Frontmatter-Eintrag noch Components-Zeile. Ein globales Layout-Element ohne Ort trifft App-Shell-Architektur und jede Story, die "Zum Vergleich" anbietet.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Platzierung committen (oder als [ASSUMPTION] mit Kanon-Vorschlag setzen) und einen <code>components.compare-tray</code>-Eintrag plus Components-Zeile in DESIGN.md ergänzen.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Tabs haben keine visuelle Spec</h3>
+              <span class="finding-location">DESIGN.md Do's and Don'ts (letzte Zeile), EXPERIENCE.md Spieldetail-Tabs</span>
+            </header>
+            <div class="finding-note">Spieldetail-Tabs und der Vorhersagen-Reiter sind verhaltensseitig definiert, aber DESIGN.md sagt nirgends, wie ein aktiver Tab aussieht, während die shadcn-Default-Optik zugleich als Don't verboten ist. Der Dev kann weder ableiten noch erben.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Tab-Zeile in DESIGN.md.Components (z. B. aktiv = text-primary plus 1px-Unterkante in accent, inaktiv = text-secondary) oder Token <code>components.tabs</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">2D-Feld-Replay ohne Component-Patterns-Zeile und ohne DESIGN-Spec</h3>
+              <span class="finding-location">EXPERIENCE.md IA Surface 9, Key Flow UJ-5 Schritt 4</span>
+            </header>
+            <div class="finding-note">Playback-Verhalten (Play/Pause, Scrubbing, Geschwindigkeit?) und Optik jenseits der pitch-Token sind komplett offen (Surface 9, FR-42).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Component-Patterns-Zeile mit minimalen Verhaltensregeln, Rest als [ASSUMPTION].</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Spieler-Marker der Aufstellungs-Grafik kollidieren mit der Shapes-Regel</h3>
+              <span class="finding-location">EXPERIENCE.md "Aufstellungs-Grafik", DESIGN.md Shapes</span>
+            </header>
+            <div class="finding-note">Die Form der Marker ist unspezifiziert und DESIGN.md.Shapes verbietet "Kreise als Flächen", obwohl Formations-Marker konventionell Kreise sind.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Ausnahme für Spielfeld-Marker in Shapes committen oder Marker-Form festlegen (z. B. rounded.lg-Quadrate analog Avatar).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Kleinere visuelle Restlücken, jeweils ableitbar aber nicht committet</h3>
+              <span class="finding-location">DESIGN.md Components / Token</span>
+            </header>
+            <div class="finding-note">Inaktiver Zustand des Filter-Chips (nur active-* Token definiert), aktiver Anker im Sticky-Subnav, Füllfarbe der Fortschrittsbalken (Track = recess ist belegt, Füllung nicht), Wochentabs/Kalender-Popover nur indirekt über Kommentare und die Popover-Analogie in Elevation.</div>
+            <div class="finding-fix"><strong>Fix:</strong> je ein Satz in DESIGN.md.Components bzw. Token-Ergänzung.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>4. State-Coverage (EXPERIENCE.md)</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Die State-Patterns-Tabelle ist überdurchschnittlich (14 Zustände) und deckt die produktkritischen Fälle: Datenlücken, Quell-Ausfall, Live-Semantik ohne Polling, Schwellen-Zustände, CV-Lebenszyklus, Offline über Foundation plus UJ-1-Edge. Zwei systematische Lücken.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Cold-Load fehlt für jede Surface</h3>
+              <span class="finding-location">EXPERIENCE.md State Patterns, gesamte Tabelle</span>
+            </header>
+            <div class="finding-note">Kein Skeleton- oder Lade-Muster definiert, obwohl beide Referenz-Beispiele es als Default führen und Profil/Spieldetail chartlastig laden. NFR-6 (&lt;2s) macht das Muster nicht überflüssig, es entscheidet nur über seine Dauer.</div>
+            <div class="finding-fix"><strong>Fix:</strong> eine Zeile "Cold-Load / überall": Skeleton in Panel-Geometrie, keine Spinner-Seiten.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">CV-Pipeline-Fehlschlag fehlt</h3>
+              <span class="finding-location">EXPERIENCE.md State Patterns "CV-Abbruch" / "CV-Pipeline läuft"</span>
+            </header>
+            <div class="finding-note">Abgedeckt sind Nutzer-Abbruch und die Vorab-Winkel-Warnung, nicht aber der technische Fehllauf mitten in der Pipeline (Kalibrierung scheitert, keine Spieler erkannt, Video unlesbar). FR-40 verspricht "nie einen stillen Fehllauf", der laute Fehllauf ist aber nicht spezifiziert.</div>
+            <div class="finding-fix"><strong>Fix:</strong> State-Zeile "CV-Fehlschlag": Lauf endet mit Status "fehlgeschlagen" plus Phasen-Angabe und Klartext-Grund in der Analyse-Liste, neu startbar.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Erst-Lauf-Leerzustände fehlen</h3>
+              <span class="finding-location">EXPERIENCE.md State Patterns</span>
+            </header>
+            <div class="finding-note">Fehlen für Vereins-Fit (noch kein Profil), Video-Analyse-Liste (noch keine Analysen), Vergleich mit leerem Tray und die abgearbeitete Prüf-Queue.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Sammelzeile oder je ein Satz, Muster analog "Datum ohne Spiele".</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>5. Visual-Reference-Coverage</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><code>mockups/</code> und <code>wireframes/</code> existieren nicht, <code>imports/</code> ist leer. Das ist kein Fehler: die Arbeitsstände liegen in <code>.working/</code> und sind noch nicht promotet. Die Spine verlinkt drei davon inline (ia-2026-07-10.excalidraw, direction-fusion.html, nav-sidebar.html), alle drei existieren, und "Spine gewinnt bei Konflikt" ist zweifach genannt (Header-Blockquote und IA-Fußzeile). Nicht verlinkte .working-Dateien sind reguläre Arbeitsstände, keine Orphans im Sinne der Rubrik.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Inline-Referenzen zeigen auf .working/-Pfade</h3>
+              <span class="finding-location">EXPERIENCE.md IA-Fußzeile, DESIGN.md Frontmatter-Kommentar</span>
+            </header>
+            <div class="finding-note">Auch der Frontmatter-Kommentar "Werte exakt aus direction-fusion.html" hängt an .working/. Bei Promotion nach <code>mockups/</code> brechen drei Links plus ein Kommentar still.</div>
+            <div class="finding-fix"><strong>Fix:</strong> beim Promoten die vier Fundstellen mit umziehen, direction-fusion.html als bestätigte Identität gehört ohnehin promotet.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>6. Bloat und Überspezifikation</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Beide Dateien sind dicht ohne Nacherzählung: Tabellen wo Tabellen reichen (Voice, Components, States, Rating-Skala, Responsive), keine PRD-Prosa-Dopplung, die Flows zitieren Beats statt Features nachzuerzählen. Die 74 Farb-Token sind durch zwei Themes plus semantische Skala gerechtfertigt, nicht aufgebläht. Gapbox und Wettberatungs-Hinweis erscheinen in beiden Dateien, aber sauber arbeitsgeteilt (Optik vs. Verhalten/Wortlaut).</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Layouttragende Magic Numbers als Prosa statt Token</h3>
+              <span class="finding-location">DESIGN.md Layout &amp; Spacing, Components</span>
+            </header>
+            <div class="finding-note">316px Seitenspalte, 44px Perzentil-Mini-Balken, 32px Rail-Icon-Buttons, 8px Match-Zeilen. Die Seitenspalte ist grid-tragend und wird downstream mehrfach gebraucht.</div>
+            <div class="finding-fix"><strong>Fix:</strong> mindestens <code>spacing.sidepanel-width: 316px</code> als Token heben, Rest kann Prosa bleiben.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>7. Inheritance-Disziplin</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Alle vier sources im EXPERIENCE-Frontmatter lösen auf (brief.md, brief-addendum, prd.md, prd-addendum, alle vorhanden). UJ-Namen wortgetreu, Glossar-Begriffe konsistent verwendet. Die 22 Assumptions (8 DESIGN, 14 EXPERIENCE) sind durchgehend markiert, benennen die Quelle der Ableitung und sind mit dem Memlog deckungsgleich, das ist vorbildliche Contract-Hygiene. Die bewusste Abweichung Fit-Tab zu Anker-Sektion ist explizit als UX-Ergänzung deklariert. Das shadcn-Mapping ist ehrlich als [ASSUMPTION] gekennzeichnet.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Unentschiedenes Chart-Bibliotheks-Oder nicht als offene Entscheidung markiert</h3>
+              <span class="finding-location">EXPERIENCE.md Foundation</span>
+            </header>
+            <div class="finding-note">"Radar über Recharts oder visx, Heatmaps über Canvas oder D3" übernimmt das unentschiedene Oder wörtlich aus dem PRD-Addendum. Ein Story-Dev könnte es als freie Wahl lesen statt als zu committende Entscheidung.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Zusatz "(Bibliothek entscheidet die Architektur)".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Begriffs-Drift "Spieldetail" vs. PRD-Glossar "Spieldetailseite"</h3>
+              <span class="finding-location">EXPERIENCE.md IA-Tabelle vs. PRD §3</span>
+            </header>
+            <div class="finding-note">Minimale Drift, für Trace-Tools relevant.</div>
+            <div class="finding-fix"><strong>Fix:</strong> einmal "Spieldetail (PRD: Spieldetailseite)" verankern oder durchgängig den Glossar-Begriff nutzen.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>8. Shape-Fit</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>DESIGN.md führt alle acht Body-Sektionen in exakt kanonischer Reihenfolge, Frontmatter-Struktur folgt der Spec (flat colors, nested typography, rounded-Skala mit DEFAULT und full, components mit Referenzen und note-Feldern). EXPERIENCE.md hat alle Pflicht-Defaults der Beispiele plus die getriggerte Responsive-&amp;-Platform-Sektion. Die erfundene Sektion "Datenehrlichkeit und Unsicherheit" verdient ihren Platz eindeutig: sie bündelt das Kern-Wertversprechen (NFR-5, FR-13 bis FR-15, FR-30/31, FR-34, FR-36) in acht surface-übergreifende Regeln, die sonst über alle Sektionen verschmiert wären.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Zusatzkeys status und updated im DESIGN-Frontmatter</h3>
+              <span class="finding-location">DESIGN.md Frontmatter Zeilen 4 bis 5</span>
+            </header>
+            <div class="finding-note">Die Spec kennt die Keys für DESIGN.md nicht (nur die EXPERIENCE-Beispiele führen sie). Resolver ignorieren Unbekanntes meist, ein strikter Parser nicht.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Keys entfernen oder als bewusste Erweiterung so lassen und im Kopf-Kommentar nennen.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Accessibility-Review (adversarial)</h2>
+          <span class="reviewer-source">review-accessibility.md</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><strong>Bedingt tragfähig, noch nicht AA-reif.</strong> Das Text-Kontrast-System hält der Nachrechnung ungewöhnlich gut stand: alle 24 geprüften Text-auf-Tint-Paare bestehen in beiden Themes, der Fokus-Ring und die Akzent-Grafiken bestehen 3:1, die Zweikanal-Regel ist als Systemregel verankert und bei Rating-Chips, Treffer-Label, Live-Minute und Heatmap-Legende sauber durchgezogen. Aber: Zwei dokumentierte Kontrast-Claims brechen auf der recess-Fläche, das Light-Theme reißt Nicht-Text-Kontraste flächig (Heatmap-Thermik maximal 1,74:1, zwei Datenpunkt-Farben unter 3:1), der Modell-Tipp im 1X2-Badge verletzt die eigene Zweikanal-Regel und vier AA-Basics fehlen in beiden Spines komplett (Skip-Link, Seitentitel/Routen-Ansage, prefers-reduced-motion, Sortier-ARIA). Der gesamte Screenreader-Floor ist nur als [ASSUMPTION] markiert, also unverbindlich. Mit den 2 High- und 8 Medium-Fixes ist AA erreichbar, das Fundament trägt.</p>
+            <p>Methode: Alle Kontrast-Behauptungen wurden mit der WCAG-2.1-Formel nachgerechnet, color-mix-Tints über die jeweilige Trägerfläche komponiert. Befunde: 0 Critical · 2 High · 8 Medium · 3 Low.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">A11Y-1 · Modell-Tipp im 1X2-Badge ist rein farbcodiert</h3>
+              <span class="finding-location">DESIGN.md components.badge-1x2 (Z. 179–185), "Status-Rollen" (Z. 281), EXPERIENCE.md Spielzeile (Z. 67), direction-fusion.html Z. 900/912</span>
+            </header>
+            <div class="finding-note">Der eingetretene Treffer bekommt das Wortlabel "Treffer" als zweiten Kanal, der Modell-Tipp bekommt nur den Akzent-Tint. Das Artefakt beweist, dass der Tipp nicht aus den Zahlen ableitbar ist: In der Live-Zeile ist "X · 31" der Tipp, obwohl "1 · 42" die höhere Wahrscheinlichkeit trägt. Ein farbfehlsichtiger oder sehschwacher Nutzer kann in der Spielübersicht und im Vorhersage-Kontext nicht erkennen, was das Modell tippt. Das ist ein Kernfeature (UJ-4) und ein direkter Bruch der eigenen Systemregel "Die Skalenfarbe ist nie alleiniger Bedeutungsträger" (DESIGN.md Z. 273), die laut Spine der "Farbfehlsichtigkeits-Floor aus dem Accessibility-Beschluss" ist. WCAG 1.4.1.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Wortmarker analog zum Treffer: "Tipp" als Mono-Präfix oder Glyph im Badge (z. B. "▸ X · 31"), plus aria-label "Modell-Tipp". Eine Zeile in DESIGN.md (badge-1x2) und eine in EXPERIENCE.md (Spielzeile).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">A11Y-2 · Heatmap-Thermik im Light-Theme unter jeder Wahrnehmbarkeits-Schwelle</h3>
+              <span class="finding-location">DESIGN.md heat-*-light (Z. 98–101), "Heatmap-Thermik" (Z. 275–277), direction-fusion.html Z. 158–161</span>
+            </header>
+            <div class="finding-note">Nachgerechnet gegen pitch-light #F3F1EE: heat-hot-light (58 % Gold) erreicht <strong>1,74:1</strong>, heat-warm-light 1,32:1, heat-cool-light 1,25:1, heat-cold-light 1,22:1. Selbst die heißeste Stufe liegt weit unter den 3:1 für bedeutungstragende Grafik (WCAG 1.4.11), der Gaussian-Blur im Artefakt weicht das zusätzlich auf. Im Dark-Theme besteht nur heat-hot (4,73:1), warm 2,15:1 und cool 1,53:1 liegen darunter. Betroffen sind Kernfeatures: Profil-Heatmap, Vergleichs-Heatmaps nebeneinander, Team-Heatmaps im Video-Ergebnis. Für sehschwache Nutzer im Light-Theme existiert das Feature faktisch nicht. Die helligkeitsmonotone Skala und die Legende sind richtig gedacht, die Alphas sind schlicht zu niedrig.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Systemregel ergänzen: die heißeste Stufe hält mindestens 3:1 gegen pitch. Light konkret: heat-hot-light auf Basis des dunkleren Golds #92600A bei etwa 90 % Alpha (ergibt #9C6E21, 3,99:1 gegen pitch-light) statt #B78E00 bei 58 %. Dark: heat-warm anheben (etwa Alpha 0,50). Optional Konturlinie um die hot-Zone als zweiten Formkanal.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-3 · Kontrast-Claim für text-muted bricht auf der recess-Fläche, Light-Claim ist falsch formuliert</h3>
+              <span class="finding-location">DESIGN.md Z. 31, Z. 74, Z. 214 (table.row-hover: recess), Kontrast-Regeln Z. 289</span>
+            </header>
+            <div class="finding-note">Nachgerechnet: Dark #7D828B auf surface-2 = 4,69:1, Claim bestätigt. Aber auf recess #1B1E24 = <strong>4,32:1</strong>, und genau recess ist die Row-Hover-Fläche der Tabellen, in denen muted-Text sitzt. Der muted-Text fällt also exakt dann unter AA, wenn der Nutzer die Zeile ansteuert. Light: #6E6862 auf recess-light #E7E5E4 = <strong>4,38:1</strong>. Der Claim "auf allen Flächen" ist damit sachlich falsch. Auf floor-light sind es 4,58:1, ohne jede Reserve.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Entweder Werte anheben (Dark muted auf #868B94: 4,88:1 auf recess, 5,29:1 auf surface-2. Light muted auf #665F59: 5,00:1 auf recess-light) oder die Claims präzisieren und muted-Text auf recess-Flächen per Regel verbieten. Die Hover-Kombination muss so oder so aufgelöst werden.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-4 · Chart-Datenpunkte im Light-Theme unter 3:1, r-none ungeregelt</h3>
+              <span class="finding-location">DESIGN.md r-low-light/r-mid-light/r-none (Z. 77, 80, 82), Charts (Z. 332), direction-fusion.html .pt-* (Z. 370–373)</span>
+            </header>
+            <div class="finding-note">Nachgerechnet auf surface-2-light #FBFAF8: r-low-light #DD7A02 = <strong>2,94:1</strong>, r-mid-light #B78E00 = <strong>2,92:1</strong>. Die 3px-Punkte im Rating-Verlauf sind bedeutungstragende Grafik, WCAG 1.4.11 verlangt 3:1. Im Dark-Theme besteht r-top mit 3,06:1 ohne jede Reserve (Anti-Aliasing frisst das auf). Zusätzlich: r-none #A4A9B3 hat weder einen -text-Token noch eine Verwendungsregel und stünde im Light-Theme bei 2,26:1, sobald jemand ihn als Marker oder Text einsetzt.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Regel: Datenpunkte tragen einen 1px-Stroke im -text-Token ihrer Stufe (löst beide Themes und alle künftigen Charts). Alternativ Flächen-Token abdunkeln (r-low-light #B96A02 = 3,93:1, r-mid-light #9C7A00 = 3,87:1). Für r-none Verwendung definieren oder den Token streichen.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-5 · Momentum, Form, Shotmap-Ergebnis und 2D-Replay haben gar keine Codierungs-Spezifikation</h3>
+              <span class="finding-location">EXPERIENCE.md Z. 68, 101, 38, 97; DESIGN.md Charts (Z. 332)</span>
+            </header>
+            <div class="finding-note">Die Zweikanal-Regel läuft bei diesen vier Anzeigen ins Leere, weil nicht einmal der erste Kanal entschieden ist. Momentum-Graph: Wie werden die beiden Teams unterschieden, wenn Team-Farben im Chrome verboten sind und die drei Farbwelten exklusiv vergeben sind? Form (S/U/N): Sofascore-Vorbild nutzt grüne/gelbe/rote Punkte, farbeinkanalig. Shotmap: Tor vs. kein Tor vs. geblockt ist klassisch rein farbcodiert. 2D-Feld-Replay und CV-Team-Korrektur: zwei Teams müssen unterscheidbar sein, auch für Farbfehlsichtige. Das sind keine Theoriefälle, alle vier stehen als Features in der Spine.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Encoding je Anzeige nachziehen: Form als Buchstaben-Chips (S/U/N) mit Tint, Shotmap über Form (gefüllt = Tor, offen = kein Tor, Kreuz = geblockt), Momentum über Position (über/unter Achse) plus Team-Label an den Flanken, Replay-Marker über Form oder Füllung plus Legende.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-6 · Bypass Blocks (WCAG 2.4.1) fehlt komplett</h3>
+              <span class="finding-location">EXPERIENCE.md Accessibility Floor (Z. 107–115), IA (Z. 26)</span>
+            </header>
+            <div class="finding-note">Persistente Sidebar mit 7 Bereichen plus Topbar mit Suche stehen auf jeder Surface vor dem Inhalt. Kein Skip-Link, keine Landmark-Vorgabe in keiner der beiden Spines. Ein Tastatur-Nutzer tabbt auf jeder einzelnen Seite durch die komplette Navigation, ein Screenreader-Nutzer bekommt keine Regionen. Das ist eine harte Level-A-Anforderung und sie fehlt ersatzlos.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "Zum Inhalt springen"-Link als erstes fokussierbares Element plus Landmark-Struktur (nav, main, komplementäre Seitenspalte) als Zeile im Accessibility Floor.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-7 · Kein prefers-reduced-motion, 2D-Replay ohne Pause-Anforderung</h3>
+              <span class="finding-location">DESIGN.md Motion-Assumption (Z. 334), EXPERIENCE.md Banned-Liste (Z. 105), Surface 9 (Z. 38)</span>
+            </header>
+            <div class="finding-note">Die Motion-Disziplin ist gut (nur 120 bis 160ms Transitions), aber prefers-reduced-motion kommt in keiner Spine vor. Der Live-Punkt ist explizit als bewegtes Element erlaubt und hat keinen Reduktionspfad. Vor allem: das 2D-Feld-Replay ist eine laufende Animation über Minuten, WCAG 2.2.2 verlangt Pause/Stopp für alles, was länger als 5 Sekunden automatisch läuft, und eine Transportsteuerung ist nirgends spezifiziert, auch nicht als Assumption.</div>
+            <div class="finding-fix"><strong>Fix:</strong> In DESIGN.md Motion: bei prefers-reduced-motion entfallen Transitions und der Live-Punkt steht statisch. In EXPERIENCE.md CV-Ergebnis: Replay startet nicht automatisch und trägt Play/Pause/Scrub, tastaturbedienbar.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-8 · Tabellen-Sortierung ohne ARIA-Anforderung, shadcn-Erbschaft greift hier nicht</h3>
+              <span class="finding-location">EXPERIENCE.md Interaction Primitives Sortierung (Z. 103), Accessibility Floor (Z. 115)</span>
+            </header>
+            <div class="finding-note">"Aktive Spalte und Richtung sind sichtbar" ist rein visuell. Die shadcn-Erbschafts-Klausel nennt Dialog, Popover, Tabs und Command, Tabellen-Sortierung ist kein shadcn-Primitive (das ist TanStack-Table-Eigenbau ohne mitgelieferte ARIA-Semantik). Nirgends gefordert: Spaltenköpfe als fokussierbare Buttons, aria-sort, Ansage des Sortier-Wechsels. Sortierbare Tabellen sind das Rückgrat von Spieler-Suche, Vorhersage-Tabelle und Statistik-Ansichten.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Eine Zeile im Accessibility Floor: sortierbare Spaltenköpfe sind Buttons mit aria-sort, der Wechsel wird über aria-live oder Fokus-Kontext angesagt.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-9 · SPA-Routenwechsel: Seitentitel und Ansage nirgends spezifiziert</h3>
+              <span class="finding-location">EXPERIENCE.md Foundation (Z. 18), IA-Tabelle (Z. 28–39), Accessibility Floor (Z. 107–115)</span>
+            </header>
+            <div class="finding-note">Zehn Surfaces, Client-seitige Navigation, aber kein Wort zu Dokumenttiteln je Surface (WCAG 2.4.2) oder zum Fokus-/Ansage-Verhalten bei Routenwechseln. Ein Screenreader-Nutzer, der von der Spielübersicht ins Spieldetail klickt, bekommt ohne Route-Announcement und Titel-Update schlicht nicht mit, dass sich die Seite geändert hat.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Titel-Schema festlegen (z. B. "Timo Weidmann · Spieler · SquadVector") und Routenwechsel-Verhalten (Fokus auf H1 oder Announcement) in den Accessibility Floor.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A11Y-10 · Der komplette Screenreader-Floor ist nur eine ASSUMPTION</h3>
+              <span class="finding-location">EXPERIENCE.md Accessibility Floor, Bullet "Screenreader-Labels für Charts" (Z. 114)</span>
+            </header>
+            <div class="finding-note">Chart-aria-labels, zugängliche Datentabellen als Chart-Alternative und aria-live für Pipeline, Refresh und Queue sind für ein chartlastiges Produkt der wichtigste Screenreader-Baustein, und genau dieser Block ist als unentschiedene Annahme markiert. Downstream darf eine Assumption wegpriorisiert werden, dann ist jedes Chart für Screenreader-Nutzer stumm. Zusätzlich fehlen im aria-live-Katalog: Vergleichs-Tray-Änderungen ("Spieler hinzugefügt, 2 von 3"), Filter-Ergebniszahlen der sofort wirksamen Chips und der Sortier-Wechsel.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Den Block von [ASSUMPTION] in eine verbindliche Anforderung heben (das ist ein Beschluss, keine Recherche) und die drei fehlenden aria-live-Fälle ergänzen.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">A11Y-11 · Deutsche accessible names und Dokumentsprache nicht festgeschrieben</h3>
+              <span class="finding-location">DESIGN.md Sidebar (Z. 331), EXPERIENCE.md Accessibility Floor (Z. 112)</span>
+            </header>
+            <div class="finding-note">Rail-Tooltips bei Tastatur-Fokus sind gefordert, aber Tooltips sind keine accessible names: die Icon-Buttons brauchen explizit deutsche aria-labels. lang="de" steht nur im Mockup, in keiner Spine (WCAG 3.1.1). Theme-Toggle-Zustandsansage ebenfalls offen.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Ein Satz im Accessibility Floor: alle Icon-only-Controls tragen deutsche aria-labels, das Dokument trägt lang="de".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">A11Y-12 · Zoom 200 %: Sticky-Stapel und Anker-Sprünge ungeregelt, Mikro-Typo als Risiko</h3>
+              <span class="finding-location">EXPERIENCE.md Responsive (Z. 147–151), Sticky-Anker-Subnav (Z. 69), DESIGN.md label-micro (Z. 127–131)</span>
+            </header>
+            <div class="finding-note">200 %-Zoom ist implizit über die Responsive-Bänder abgedeckt (richtiges Muster). Offen bleibt: Topbar plus Sticky-Subnav plus persistenter Vergleichs-Tray können bei Zoom einen erheblichen Teil des Viewports dauerhaft belegen, und Anker-Sprünge des Scrollspy landen ohne scroll-margin-top unter dem Sticky-Subnav (trifft auch den Tastatur-Fokus hinter Sticky-Elementen). Die 9 bis 10,5px-Mono-Uppercase-Ebene trägt teils allein stehende Information, per Zoom kompensierbar, aber ohne Reserve.</div>
+            <div class="finding-fix"><strong>Fix:</strong> scroll-margin-top an Profil-Sektionen, Regel für Sticky-Verhalten bei kleinem effektiven Viewport (Subnav kollabiert oder löst sich), Mikro-Typo nicht als einziger Träger einer Information.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">A11Y-13 · Touch-Ziele im Responsive-Fall unter 24px</h3>
+              <span class="finding-location">DESIGN.md filter-chip/badge-1x2/rating-chip (Frontmatter), EXPERIENCE.md Responsive (Z. 153), Wochentabs (Z. 66)</span>
+            </header>
+            <div class="finding-note">Filter-Chips (2px 9px Padding, etwa 20px Höhe), Tages-Chips und Badges liegen unter 24px Zielgröße. WCAG 2.1 AA fordert das nicht (2.5.5 ist AAA), WCAG 2.2 AA (2.5.8, 24px) würde brechen. Die mobilen Lese-Flows nutzen genau diese Chips. Spielzeilen als ganze klickbare Zeilen sind dagegen vorbildlich.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Mindest-Hit-Area 24px über Padding oder Pseudo-Element für Chips im Unter-1024-Fall, Optik bleibt unverändert.</div>
+          </article>
+        </div>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><strong>Nachgerechnete Kontrast-Brüche (Auszug):</strong></p>
+            <table class="contrast-table">
+              <tr><th>Paar</th><th>Wert</th><th>Soll</th></tr>
+              <tr><td>text-muted auf recess (Dark, Row-Hover)</td><td>4,32</td><td>4,5</td></tr>
+              <tr><td>text-muted-light auf recess-light</td><td>4,38</td><td>4,5 (Claim: "alle Flächen")</td></tr>
+              <tr><td>Datenpunkt r-low-light auf surface-2-light</td><td>2,94</td><td>3,0</td></tr>
+              <tr><td>Datenpunkt r-mid-light auf surface-2-light</td><td>2,92</td><td>3,0</td></tr>
+              <tr><td>r-none auf surface-2-light</td><td>2,26</td><td>3,0</td></tr>
+              <tr><td>heat-hot-light vs pitch-light</td><td>1,74</td><td>3,0</td></tr>
+              <tr><td>heat-warm-light / cool / cold vs pitch-light</td><td>1,32 / 1,25 / 1,22</td><td>3,0</td></tr>
+              <tr><td>heat-warm / heat-cool vs pitch (Dark)</td><td>2,15 / 1,53</td><td>3,0</td></tr>
+              <tr><td>Datenpunkt r-top auf surface-2 (Dark)</td><td>3,06 (ohne Reserve)</td><td>3,0</td></tr>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <div class="mechanical">
+      <h3>Mechanical notes</h3>
+      <ul>
+        <li>Token-Resolution: 100 % der {path.to.token}-Referenzen beider Dateien lösen gegen das DESIGN-Frontmatter auf (Grep-verifiziert). Cross-File-Konvention ist im EXPERIENCE-Header deklariert.</li>
+        <li>Farb-Paare: 37 Dark plus 37 Light, deckungsgleich mit der Memlog-Angabe "74 Farb-Token beide Themes". 8-stellige Hex-Werte (Alpha) sind Spec-konform als Hex-Strings, Herkunfts-Alpha je Kommentar dokumentiert.</li>
+        <li><code>rating-chip-big.radius: 7px</code> liegt außerhalb der rounded-Skala, ist aber in Shapes explizit als Zwischenwert committet, kein Finding.</li>
+        <li>Typografie-Prosa nennt für label-micro eine Sperrungs-Spanne "0.06 bis 0.08em, Kicker bis 0.14em", der Token committet 0.07em. Die Kicker-Variante hat keinen eigenen Token. Bei Bedarf <code>label-kicker</code> ergänzen.</li>
+        <li>Tint-Systematik arbeitet mit Spannen plus Kanon ("8 bis 14 %, Kanon: 10 %"), das ist ein sauberes Commitment-Muster, kein offener Wert.</li>
+        <li>EXPERIENCE-Sektionsreihenfolge weicht minimal vom Drift-Beispiel ab (Inspiration &amp; Anti-patterns vor Responsive &amp; Platform statt danach). Die Spec lockt nur die DESIGN-Reihenfolge, kein Finding.</li>
+        <li>Sidebar-Konsistenz geprüft: 7 Sidebar-Bereiche der IA-Tabelle decken sich mit "7 Bereiche" in DESIGN.md.Components und PRD §5.1, die 10 Surfaces sind 7 Bereiche plus 3 Detail-Surfaces.</li>
+        <li>Beide Dateien stehen auf <code>status: draft</code>, konsistent zum Memlog (Reviewer-Gate angeboten, User-Bestätigung ausstehend).</li>
+      </ul>
+    </div>
+
+    <footer class="report-footer">
+      <div class="meta">
+        <span>Rubric: studie/planning-artifacts/ux-designs/ux-wbs_final_project-2026-07-10/review-rubric.md</span>
+        <span>Accessibility: studie/planning-artifacts/ux-designs/ux-wbs_final_project-2026-07-10/review-accessibility.md</span>
+        <span>Generated: 2026-07-10T18:27:14+02:00</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

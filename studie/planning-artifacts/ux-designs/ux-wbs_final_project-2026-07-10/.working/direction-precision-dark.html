@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector — Richtung: Precision Dark</title>
+<style>
+/* ============================================================
+   RICHTUNG: PRECISION DARK (Linear-inspiriert)
+   ------------------------------------------------------------
+   Dokumentierte Hex-Werte:
+
+   Fläche / Chrome (monochrome Leiter, kein reines Schwarz):
+     Page-Floor        #08090a
+     Surface-1 (Panel) #0e0f12
+     Surface-2 (Lift)  #14161a
+     Surface-3 (Hover) #1b1e24
+     Hairline          rgba(255,255,255,0.07)
+     Hairline stark    rgba(255,255,255,0.12)
+
+   Text:
+     Primär            #e4e5e9   (nie reines Weiß)
+     Sekundär          #8a8f98
+     Muted / Tertiär   #62666d
+
+   EIN disziplinierter Akzent (UI + Ähnlichkeit + gleitender Schnitt):
+     Akzent            #5e6ad2
+     Akzent gedimmt    rgba(94,106,210,0.16)
+
+   Semantische Datenfarben (SV-Rating-Skala, analog Sofascore):
+     kein Rating       #a4a9b3
+     3,0–5,9 schwach   #dc0c00
+     6,0–6,4 unterd.   #ed7e07
+     6,5–6,9 durchschn.#d9af00
+     7,0–7,9 gut       #00c424
+     8,0–8,9 sehr gut  #00adc4
+     9,0–10  herausrag.#374df5
+
+   Heatmap-Thermik (nur im Chart):
+     kalt #374df5 → #00adc4 → #d9af00 → heiß #dc0c00
+
+   Status:
+     Live / Warnung    #dc0c00 (Minute), Experimentell #d9af00
+     Treffer (Vorhersage korrekt) #00c424
+   ============================================================ */
+
+:root{
+  --floor:#08090a;
+  --s1:#0e0f12;
+  --s2:#14161a;
+  --s3:#1b1e24;
+  --line:rgba(255,255,255,0.07);
+  --line2:rgba(255,255,255,0.12);
+  --tx:#e4e5e9;
+  --tx2:#8a8f98;
+  --tx3:#62666d;
+  --acc:#5e6ad2;
+  --acc-dim:rgba(94,106,210,0.16);
+  --r-none:#a4a9b3;
+  --r-bad:#dc0c00;
+  --r-low:#ed7e07;
+  --r-mid:#d9af00;
+  --r-good:#00c424;
+  --r-vgood:#00adc4;
+  --r-top:#374df5;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Inter",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--floor);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  padding:48px 40px 96px;
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+
+/* ---------- Seitenrahmen (Meta, nicht Teil des Mocks) ---------- */
+.intro{max-width:1280px;margin:0 auto 36px}
+.intro .kicker{
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--acc);margin-bottom:10px;
+}
+.intro h1{font-size:26px;font-weight:600;letter-spacing:-0.02em;margin-bottom:12px}
+.intro p{color:var(--tx2);max-width:860px;font-size:14px}
+.section-label{
+  max-width:1280px;margin:44px auto 14px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--tx3);
+}
+.frame-scroll{max-width:1280px;margin:0 auto;overflow-x:auto}
+
+/* ---------- Browser-Frame ---------- */
+.browser{
+  background:var(--s1);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,255,255,0.04) inset;
+}
+.browser.hero{width:1280px}
+.chrome{
+  display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;
+  background:var(--s2);
+  border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:#2a2d33}
+.urlbar{
+  flex:0 0 auto;margin-left:8px;
+  font-family:var(--mono);font-size:11px;color:var(--tx3);
+  background:var(--s1);border:1px solid var(--line);
+  border-radius:5px;padding:3px 12px;
+}
+
+/* ---------- App-Topbar ---------- */
+.topbar{
+  display:flex;align-items:center;gap:22px;
+  height:46px;padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:var(--s1);
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;letter-spacing:-0.01em}
+.brand .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  display:inline-block;position:relative;
+}
+.brand .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#e4e5e9;transform:rotate(-45deg);border-radius:1px;
+}
+.nav{display:flex;gap:2px}
+.nav a{
+  color:var(--tx2);text-decoration:none;font-size:12.5px;
+  padding:5px 10px;border-radius:6px;letter-spacing:-0.01em;
+}
+.nav a.active{color:var(--tx);background:var(--s3)}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.datachip{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  border:1px solid var(--line);border-radius:5px;padding:3px 9px;
+}
+.datachip b{color:var(--tx2);font-weight:500}
+
+/* ---------- Panels ---------- */
+.panel{
+  background:var(--s2);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.panel .phead{
+  display:flex;align-items:baseline;gap:10px;
+  padding:11px 14px 9px;
+  border-bottom:1px solid var(--line);
+}
+.panel .phead h3{font-size:12.5px;font-weight:600;letter-spacing:-0.01em}
+.panel .phead .sub{font-size:11px;color:var(--tx3)}
+.panel .pbody{padding:14px}
+.tag{
+  font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;
+  padding:2px 7px;border-radius:4px;border:1px solid var(--line2);color:var(--tx2);
+}
+.tag.exp{color:var(--r-mid);border-color:rgba(217,175,0,0.45);background:rgba(217,175,0,0.08)}
+.tag.heur{color:var(--tx3)}
+.tag.basis{color:var(--r-low);border-color:rgba(237,126,7,0.4);background:rgba(237,126,7,0.07)}
+
+/* ---------- Rating-Chips (getönt statt gefüllt: Terminal-Ruhe) ---------- */
+.rchip{
+  font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums;
+  border-radius:5px;padding:1px 7px;font-size:12px;display:inline-block;
+}
+.r-good{color:var(--r-good);background:rgba(0,196,36,0.10);border:1px solid rgba(0,196,36,0.35)}
+.r-vgood{color:var(--r-vgood);background:rgba(0,173,196,0.10);border:1px solid rgba(0,173,196,0.35)}
+.r-mid{color:var(--r-mid);background:rgba(217,175,0,0.10);border:1px solid rgba(217,175,0,0.35)}
+.r-low{color:var(--r-low);background:rgba(237,126,7,0.10);border:1px solid rgba(237,126,7,0.35)}
+.r-top{color:#8fa0ff;background:rgba(55,77,245,0.14);border:1px solid rgba(55,77,245,0.45)}
+.rchip.big{font-size:20px;padding:4px 12px;border-radius:7px}
+
+/* ---------- Profilkopf ---------- */
+.profilehead{
+  display:flex;gap:18px;align-items:flex-start;
+  padding:20px;border-bottom:1px solid var(--line);background:var(--s1);
+}
+.avatar{
+  width:64px;height:64px;border-radius:8px;background:var(--s3);
+  border:1px solid var(--line2);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:600;font-size:20px;color:var(--tx3);letter-spacing:0.02em;
+  flex:0 0 auto;
+}
+.pid{min-width:0}
+.pid h2{font-size:21px;font-weight:600;letter-spacing:-0.02em;line-height:1.2}
+.pid .clubline{color:var(--tx2);font-size:12.5px;margin-top:2px}
+.pid .clubline b{color:var(--tx);font-weight:500}
+.rolebadge{
+  display:inline-flex;align-items:center;gap:7px;margin-top:9px;
+  background:var(--acc-dim);border:1px solid rgba(94,106,210,0.45);
+  color:#a9b2f0;border-radius:5px;padding:3px 9px;font-size:11.5px;font-weight:500;
+}
+.rolebadge .num{font-size:10.5px;color:#8a92d8}
+.biogrid{
+  display:grid;grid-template-columns:repeat(4,minmax(112px,auto));gap:9px 26px;
+  margin-left:28px;padding-left:28px;border-left:1px solid var(--line);
+}
+.biogrid .k{font-size:10.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:0.06em}
+.biogrid .v{font-size:12.5px;color:var(--tx);margin-top:1px}
+.biogrid .v .note{font-size:10px;color:var(--tx3)}
+.headright{margin-left:auto;text-align:right;flex:0 0 auto}
+.headright .k{font-size:10.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:0.06em}
+.mv{font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:-0.02em;margin-top:2px}
+.mv .delta{font-size:11.5px;color:var(--r-good);font-weight:500}
+.headright .svlabel{margin-top:12px}
+
+/* ---------- Hauptgrid Profil ---------- */
+.pmain{display:grid;grid-template-columns:1fr 316px;gap:14px;padding:16px 20px 22px;background:var(--s1)}
+.pcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* ---------- Charts ---------- */
+svg text{font-family:var(--mono)}
+.legend{display:flex;gap:16px;align-items:center;margin-top:10px;font-size:10.5px;color:var(--tx3)}
+.legend .sw{width:14px;height:3px;border-radius:2px;display:inline-block;margin-right:6px;vertical-align:middle}
+.heatlegend{
+  height:5px;border-radius:3px;flex:0 0 120px;
+  background:linear-gradient(90deg,#374df5,#00adc4,#d9af00,#dc0c00);
+}
+
+/* ---------- Tabellen ---------- */
+table{width:100%;border-collapse:collapse}
+th{
+  text-align:left;font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;
+  padding:0 8px 7px;border-bottom:1px solid var(--line);
+}
+th.r,td.r{text-align:right}
+td{
+  padding:6px 8px;font-size:12px;color:var(--tx);
+  border-bottom:1px solid var(--line);
+}
+tr:last-child td{border-bottom:none}
+td .mut{color:var(--tx3)}
+.pctcell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.pctbar{width:44px;height:3px;border-radius:2px;background:var(--s3);overflow:hidden;flex:0 0 auto}
+.pctbar i{display:block;height:100%;border-radius:2px}
+.miss{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  border:1px dashed var(--line2);border-radius:4px;padding:1px 6px;
+}
+
+/* ---------- Similar Players ---------- */
+.simrow{
+  display:flex;flex-direction:column;gap:5px;
+  padding:10px 14px;border-bottom:1px solid var(--line);
+}
+.simrow:last-child{border-bottom:none}
+.simtop{display:flex;align-items:baseline;gap:8px}
+.simtop .name{font-weight:500;font-size:12.5px;letter-spacing:-0.01em}
+.simtop .meta{font-size:11px;color:var(--tx3)}
+.simscore{
+  margin-left:auto;font-family:var(--mono);font-size:12.5px;font-weight:600;
+  color:#a9b2f0;
+}
+.simbar{height:3px;background:var(--s3);border-radius:2px;overflow:hidden}
+.simbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.simfeat{display:flex;gap:5px;flex-wrap:wrap}
+.feat{
+  font-size:10px;color:var(--tx2);background:var(--s3);
+  border:1px solid var(--line);border-radius:4px;padding:1px 6px;
+}
+.filterchips{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.fchip{
+  font-family:var(--mono);font-size:10px;color:var(--tx2);
+  border:1px solid var(--line2);border-radius:99px;padding:2px 9px;
+}
+.fchip.on{color:#a9b2f0;border-color:rgba(94,106,210,0.5);background:var(--acc-dim)}
+
+/* ---------- Forecast ---------- */
+.fc-band{position:relative;height:34px;margin:14px 4px 4px}
+.fc-axis{position:absolute;left:0;right:0;top:16px;height:1px;background:var(--line2)}
+.fc-range{
+  position:absolute;top:10px;height:13px;border-radius:4px;
+  background:var(--acc-dim);border:1px solid rgba(94,106,210,0.5);
+}
+.fc-med{position:absolute;top:7px;width:2px;height:19px;background:var(--acc);border-radius:1px}
+.fc-base{position:absolute;top:7px;width:2px;height:19px;background:var(--tx3);border-radius:1px}
+.fc-tick{position:absolute;top:24px;font-family:var(--mono);font-size:9.5px;color:var(--tx3);transform:translateX(-50%)}
+.fc-vals{display:flex;gap:18px;margin-top:16px}
+.fc-vals .k{font-size:10.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:0.06em}
+.fc-vals .v{font-family:var(--mono);font-size:13px;margin-top:1px}
+.fnote{font-size:10.5px;color:var(--tx3);margin-top:12px;line-height:1.45}
+
+/* ---------- Rollen-Panel ---------- */
+.roledesc{font-size:12px;color:var(--tx2);line-height:1.55}
+.drivers{margin-top:11px;display:flex;flex-direction:column;gap:6px}
+.driver{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.driver .num{margin-left:auto;color:var(--tx2);font-size:11px}
+.driver .dot{width:5px;height:5px;border-radius:50%;background:var(--acc);flex:0 0 auto}
+
+/* ---------- Spielübersicht (Sekundärscreen) ---------- */
+.browser.sec{width:800px}
+.dayrow{
+  display:flex;align-items:center;gap:6px;
+  padding:10px 16px;border-bottom:1px solid var(--line);background:var(--s1);
+}
+.daytab{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  padding:3px 9px;border-radius:5px;border:1px solid transparent;
+}
+.daytab.on{color:var(--tx);background:var(--s3);border-color:var(--line2)}
+.statusf{margin-left:auto;display:flex;gap:4px}
+.sfbtn{
+  font-size:10.5px;color:var(--tx3);padding:3px 9px;border-radius:5px;
+}
+.sfbtn.on{color:var(--tx);background:var(--s3)}
+.leaguehead{
+  display:flex;align-items:center;gap:8px;
+  padding:9px 16px 7px;background:var(--s1);
+  border-bottom:1px solid var(--line);
+  font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--tx2);
+}
+.leaguehead .cnt{font-family:var(--mono);color:var(--tx3);font-weight:400;text-transform:none;letter-spacing:0}
+.match{
+  display:grid;grid-template-columns:52px 1fr 34px 168px;
+  gap:0 12px;align-items:center;
+  padding:8px 16px;border-bottom:1px solid var(--line);background:var(--s1);
+}
+.match:hover{background:var(--s2)}
+.mtime{font-family:var(--mono);font-size:11px;color:var(--tx3)}
+.mtime.live{color:var(--r-bad);font-weight:600}
+.mtime .end{font-size:9px;letter-spacing:0.06em}
+.mteams{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mteams span{font-size:12px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mteams span.lose{color:var(--tx2)}
+.mscore{font-family:var(--mono);font-size:12px;text-align:right;display:flex;flex-direction:column;gap:2px}
+.mpred{display:flex;gap:4px;justify-content:flex-end;align-items:center}
+.pbadge{
+  font-family:var(--mono);font-size:10px;color:var(--tx2);
+  border:1px solid var(--line);border-radius:4px;padding:2px 6px;white-space:nowrap;
+}
+.pbadge.tip{color:#a9b2f0;border-color:rgba(94,106,210,0.55);background:var(--acc-dim)}
+.pbadge.hit{color:var(--r-good);border-color:rgba(0,196,36,0.45);background:rgba(0,196,36,0.08)}
+.nopred{font-family:var(--mono);font-size:10px;color:var(--tx3);font-style:normal}
+.secfoot{
+  padding:9px 16px;background:var(--s1);
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  display:flex;gap:14px;
+}
+
+/* ---------- State-Variante: 3.-Liga-Panel ---------- */
+.staterow{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.statecard{width:432px;flex:0 0 auto}
+.gapbox{
+  border:1px dashed var(--line2);border-radius:7px;
+  padding:22px 18px;text-align:center;background:var(--s1);
+}
+.gapbox .gt{font-size:12.5px;font-weight:500;color:var(--tx)}
+.gapbox .gd{font-size:11.5px;color:var(--tx2);margin-top:6px;line-height:1.5;max-width:330px;margin-left:auto;margin-right:auto}
+.gapbox .avail{
+  margin-top:12px;font-family:var(--mono);font-size:10px;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;
+}
+
+.footnote{max-width:1280px;margin:40px auto 0;color:var(--tx3);font-size:11.5px;line-height:1.6}
+.footnote b{color:var(--tx2);font-weight:500}
+</style>
+</head>
+<body>
+
+<!-- ================= RATIONALE ================= -->
+<div class="intro">
+  <div class="kicker">Richtung — Precision Dark</div>
+  <h1>Terminal-Ruhe, Farbe nur aus den Daten</h1>
+  <p>Diese Richtung übersetzt Linears Zurückhaltung in die Scouting-Domäne: eine monochrome dunkle Flächen-Leiter ohne reines Schwarz, 1px-Hairlines statt Schatten, Mono-Ziffern mit Tabellensatz und genau ein Akzent (#5e6ad2) für Interaktion und Ähnlichkeit. Alles Chromatische darüber hinaus ist semantisch: die SV-Rating-Skala und die Heatmap-Thermik tragen Bedeutung, nichts ist Deko. Genau diese Disziplin signalisiert einem Gutachter in Sekunden "hier arbeitet ein Analyse-Werkzeug, kein generiertes Template".</p>
+</div>
+
+<!-- ================= HERO: SPIELER-PROFIL ================= -->
+<div class="section-label">Hero — Spieler-Profil (2. Bundesliga, volle Datentiefe)</div>
+<div class="frame-scroll">
+<div class="browser hero">
+  <div class="chrome">
+    <div class="dots"><span></span><span></span><span></span></div>
+    <div class="urlbar">localhost:3000/spieler/timo-weidmann</div>
+  </div>
+
+  <div class="topbar">
+    <div class="brand"><span class="mark"></span>SquadVector</div>
+    <nav class="nav">
+      <a href="#">Spiele</a><a href="#">Vorhersagen</a><a href="#" class="active">Spieler</a><a href="#">Vergleich</a><a href="#">Vereins-Fit</a><a href="#">Video-Analyse</a><a href="#">Daten</a>
+    </nav>
+    <div class="right">
+      <span class="datachip">Datenstand <b>10.07.2026 · 06:12</b></span>
+      <span class="datachip">Refresh</span>
+    </div>
+  </div>
+
+  <!-- Profilkopf -->
+  <div class="profilehead">
+    <div class="avatar">TW</div>
+    <div class="pid">
+      <h2>Timo Weidmann</h2>
+      <div class="clubline"><b>Karlsruher SC</b> · 2. Bundesliga · Zentrales Mittelfeld · #8</div>
+      <div class="rolebadge">Tiefer Spielmacher <span class="num">Konfidenz 87 %</span></div>
+    </div>
+    <div class="biogrid">
+      <div><div class="k">Geboren</div><div class="v num">14.03.2004 <span class="note">(22)</span></div></div>
+      <div><div class="k">Größe</div><div class="v num">1,84 m</div></div>
+      <div><div class="k">Starker Fuß</div><div class="v">links</div></div>
+      <div><div class="k">Nationalität</div><div class="v">Deutschland</div></div>
+      <div><div class="k">Vertrag bis</div><div class="v num">30.06.2027</div></div>
+      <div><div class="k">Positionsgruppe</div><div class="v">Mittelfeld zentral</div></div>
+      <div><div class="k">Sprachen</div><div class="v">Deutsch, Englisch <span class="note">Heuristik</span></div></div>
+      <div><div class="k">Letzter Transfer</div><div class="v num">07/2023 <span class="note">ablösefrei</span></div></div>
+    </div>
+    <div class="headright">
+      <div class="k">Marktwert</div>
+      <div class="mv num">1,2 Mio € <span class="delta">+400 Tsd</span></div>
+      <div class="svlabel">
+        <div class="k">SV-Saisonrating 25/26</div>
+        <div style="margin-top:5px"><span class="rchip big r-good">7,42</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hauptbereich -->
+  <div class="pmain">
+    <div class="pcol">
+
+      <!-- SV-Rating-Verlauf -->
+      <div class="panel">
+        <div class="phead">
+          <h3>SV-Rating-Verlauf</h3>
+          <span class="sub">Saison 2025/26 · je Spiel + gleitender Schnitt (5)</span>
+          <span class="sub" style="margin-left:auto">Skala 1–10 · ab 20 Einsatzminuten</span>
+        </div>
+        <div class="pbody" style="padding-top:10px">
+          <svg viewBox="0 0 560 130" width="100%" style="display:block">
+            <!-- Gridlines -->
+            <line x1="34" y1="91" x2="548" y2="91" stroke="rgba(255,255,255,0.06)"/>
+            <line x1="34" y1="65" x2="548" y2="65" stroke="rgba(255,255,255,0.06)"/>
+            <line x1="34" y1="38" x2="548" y2="38" stroke="rgba(255,255,255,0.06)"/>
+            <line x1="34" y1="12" x2="548" y2="12" stroke="rgba(255,255,255,0.06)"/>
+            <text x="26" y="94" text-anchor="end" font-size="9" fill="#62666d">6</text>
+            <text x="26" y="68" text-anchor="end" font-size="9" fill="#62666d">7</text>
+            <text x="26" y="41" text-anchor="end" font-size="9" fill="#62666d">8</text>
+            <text x="26" y="15" text-anchor="end" font-size="9" fill="#62666d">9</text>
+            <!-- Gleitender Schnitt (Akzent) -->
+            <polyline points="34,80 64,75 94,70 125,73 155,70 185,66 215,63 245,60 276,56 306,57 336,57 366,53 396,51 427,51 457,46 487,48 517,45 547,46"
+              fill="none" stroke="#5e6ad2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+            <!-- Spiel-Punkte, Farbe = Rating-Skala -->
+            <circle cx="34" cy="80" r="3" fill="#ed7e07"/>
+            <circle cx="64" cy="70" r="3" fill="#d9af00"/>
+            <circle cx="94" cy="62" r="3" fill="#00c424"/>
+            <circle cx="125" cy="86" r="3" fill="#ed7e07"/>
+            <circle cx="155" cy="54" r="3" fill="#00c424"/>
+            <circle cx="185" cy="46" r="3" fill="#00c424"/>
+            <circle cx="215" cy="67" r="3" fill="#d9af00"/>
+            <circle cx="245" cy="36" r="3" fill="#00adc4"/>
+            <circle cx="276" cy="59" r="3" fill="#00c424"/>
+            <circle cx="306" cy="75" r="3" fill="#d9af00"/>
+            <circle cx="336" cy="51" r="3" fill="#00c424"/>
+            <circle cx="366" cy="41" r="3" fill="#00c424"/>
+            <circle cx="396" cy="28" r="3" fill="#00adc4"/>
+            <circle cx="427" cy="62" r="3" fill="#00c424"/>
+            <circle cx="457" cy="49" r="3" fill="#00c424"/>
+            <circle cx="487" cy="67" r="3" fill="#d9af00"/>
+            <circle cx="517" cy="17" r="3" fill="#00adc4"/>
+            <circle cx="547" cy="57" r="3" fill="#00c424"/>
+            <!-- Bestwert-Annotation -->
+            <text x="517" y="10" text-anchor="middle" font-size="9" fill="#00adc4">8,8 · 29. Sp.</text>
+            <!-- X-Achse -->
+            <text x="34" y="122" font-size="9" fill="#62666d">Aug</text>
+            <text x="185" y="122" font-size="9" fill="#62666d">Nov</text>
+            <text x="336" y="122" font-size="9" fill="#62666d">Feb</text>
+            <text x="500" y="122" font-size="9" fill="#62666d">Mai</text>
+          </svg>
+          <div class="legend">
+            <span><span class="sw" style="background:#5e6ad2"></span>Gleitender Schnitt (5 Spiele)</span>
+            <span><span class="sw" style="background:linear-gradient(90deg,#ed7e07,#d9af00,#00c424,#00adc4)"></span>Punktfarbe = Rating-Skala</span>
+            <span style="margin-left:auto" class="num">31 Spiele · 2.610 Min</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar + Heatmap -->
+      <div class="duo">
+        <div class="panel">
+          <div class="phead">
+            <h3>Radar — Perzentile</h3>
+            <span class="sub">Pool: ZM · 2. Bundesliga · 25/26</span>
+          </div>
+          <div class="pbody" style="padding-top:8px">
+            <svg viewBox="0 0 320 270" width="100%" style="display:block">
+              <!-- Ring-Oktagone -->
+              <polygon points="150,43 215,70 242,135 215,200 150,227 85,200 58,135 85,70" fill="none" stroke="rgba(255,255,255,0.08)"/>
+              <polygon points="150,66 198.8,86.2 219,135 198.8,183.8 150,204 101.2,183.8 81,135 101.2,86.2" fill="none" stroke="rgba(255,255,255,0.06)"/>
+              <polygon points="150,89 182.5,102.5 196,135 182.5,167.5 150,181 117.5,167.5 104,135 117.5,102.5" fill="none" stroke="rgba(255,255,255,0.06)"/>
+              <polygon points="150,112 166.3,118.7 173,135 166.3,151.3 150,158 133.7,151.3 127,135 133.7,118.7" fill="none" stroke="rgba(255,255,255,0.06)"/>
+              <!-- Pool-Median (50. Perzentil) -->
+              <polygon points="150,89 182.5,102.5 196,135 182.5,167.5 150,181 117.5,167.5 104,135 117.5,102.5"
+                fill="rgba(138,143,152,0.10)" stroke="#62666d" stroke-width="1" stroke-dasharray="3 3"/>
+              <!-- Weidmann -->
+              <polygon points="150,54 209.8,75.2 228.2,135 195.5,180.5 150,191.1 101.9,183.1 87.4,135 98.6,83.6"
+                fill="rgba(94,106,210,0.18)" stroke="#5e6ad2" stroke-width="1.5"/>
+              <circle cx="150" cy="54" r="2.5" fill="#5e6ad2"/><circle cx="209.8" cy="75.2" r="2.5" fill="#5e6ad2"/>
+              <circle cx="228.2" cy="135" r="2.5" fill="#5e6ad2"/><circle cx="195.5" cy="180.5" r="2.5" fill="#5e6ad2"/>
+              <circle cx="150" cy="191.1" r="2.5" fill="#5e6ad2"/><circle cx="101.9" cy="183.1" r="2.5" fill="#5e6ad2"/>
+              <circle cx="87.4" cy="135" r="2.5" fill="#5e6ad2"/><circle cx="98.6" cy="83.6" r="2.5" fill="#5e6ad2"/>
+              <!-- Achsen-Labels mit Perzentil -->
+              <text x="150" y="32" text-anchor="middle" font-size="9" fill="#8a8f98">Passquote · 88</text>
+              <text x="222" y="60" font-size="9" fill="#8a8f98">Prog. Pässe · 92</text>
+              <text x="248" y="138" font-size="9" fill="#8a8f98">Pressingres. · 85</text>
+              <text x="222" y="212" font-size="9" fill="#8a8f98">xA /90 · 70</text>
+              <text x="150" y="245" text-anchor="middle" font-size="9" fill="#8a8f98">Zweikampf % · 61</text>
+              <text x="78" y="212" text-anchor="end" font-size="9" fill="#8a8f98">Ballgewinne · 74</text>
+              <text x="52" y="138" text-anchor="end" font-size="9" fill="#8a8f98">Abfangen · 68</text>
+              <text x="78" y="60" text-anchor="end" font-size="9" fill="#8a8f98">Weite Bälle · 79</text>
+            </svg>
+            <div class="legend">
+              <span><span class="sw" style="background:#5e6ad2"></span>Weidmann</span>
+              <span><span class="sw" style="background:#62666d"></span>Pool-Median (50. Pz.)</span>
+              <span style="margin-left:auto">Metriken positionsspezifisch</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="phead">
+            <h3>Heatmap</h3>
+            <span class="sub">Saison 25/26 · alle Wettbewerbe</span>
+          </div>
+          <div class="pbody" style="padding-top:8px">
+            <svg viewBox="0 0 360 234" width="100%" style="display:block">
+              <defs>
+                <filter id="heat" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="11"/>
+                </filter>
+                <clipPath id="pitchclip"><rect x="10" y="10" width="340" height="214" rx="2"/></clipPath>
+              </defs>
+              <!-- Spielfeld -->
+              <rect x="10" y="10" width="340" height="214" rx="2" fill="#0d1110" stroke="rgba(255,255,255,0.13)"/>
+              <line x1="180" y1="10" x2="180" y2="224" stroke="rgba(255,255,255,0.10)"/>
+              <circle cx="180" cy="117" r="28" fill="none" stroke="rgba(255,255,255,0.10)"/>
+              <rect x="10" y="54" width="54" height="126" fill="none" stroke="rgba(255,255,255,0.10)"/>
+              <rect x="10" y="88" width="18" height="58" fill="none" stroke="rgba(255,255,255,0.10)"/>
+              <rect x="296" y="54" width="54" height="126" fill="none" stroke="rgba(255,255,255,0.10)"/>
+              <rect x="332" y="88" width="18" height="58" fill="none" stroke="rgba(255,255,255,0.10)"/>
+              <!-- Thermik: kalt → heiß -->
+              <g filter="url(#heat)" clip-path="url(#pitchclip)">
+                <ellipse cx="118" cy="112" rx="72" ry="58" fill="rgba(55,77,245,0.22)"/>
+                <ellipse cx="86" cy="62" rx="30" ry="22" fill="rgba(55,77,245,0.18)"/>
+                <ellipse cx="140" cy="124" rx="50" ry="40" fill="rgba(0,173,196,0.25)"/>
+                <ellipse cx="205" cy="150" rx="26" ry="19" fill="rgba(0,173,196,0.18)"/>
+                <ellipse cx="134" cy="116" rx="40" ry="32" fill="rgba(217,175,0,0.35)"/>
+                <ellipse cx="200" cy="94" rx="30" ry="22" fill="rgba(217,175,0,0.22)"/>
+                <ellipse cx="126" cy="114" rx="21" ry="17" fill="rgba(220,12,0,0.55)"/>
+              </g>
+              <text x="340" y="232" text-anchor="end" font-size="9" fill="#62666d">Spielrichtung →</text>
+            </svg>
+            <div class="legend">
+              <span>gering</span><span class="heatlegend"></span><span>hoch</span>
+              <span style="margin-left:auto">Eventdaten · 2. Bundesliga</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saison-Stats + Forecast -->
+      <div class="duo">
+        <div class="panel">
+          <div class="phead">
+            <h3>Saison-Statistiken</h3>
+            <span class="sub">2. Bundesliga · 2025/26</span>
+            <span class="sub" style="margin-left:auto">Pz. = Perzentil im Positionspool</span>
+          </div>
+          <div class="pbody" style="padding-top:8px">
+            <table>
+              <thead><tr><th>Statistik</th><th class="r">Wert</th><th class="r">/90</th><th class="r">Pz.</th></tr></thead>
+              <tbody>
+                <tr><td>Spiele <span class="mut">(Startelf)</span></td><td class="r num">31 <span class="mut">(29)</span></td><td class="r num">—</td><td class="r"></td></tr>
+                <tr><td>Minuten</td><td class="r num">2.610</td><td class="r num">—</td><td class="r"></td></tr>
+                <tr><td>Tore</td><td class="r num">4</td><td class="r num">0,14</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">48</span><span class="pctbar"><i style="width:48%;background:#d9af00"></i></span></span></td></tr>
+                <tr><td>Assists</td><td class="r num">7</td><td class="r num">0,24</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">76</span><span class="pctbar"><i style="width:76%;background:#00c424"></i></span></span></td></tr>
+                <tr><td>xA</td><td class="r num">6,1</td><td class="r num">0,21</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">70</span><span class="pctbar"><i style="width:70%;background:#00c424"></i></span></span></td></tr>
+                <tr><td>Passquote</td><td class="r num">88,4 %</td><td class="r num">—</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">88</span><span class="pctbar"><i style="width:88%;background:#00adc4"></i></span></span></td></tr>
+                <tr><td>Progressive Pässe</td><td class="r num">242</td><td class="r num">8,3</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">92</span><span class="pctbar"><i style="width:92%;background:#00adc4"></i></span></span></td></tr>
+                <tr><td>Ballgewinne</td><td class="r num">181</td><td class="r num">6,2</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">74</span><span class="pctbar"><i style="width:74%;background:#00c424"></i></span></span></td></tr>
+                <tr><td>Zweikampfquote</td><td class="r num">54 %</td><td class="r num">—</td>
+                  <td class="r"><span class="pctcell"><span class="num" style="color:#8a8f98">61</span><span class="pctbar"><i style="width:61%;background:#00c424"></i></span></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Forecast mit Experimentell-Label -->
+        <div class="panel">
+          <div class="phead">
+            <h3>Spieler-Forecast</h3>
+            <span class="tag exp">Experimentell</span>
+            <span class="sub" style="margin-left:auto">Nächste Partie: KSC – Hertha BSC · Sa 01.08.</span>
+          </div>
+          <div class="pbody">
+            <div class="fc-vals" style="margin-top:0">
+              <div><div class="k">Erwartetes SV-Rating</div><div class="v">6,9 – 7,6 <span style="color:#62666d">· Median 7,2</span></div></div>
+              <div><div class="k">Torbeteiligung ≥ 1</div><div class="v">22 % <span style="color:#62666d">(14–31 %)</span></div></div>
+            </div>
+            <div class="fc-band">
+              <div class="fc-axis"></div>
+              <!-- Achse 6,0 – 9,0 → Position in % -->
+              <div class="fc-range" style="left:30%;width:23.3%"></div>
+              <div class="fc-med" style="left:40%"></div>
+              <div class="fc-base" style="left:47.3%" title="Saisonschnitt"></div>
+              <div class="fc-tick" style="left:0%">6,0</div>
+              <div class="fc-tick" style="left:33.3%">7,0</div>
+              <div class="fc-tick" style="left:66.6%">8,0</div>
+              <div class="fc-tick" style="left:100%">9,0</div>
+            </div>
+            <div class="fc-vals">
+              <div><div class="k">Kontext</div><div class="v" style="font-family:var(--sans);font-size:11.5px;color:#8a8f98">Heimspiel · Gegner-Elo +38 · Form stabil</div></div>
+              <div><div class="k">Baseline</div><div class="v">Saisonschnitt 7,42 <span style="color:#62666d">(graue Marke)</span></div></div>
+            </div>
+            <div class="fnote">Verteilung mit Unsicherheitsintervall, kein Versprechen. Modell in Validierung, Details im Bereich Daten.</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Rechte Spalte -->
+    <div class="pcol">
+
+      <!-- Rolle -->
+      <div class="panel">
+        <div class="phead"><h3>Rolle</h3><span class="sub">entdeckte Unterrolle · ZM</span></div>
+        <div class="pbody">
+          <div class="rolebadge" style="margin-top:0">Tiefer Spielmacher <span class="num">Konfidenz 87 %</span></div>
+          <p class="roledesc" style="margin-top:10px">Fordert den Ball vor der Abwehrkette, treibt das Spiel mit progressiven Pässen aus der Tiefe an, kaum Box-Präsenz.</p>
+          <div class="drivers">
+            <div class="driver"><span class="dot"></span>Progressive Pässe /90 <span class="num">+2,1 σ</span></div>
+            <div class="driver"><span class="dot"></span>Passdistanz Ø <span class="num">+1,4 σ</span></div>
+            <div class="driver"><span class="dot"></span>Ballannahmen eigenes Drittel <span class="num">+1,2 σ</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Similar Players -->
+      <div class="panel">
+        <div class="phead">
+          <h3>Ähnliche Spieler</h3>
+          <span class="sub">Pool: ZM · Top 4</span>
+        </div>
+        <div class="filterchips">
+          <span class="fchip on">U23</span>
+          <span class="fchip on">Marktwert ≤ 1,5 Mio €</span>
+          <span class="fchip">Liga</span>
+          <span class="fchip">Vertragsende</span>
+        </div>
+
+        <div class="simrow">
+          <div class="simtop"><span class="name">Luca Hennings</span><span class="meta">Hannover 96 · 2. BL · 21</span><span class="simscore num">94,1</span></div>
+          <div class="simbar"><i style="width:94.1%"></i></div>
+          <div class="simfeat"><span class="feat">Prog. Pässe</span><span class="feat">Passquote</span><span class="feat">Raumgewinn</span></div>
+        </div>
+        <div class="simrow">
+          <div class="simtop"><span class="name">Jonas Thielmann</span><span class="meta">SC Paderborn 07 · 2. BL · 23</span><span class="simscore num">91,7</span></div>
+          <div class="simbar"><i style="width:91.7%"></i></div>
+          <div class="simfeat"><span class="feat">Weite Bälle</span><span class="feat">Pressingres.</span><span class="feat">Ballgewinne</span></div>
+        </div>
+        <div class="simrow">
+          <div class="simtop"><span class="name">Deniz Aydin</span><span class="meta">SC Verl · 3. Liga · 20</span><span class="simscore num">89,3</span></div>
+          <div class="simbar"><i style="width:89.3%"></i></div>
+          <div class="simfeat"><span class="feat">Passquote</span><span class="feat">Abfangen</span><span class="tag basis" style="font-size:9px">Datentiefe: Basis</span></div>
+        </div>
+        <div class="simrow">
+          <div class="simtop"><span class="name">Milan Petrić</span><span class="meta">Erzgebirge Aue · 3. Liga · 22</span><span class="simscore num">86,0</span></div>
+          <div class="simbar"><i style="width:86%"></i></div>
+          <div class="simfeat"><span class="feat">Ballgewinne</span><span class="feat">Zweikampf</span><span class="tag basis" style="font-size:9px">Datentiefe: Basis</span></div>
+        </div>
+        <div style="padding:10px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--tx3)">
+          Ähnlichkeit innerhalb der Positionsgruppe, je Treffer die 3 tragenden Merkmale. In den Vergleich: 2–3 auswählen.
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ================= SEKUNDÄR: SPIELÜBERSICHT + STATE-VARIANTE ================= -->
+<div class="section-label">Sekundärscreen — Spielübersicht &nbsp;·&nbsp; State-Variante — 3.-Liga-Profil mit Datenlücken-Kennzeichnung</div>
+<div class="frame-scroll">
+<div class="staterow" style="width:1280px">
+
+  <!-- Spielübersicht -->
+  <div class="browser sec">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/spiele</div>
+    </div>
+    <div class="topbar">
+      <div class="brand"><span class="mark"></span>SquadVector</div>
+      <nav class="nav">
+        <a href="#" class="active">Spiele</a><a href="#">Vorhersagen</a><a href="#">Spieler</a><a href="#">Daten</a>
+      </nav>
+      <div class="right"><span class="datachip">Datenstand <b>10.07. · 06:12</b></span></div>
+    </div>
+    <div class="dayrow">
+      <span class="daytab">Mi 08.</span><span class="daytab">Do 09.</span>
+      <span class="daytab on">Heute Fr 10.</span>
+      <span class="daytab">Sa 11.</span><span class="daytab">So 12.</span>
+      <div class="statusf">
+        <span class="sfbtn on">Alle</span><span class="sfbtn">Live</span><span class="sfbtn">Beendet</span><span class="sfbtn">Anstehend</span>
+      </div>
+    </div>
+
+    <div class="leaguehead">Bundesliga · Deutschland <span class="cnt">3 Spiele</span></div>
+    <div class="match">
+      <div class="mtime live">63′</div>
+      <div class="mteams"><span>VfB Stuttgart</span><span>Werder Bremen</span></div>
+      <div class="mscore num"><span>1</span><span>1</span></div>
+      <div class="mpred"><span class="pbadge">1 · 42</span><span class="pbadge tip">X · 31</span><span class="pbadge">2 · 27</span></div>
+    </div>
+    <div class="match">
+      <div class="mtime"><span class="end">ENDE</span></div>
+      <div class="mteams"><span>SC Freiburg</span><span class="lose">1. FC Köln</span></div>
+      <div class="mscore num"><span>2</span><span class="lose" style="color:#8a8f98">1</span></div>
+      <div class="mpred"><span class="pbadge hit">1 · 51 · Treffer</span></div>
+    </div>
+    <div class="match">
+      <div class="mtime num">20:30</div>
+      <div class="mteams"><span>Borussia Dortmund</span><span>RB Leipzig</span></div>
+      <div class="mscore num"><span>–</span><span>–</span></div>
+      <div class="mpred"><span class="pbadge tip">1 · 48</span><span class="pbadge">X · 27</span><span class="pbadge">2 · 25</span></div>
+    </div>
+
+    <div class="leaguehead">2. Bundesliga · Deutschland <span class="cnt">2 Spiele</span></div>
+    <div class="match">
+      <div class="mtime num">13:00</div>
+      <div class="mteams"><span>Karlsruher SC</span><span>Hertha BSC</span></div>
+      <div class="mscore num"><span>–</span><span>–</span></div>
+      <div class="mpred"><span class="pbadge tip">1 · 44</span><span class="pbadge">X · 29</span><span class="pbadge">2 · 27</span></div>
+    </div>
+    <div class="match">
+      <div class="mtime num">13:00</div>
+      <div class="mteams"><span>Hannover 96</span><span>FC Schalke 04</span></div>
+      <div class="mscore num"><span>–</span><span>–</span></div>
+      <div class="mpred"><span class="pbadge">1 · 35</span><span class="pbadge">X · 30</span><span class="pbadge tip">2 · 35</span></div>
+    </div>
+
+    <div class="leaguehead">3. Liga · Deutschland <span class="cnt">1 Spiel</span></div>
+    <div class="match">
+      <div class="mtime num">16:30</div>
+      <div class="mteams"><span>SC Verl</span><span>Energie Cottbus</span></div>
+      <div class="mscore num"><span>–</span><span>–</span></div>
+      <div class="mpred"><span class="nopred">keine Vorhersage · Datenlage</span></div>
+    </div>
+
+    <div class="secfoot">
+      <span>Vorhersagen: Analyse-Demonstration, keine Wettberatung</span>
+      <span style="margin-left:auto">Refresh manuell · Status "live" gemäß letztem Refresh</span>
+    </div>
+  </div>
+
+  <!-- State-Variante: 3.-Liga-Spieler -->
+  <div class="statecard">
+    <div class="panel" style="background:var(--s1)">
+      <div class="profilehead" style="padding:16px;border-bottom:1px solid var(--line)">
+        <div class="avatar" style="width:48px;height:48px;font-size:15px">DA</div>
+        <div class="pid">
+          <h2 style="font-size:16px">Deniz Aydin</h2>
+          <div class="clubline"><b>SC Verl</b> · 3. Liga · Zentrales Mittelfeld</div>
+          <div style="margin-top:8px;display:flex;gap:6px;align-items:center">
+            <span class="rchip r-good">7,08</span>
+            <span class="tag basis">Datentiefe: Basis</span>
+          </div>
+        </div>
+        <div class="headright">
+          <div class="k">Marktwert</div>
+          <div class="mv num" style="font-size:16px">450 Tsd €</div>
+        </div>
+      </div>
+
+      <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
+        <!-- Erklärte Datenlücke statt leerem Chart -->
+        <div class="gapbox">
+          <div class="gt">Heatmap &amp; Shotmap für die 3. Liga nicht verfügbar</div>
+          <div class="gd">Positions- und xG-Eventdaten liegen unterhalb der 2. Bundesliga nicht vor. Das Profil zeigt die verfügbaren Basisdaten, nichts bricht leer.</div>
+          <div class="avail">Verfügbar: Basisdaten · SV-Rating · Marktwert · Transferhistorie</div>
+        </div>
+
+        <table>
+          <thead><tr><th>Statistik</th><th class="r">Wert</th><th class="r">Quelle</th></tr></thead>
+          <tbody>
+            <tr><td>Spiele / Minuten</td><td class="r num">34 / 2.890</td><td class="r"><span class="mut" style="font-size:10px">Basis</span></td></tr>
+            <tr><td>Tore / Assists</td><td class="r num">3 / 5</td><td class="r"><span class="mut" style="font-size:10px">Basis</span></td></tr>
+            <tr><td>Passquote</td><td class="r num">84,1 %</td><td class="r"><span class="mut" style="font-size:10px">Basis</span></td></tr>
+            <tr><td>xG / xA</td><td class="r"><span class="miss">für diese Liga nicht verfügbar</span></td><td class="r"></td></tr>
+            <tr><td>Radar-Perzentile</td><td class="r"><span class="miss">Pool zu klein</span></td><td class="r"></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<div class="footnote">
+  <b>Gezeigte Zustände:</b> Spieler-Profil mit voller Datentiefe (2. Bundesliga), Forecast-Panel mit Label "Experimentell" und Unsicherheitsintervall, 3.-Liga-Profil mit erklärter Datenlücke statt leerem Chart, Spielübersicht mit Live-Minute, Treffer-Kennzeichnung nach Abpfiff und Spiel ohne Vorhersage-Badge. Farbe kommt ausschließlich aus den Daten: Rating-Skala, Heatmap-Thermik, ein Akzent für Interaktion und Ähnlichkeit.
+</div>
+
+</body>
+</html>

@@ -1,0 +1,522 @@
+"""Pipeline-CLI-Entrypoint.
+
+Subcommands: ``inventory`` (Daten-Inventur je Quelle plus die zwei
+Pflicht-Verprobungen), ``inventory-report`` (tabellarische Ausgabe des
+Coverage-Reports aus DuckDB), ``build`` (versionierter Snapshot mit
+atomarer Aktivierung), ``mark-example`` (Beispiel-Version markieren),
+``seed-import`` (Repo-Beispiel-Snapshot uebernehmen), ``refresh``
+(inkrementeller Quell-Refresh als Job mit status.json, danach Build durch
+das DQ-Gate) und ``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
+Meldungen deutsch, Code englisch.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+
+import polars as pl
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="squadvector-pipeline",
+        description="SquadVector Daten-Pipeline.",
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    inv = sub.add_parser(
+        "inventory",
+        help="Daten-Inventur ausfuehren (je Quelle, strikt sequenziell, cache-first)",
+    )
+    inv.add_argument(
+        "--source",
+        help="Quelle(n), kommasepariert (z. B. clubelo oder clubelo,espn)",
+    )
+    inv.add_argument("--league", help='Liga-Filter, z. B. "GER-Bundesliga"')
+    inv.add_argument("--season", type=int, help="Saison als Startjahr, z. B. 2024")
+    inv.add_argument(
+        "--probe",
+        choices=["heatmap", "tm-game-ids"],
+        help="Pflicht-Verprobung ausfuehren (Sofascore-Heatmap bzw. Transfermarkt-game_ids)",
+    )
+
+    sub.add_parser(
+        "inventory-report",
+        help="Coverage-Report anzeigen (aus data/raw/inventory/inventory.duckdb)",
+    )
+
+    sub.add_parser(
+        "build",
+        help="Snapshot aus dem inventarisierten Roh-Bestand bauen und atomar aktivieren",
+    )
+
+    mark = sub.add_parser(
+        "mark-example",
+        help="Snapshot-Version als Beispiel markieren (example.json, atomar)",
+    )
+    mark.add_argument("version", help="Snapshot-Version, z. B. 0001_20260712")
+
+    seed = sub.add_parser(
+        "seed-import",
+        help="Beispiel-Snapshot aus seed/ importieren (Schema- und Manifest-Check) und aktivieren",
+    )
+    seed.add_argument(
+        "--seed-dir",
+        help="Quellverzeichnis der Seed-Kopie (Default: seed/ im Repo)",
+    )
+
+    refresh = sub.add_parser(
+        "refresh",
+        help=(
+            "Inkrementeller Refresh der registrierten Quellen als Job "
+            "(status.json, Log, Cancel), danach Snapshot-Build durch das DQ-Gate"
+        ),
+    )
+    refresh.add_argument(
+        "--source",
+        help="Nur diese Quelle aktualisieren (Einzel-Retry), z. B. espn",
+    )
+    refresh.add_argument(
+        "--job-id",
+        help="Job-ID des Aufrufers (setzt die API beim detachten Start)",
+    )
+
+    cleanup = sub.add_parser(
+        "jobs-cleanup",
+        help="Alte Job-Verzeichnisse raeumen (die letzten N bleiben, configs/domain.yaml)",
+    )
+    cleanup.add_argument(
+        "--keep",
+        type=int,
+        help="Abweichende Anzahl zu behaltender Jobs (Default: jobs.jobs_keep_last)",
+    )
+    return parser
+
+
+def _configure_logging() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+
+
+def _cmd_inventory(args: argparse.Namespace) -> int:
+    import yaml
+
+    from squadvector_core.config import get_data_dir
+
+    from .inventory import probes
+    from .inventory.adapters.base import InventoryError
+    from .inventory.registry import build_registry, load_inventory_config
+    from .inventory.report import ReportStore
+    from .inventory.runner import run_sources
+
+    try:
+        data_dir = get_data_dir()
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    try:
+        config = load_inventory_config()
+        registry = build_registry(config)
+    except (OSError, yaml.YAMLError, KeyError, InventoryError) as exc:
+        print(f"Inventur-Konfiguration fehlerhaft: {exc}", file=sys.stderr)
+        return 2
+    store = ReportStore(data_dir)
+
+    if args.probe:
+        if args.source:
+            print("Bitte entweder --source oder --probe angeben, nicht beides.", file=sys.stderr)
+            return 2
+        if args.league or args.season is not None:
+            print(
+                "Die Verprobung (--probe) laeuft ohne --league/--season. "
+                "Bitte die Filter weglassen.",
+                file=sys.stderr,
+            )
+            return 2
+        runner = probes.probe_heatmap if args.probe == "heatmap" else probes.probe_tm_game_ids
+        try:
+            outcome = runner(data_dir, store, config)
+        except InventoryError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        print(f"Verprobung {outcome.probe} abgeschlossen ({outcome.requests} Requests, "
+              f"{outcome.duration_s:.1f}s). Befund:")
+        print(outcome.befund)
+        return 0 if outcome.status == "ok" else 1
+
+    if args.league is not None and not args.league.strip():
+        print(
+            'Liga-Filter ist leer. Bitte eine Liga angeben, z. B. "GER-Bundesliga".',
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.season is not None and not 1990 <= args.season <= 2026:
+        print(
+            f"Saison {args.season} liegt ausserhalb des plausiblen Bereichs 1990-2026.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not args.source:
+        print(
+            "Keine Quelle angegeben. Registrierte Quellen: "
+            + ", ".join(sorted(registry)),
+            file=sys.stderr,
+        )
+        return 2
+
+    parts = [s.strip() for s in args.source.split(",")]
+    if any(not p for p in parts):
+        print(
+            "Leere Quellen-Namen in --source. Registrierte Quellen: "
+            + ", ".join(sorted(registry)),
+            file=sys.stderr,
+        )
+        return 2
+    names = list(dict.fromkeys(parts))
+    unknown = [n for n in names if n not in registry]
+    if unknown:
+        print(
+            f"Unbekannte Quelle(n): {', '.join(unknown)}. "
+            "Registrierte Quellen: " + ", ".join(sorted(registry)),
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.league:
+        missing = [n for n in names if args.league not in registry[n].leagues]
+        if missing:
+            for name in missing:
+                print(
+                    f"Quelle '{name}' deckt Liga '{args.league}' laut Katalog nicht ab. "
+                    "Verfuegbare Ligen: " + (", ".join(registry[name].leagues) or "keine"),
+                    file=sys.stderr,
+                )
+            return 2
+
+    outcomes = run_sources(
+        names,
+        registry=registry,
+        config=config,
+        data_dir=data_dir,
+        store=store,
+        league=args.league,
+        season=args.season,
+    )
+    for outcome in outcomes:
+        line = (
+            f"Quelle {outcome.source}: Status {outcome.status}, "
+            f"{outcome.coverage_row_count} Coverage-Zeilen, {outcome.requests} direkte Requests, "
+            f"{outcome.new_cache_files} neue, {outcome.overwritten_cache_files} ueberschriebene "
+            f"Cache-Dateien, {outcome.duration_s:.1f}s"
+        )
+        if outcome.message:
+            line += f" ({outcome.message})"
+        print(line)
+    print(f"Report: {store.db_path}")
+    return 0 if all(o.status == "ok" for o in outcomes) else 1
+
+
+def _format_fill(rate: float | None) -> str:
+    if rate is None:
+        return "-"
+    return f"{rate * 100:.1f}".replace(".", ",") + " %"
+
+
+def _print_frame(frame: pl.DataFrame, columns: list[tuple[str, str]]) -> None:
+    """Fixed-width table output; columns = [(df_column, header), ...]."""
+    rows = [
+        [("-" if row[c] is None else str(row[c])) for c, _ in columns]
+        for row in frame.iter_rows(named=True)
+    ]
+    headers = [h for _, h in columns]
+    widths = [
+        max(len(headers[i]), *(len(r[i]) for r in rows)) if rows else len(headers[i])
+        for i in range(len(headers))
+    ]
+    print("  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)))
+    print("  ".join("-" * w for w in widths))
+    for r in rows:
+        print("  ".join(r[i].ljust(widths[i]) for i in range(len(headers))))
+
+
+def _cmd_inventory_report() -> int:
+    from squadvector_core.config import get_data_dir
+
+    from .inventory.adapters.base import InventoryError
+    from .inventory.report import ReportStore
+
+    try:
+        data_dir = get_data_dir()
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    store = ReportStore(data_dir)
+    if not store.exists():
+        print(
+            "Noch kein Coverage-Report vorhanden. Erst eine Inventur ausfuehren, z. B.: "
+            "squadvector-pipeline inventory --source clubelo"
+        )
+        return 0
+
+    try:
+        return _print_inventory_report(store)
+    except InventoryError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+
+def _print_inventory_report(store) -> int:
+    coverage = store.latest_coverage()
+    if coverage.height == 0:
+        print(
+            "Der Report ist noch leer (keine Coverage-Zeilen). Erst eine Inventur "
+            "ausfuehren, z. B.: squadvector-pipeline inventory --source clubelo"
+        )
+    else:
+        coverage = coverage.with_columns(
+            pl.col("fill_rate")
+            .map_elements(_format_fill, return_dtype=pl.Utf8)
+            .alias("fill_rate")
+        )
+        print(f"Coverage (juengster Stand je Quelle/Liga/Saison/Reader/Feld, {coverage.height} Zeilen):\n")
+        _print_frame(
+            coverage,
+            [
+                ("source", "Quelle"),
+                ("league", "Liga"),
+                ("season", "Saison"),
+                ("reader", "Reader"),
+                ("field", "Feld"),
+                ("row_count", "Zeilen"),
+                ("non_null_count", "Non-NULL"),
+                ("fill_rate", "Fuellgrad"),
+                ("status", "Status"),
+            ],
+        )
+
+    findings = store.latest_findings()
+    if findings.height > 0:
+        print(f"\nBefunde (juengster je Quelle/Verprobung, {findings.height}):")
+        for row in findings.iter_rows(named=True):
+            print(f"- [{row['created_at']}] {row['source']}/{row['probe']}: {row['befund']}")
+        older = store.findings().height - findings.height
+        if older > 0:
+            print(f"  Hinweis: {older} aeltere(r) Befund(e) in der DB ({store.db_path}).")
+
+    runs = store.runs()
+    if runs.height > 0:
+        runs = runs.with_columns(pl.col("duration_s").round(1))
+        print(f"\nLauf-Protokoll ({runs.height} Laeufe):\n")
+        _print_frame(
+            runs,
+            [
+                ("started_at", "Start"),
+                ("source", "Quelle"),
+                ("status", "Status"),
+                ("requests", "Requests"),
+                ("new_cache_files", "Neue Cache-Dateien"),
+                ("overwritten_cache_files", "Ueberschrieben"),
+                ("duration_s", "Dauer (s)"),
+                ("message", "Meldung"),
+            ],
+        )
+    return 0
+
+
+def _resolve_data_dir() -> "Path | None":
+    from squadvector_core.config import get_data_dir
+
+    try:
+        return get_data_dir()
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return None
+
+
+def _cmd_build() -> int:
+    import duckdb
+
+    from squadvector_core.schema import ManifestError
+
+    from .jobs import PipelineLockError
+    from .snapshot import SnapshotError
+    from .snapshot.build import build_snapshot
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        result = build_snapshot(data_dir)
+    except (PipelineLockError, SnapshotError, ManifestError, OSError, duckdb.Error) as exc:
+        print(f"Snapshot-Build fehlgeschlagen: {exc}", file=sys.stderr)
+        return 1
+    manifest = result.manifest
+    dq = manifest.dq or {}
+    dq_findings = dq.get("findings", {})
+    dq_scope = dq.get("scope", [])
+    geprueft = sum(1 for s in dq_scope if s.get("status") == "geprueft")
+    nicht_anwendbar = sum(1 for s in dq_scope if s.get("status") == "nicht_anwendbar")
+    fehlgeschlagen = sum(1 for s in dq_scope if s.get("status") == "fehlgeschlagen")
+    scope_text = f"{geprueft} geprueft, {nicht_anwendbar} nicht anwendbar"
+    if fehlgeschlagen:
+        scope_text += f", {fehlgeschlagen} fehlgeschlagen"
+    mapping = manifest.mapping or {}
+    register = mapping.get("register", {})
+    queue = mapping.get("queue", {})
+    print(
+        f"Snapshot {result.snapshot_id} gebaut und aktiviert.\n"
+        f"Globaler Stichtag (UTC): {manifest.cutoff_utc}\n"
+        f"Quellen: {len(manifest.sources)}, Coverage-Zeilen: {manifest.coverage.get('rows', 0)}, "
+        f"Kombinationen: {manifest.coverage.get('combinations', 0)} "
+        f"(voll {manifest.coverage.get('voll', 0)}, teilweise {manifest.coverage.get('teilweise', 0)}, "
+        f"fehlt {manifest.coverage.get('fehlt', 0)})\n"
+        f"Mapping: Register {register.get('player', 0)} Spieler, "
+        f"{register.get('club', 0)} Vereine, {register.get('game', 0)} Spiele; "
+        f"Queue {queue.get('review', 0)} Prueffaelle, "
+        f"{queue.get('audit_sample', 0)} Stichproben-Faelle\n"
+        f"DQ-Gate: {dq.get('gate', 'unbekannt')} "
+        f"(kritisch {dq_findings.get('kritisch', 0)}, unkritisch {dq_findings.get('unkritisch', 0)}; "
+        f"Pruefumfang: {scope_text})\n"
+        f"Pfad: {result.path}"
+    )
+    return 0
+
+
+def _cmd_mark_example(args: argparse.Namespace) -> int:
+    import os
+
+    import duckdb
+
+    from squadvector_core.schema import ManifestError
+
+    from .jobs import PipelineLockError, pipeline_lock
+    from .snapshot import SnapshotError
+    from .snapshot.activate import mark_example
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        with pipeline_lock(data_dir, owner=f"cli:mark-example:{os.getpid()}"):
+            mark_example(data_dir, args.version)
+    except (PipelineLockError, SnapshotError, ManifestError, OSError, duckdb.Error) as exc:
+        print(f"Beispiel-Markierung fehlgeschlagen: {exc}", file=sys.stderr)
+        return 1
+    print(f"example.json zeigt jetzt auf {args.version}.")
+    return 0
+
+
+def _cmd_seed_import(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    import duckdb
+
+    from squadvector_core.schema import ManifestError
+
+    from .jobs import PipelineLockError
+    from .snapshot import SnapshotError
+    from .snapshot.seed import default_seed_dir, seed_import
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    seed_dir = Path(args.seed_dir).expanduser().resolve() if args.seed_dir else default_seed_dir()
+    try:
+        version = seed_import(data_dir, seed_dir)
+    except (PipelineLockError, SnapshotError, ManifestError, OSError, duckdb.Error) as exc:
+        print(f"Seed-Import fehlgeschlagen: {exc}", file=sys.stderr)
+        return 1
+    print(f"Beispiel-Snapshot {version} importiert und aktiviert (aus {seed_dir}).")
+    return 0
+
+
+def _cmd_refresh(args: argparse.Namespace) -> int:
+    from squadvector_core.jobs import JobStatusError, load_jobs_config
+
+    from .refresh import run_refresh
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        jobs_config = load_jobs_config()
+    except JobStatusError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_refresh(
+        data_dir,
+        jobs_config,
+        job_id=args.job_id,
+        source_filter=args.source,
+    )
+
+
+def _cmd_jobs_cleanup(args: argparse.Namespace) -> int:
+    from squadvector_core.jobs import JobStatusError, load_jobs_config
+
+    from .refresh import cleanup_jobs
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        jobs_config = load_jobs_config()
+    except JobStatusError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    keep = args.keep if args.keep is not None else jobs_config.keep_last
+    if keep < 0:
+        print("--keep darf nicht negativ sein.", file=sys.stderr)
+        return 2
+    try:
+        removed, kept = cleanup_jobs(
+            data_dir,
+            keep_last=keep,
+            orphan_after_seconds=jobs_config.orphan_after_seconds,
+        )
+    except JobStatusError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if removed:
+        print(f"{len(removed)} Job-Verzeichnis(se) geraeumt: {', '.join(removed)}")
+    else:
+        print("Nichts zu raeumen.")
+    print(f"{kept} Job-Verzeichnis(se) bleiben (keep = {keep}).")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 0
+    _configure_logging()
+    if args.command == "inventory":
+        return _cmd_inventory(args)
+    if args.command == "inventory-report":
+        return _cmd_inventory_report()
+    if args.command == "build":
+        return _cmd_build()
+    if args.command == "mark-example":
+        return _cmd_mark_example(args)
+    if args.command == "seed-import":
+        return _cmd_seed_import(args)
+    if args.command == "refresh":
+        return _cmd_refresh(args)
+    if args.command == "jobs-cleanup":
+        return _cmd_jobs_cleanup(args)
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover — detachter Start via python -m
+    sys.exit(main())

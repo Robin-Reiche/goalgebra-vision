@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector · Key Screen: Vorhersagen-Bereich</title>
+<style>
+/* ============================================================
+   KEY SCREEN · VORHERSAGEN-BEREICH (Surface 3) · Theme Dark
+   ------------------------------------------------------------
+   Regierende Spine-Sektionen:
+
+   EXPERIENCE.md
+   - Information Architecture · Zeile "3 · Vorhersagen":
+     Forebet-artige Tabelle plus Modell-Report als zweiter
+     Reiter innerhalb des Bereichs ("Tabelle" / "Modell-Report")
+   - Component Patterns · "Spielzeile": 1X2-Badge nur bei
+     vorhandener Vorhersage, ▸-Marker als zweiter Kanal des
+     Modell-Tipps, ganze Zeile führt zum Spieldetail
+   - State Patterns · "Treffer / kein Treffer": hit-Tint plus
+     Wortlabel "Treffer", verpasste Tipps neutral (das Ergebnis
+     daneben genügt als Beleg)
+   - State Patterns · "Keine Vorhersage": "keine Vorhersage ·
+     Datenlage" als Mono-Text, kein Badge, kein Fehler
+   - Voice and Tone: "Analyse-Demonstration, keine Wettberatung"
+     als Fußzeile an jeder Empfehlung
+   - Key Flows · UJ-4 (Ben liest die Vorhersagen): Schritte 1
+     (Wochenend-Tabelle), 3 (Treffer-Ansicht) und 4
+     (Kalibrierungs-Report als Hinweis auf den Modell-Report)
+   - Datenehrlichkeit · Punkt 4 (Modell-Report aus dem
+     Vorhersagen-Bereich erreichbar) und Punkt 7 (Datenstand
+     als Datenbasis-Angabe am Panel)
+
+   DESIGN.md
+   - components.badge-1x2: neutral mit Hairline-Border, Tipp =
+     Akzent-Tint plus ▸-Mono-Präfix, Treffer = hit-Tint
+   - components.tabs: aktiv = text-primary mit 1px-Unterkante
+     in accent, inaktiv = text-secondary
+   - components.table: Header in label-micro/text-muted,
+     Zahlen rechtsbündig in num, Hairline-Trenner, Hover recess;
+     Konfidenz-Zelle nach dem Perzentil-Zellen-Muster
+     (Mono-Zahl plus 44px-Mini-Balken in accent auf recess)
+   - components.panel, sidebar (216px, aus nav-sidebar.html),
+     topbar (46px, globale Suche)
+   - colors: neue Kontrast-Hexes der Validierungsrunde
+     (text-muted #868B94), hit/hit-text, accent/accent-text
+   - typography: label-micro als Strukturanker, jede Zahl in
+     num mit tabular-nums
+
+   Bewusste Abweichung von nav-sidebar.html: kein Refresh-Button
+   in der Topbar. Die Spine verortet den Refresh-Auslöser im
+   Daten-Bereich (Component Patterns · "Refresh je Quelle"),
+   bei Konflikt gewinnt die Spine.
+
+   Frame 1: kanonischer Zustand (kommende Spiele des Wochenendes)
+   Frame 2: Load-bearing Alternate (Rückblick eines vergangenen
+   Spieltags mit Treffer-Codierung und Kalibrierungs-Hinweis)
+   ============================================================ */
+
+:root{
+  --floor:#08090A;
+  --s1:#0E0F12;
+  --s2:#14161A;
+  --s3:#1B1E24;
+  --recess:#1B1E24;
+  --line:#FFFFFF12;
+  --line2:#FFFFFF1F;
+  --tx:#E4E5E9;
+  --tx2:#8A8F98;
+  --tx3:#868B94;
+  --acc:#5E6AD2;
+  --acc-text:#A9B2F0;
+  --hit:#00C424;
+  --hit-text:#00C424;
+  --sans:"Inter Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--floor);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  padding:48px 40px 96px;
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+svg{display:block}
+
+/* ---------- Dokument-Rahmen (Meta, nicht Teil des Systems) ---------- */
+.section-label{
+  max-width:1280px;margin:0 auto 14px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--tx3);
+}
+.section-label + .section-label{margin-top:44px}
+.stage{
+  max-width:1280px;margin:0 auto;
+  background:var(--floor);
+  border:1px solid var(--line2);border-radius:12px;
+  padding:24px;overflow-x:auto;
+}
+.stage + .section-label{margin-top:44px}
+.footnote{max-width:1280px;margin:40px auto 0;color:var(--tx3);font-size:11.5px;line-height:1.6}
+.footnote b{color:var(--tx2);font-weight:500}
+
+/* ---------- Browser-Frame ---------- */
+.browser{
+  background:var(--s1);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  overflow:hidden;
+}
+.browser.hero{width:1176px}
+.chrome{
+  display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;
+  background:var(--s2);
+  border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:var(--s3);border:1px solid var(--line2)}
+.urlbar{
+  flex:0 0 auto;margin-left:8px;
+  font-family:var(--mono);font-size:11px;color:var(--tx3);
+  background:var(--s1);border:1px solid var(--line);
+  border-radius:5px;padding:3px 12px;
+}
+
+/* ---------- App-Shell: 216px-Sidebar + Main (aus nav-sidebar.html) ---------- */
+.app{display:grid;grid-template-columns:216px 1fr;background:var(--s1);min-height:560px}
+
+.sidebar{
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--line);
+  background:var(--s1);
+  padding:14px 10px 12px;
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;letter-spacing:-0.01em;padding:0 10px 14px}
+.brand .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  display:inline-block;position:relative;flex:0 0 auto;
+}
+.brand .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#f2f3f7;transform:rotate(-45deg);border-radius:1px;
+}
+.snav{display:flex;flex-direction:column;gap:2px}
+.snav a{
+  display:flex;align-items:center;gap:10px;
+  color:var(--tx2);text-decoration:none;font-size:12.5px;letter-spacing:-0.01em;
+  padding:6px 10px;border-radius:6px;
+}
+.snav a svg{width:16px;height:16px;flex:0 0 auto}
+.snav a:hover{background:var(--recess);color:var(--tx)}
+.snav a.active{background:var(--recess);color:var(--tx)}
+.snav a.active svg{color:var(--acc-text)}
+
+.sfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.snapshot{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  border:1px solid var(--line);border-radius:5px;padding:5px 9px;line-height:1.5;
+}
+.snapshot .k{text-transform:uppercase;letter-spacing:0.07em;font-size:9px}
+.snapshot b{color:var(--tx2);font-weight:500;display:block}
+.ttoggle{
+  display:flex;gap:2px;width:max-content;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;padding:2px;
+}
+.ttoggle button{
+  display:flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  background:transparent;border:1px solid transparent;border-radius:4px;
+  padding:3px 8px;cursor:pointer;
+}
+.ttoggle button svg{width:12px;height:12px}
+.ttoggle button.on{background:var(--s2);color:var(--tx);border-color:var(--line2)}
+
+/* ---------- Topbar mit globaler Suche ---------- */
+.topbar{
+  display:flex;align-items:center;gap:14px;
+  height:46px;padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:var(--s1);
+}
+.search{
+  display:flex;align-items:center;gap:8px;
+  flex:0 1 400px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;color:var(--tx3);font-size:12px;cursor:text;
+}
+.search svg{width:14px;height:14px;flex:0 0 auto}
+.search .kbd{
+  margin-left:auto;font-family:var(--mono);font-size:9.5px;
+  border:1px solid var(--line2);border-radius:4px;padding:1px 5px;color:var(--tx3);
+}
+
+/* ---------- Seitenkopf + Reiter ---------- */
+.content{padding:16px 20px 22px;background:var(--s1)}
+.pagehead h2{font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.pagehead .sub{font-size:11.5px;color:var(--tx3);margin-top:1px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:12px 0 14px}
+.tabs a{
+  color:var(--tx2);text-decoration:none;font-size:12.5px;letter-spacing:-0.01em;
+  padding:6px 10px;border-bottom:1px solid transparent;margin-bottom:-1px;
+}
+.tabs a:hover{color:var(--tx)}
+.tabs a.active{color:var(--tx);border-bottom-color:var(--acc)}
+
+/* ---------- Panel ---------- */
+.panel{
+  background:var(--s2);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.panel .phead{
+  display:flex;align-items:baseline;gap:10px;
+  padding:11px 14px 9px;
+  border-bottom:1px solid var(--line);
+}
+.panel .phead h3{font-size:12.5px;font-weight:600;letter-spacing:-0.01em}
+.panel .phead .sub{font-size:11px;color:var(--tx3)}
+.secfoot{
+  padding:9px 14px;
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  display:flex;gap:14px;flex-wrap:wrap;
+  border-top:1px solid var(--line);
+}
+.secfoot a{
+  color:var(--acc-text);text-decoration:underline;text-underline-offset:2px;
+}
+
+/* ---------- Vorhersage-Tabelle (Forebet-artig, dicht) ---------- */
+table{width:100%;border-collapse:collapse}
+th{
+  text-align:left;font-family:var(--mono);font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;
+  padding:9px 8px 7px;border-bottom:1px solid var(--line);
+}
+th:first-child{padding-left:14px}
+th:last-child{padding-right:14px}
+th.r{text-align:right}
+td{
+  padding:6px 8px;font-size:12px;color:var(--tx);
+  border-bottom:1px solid var(--line);
+}
+td:first-child{padding-left:14px}
+td:last-child{padding-right:14px}
+td.r{text-align:right}
+tr.mrow:hover td{background:var(--recess);cursor:pointer}
+tr:last-child td{border-bottom:none}
+tr.lg td{
+  padding-top:9px;padding-bottom:7px;
+  font-size:10.5px;font-weight:600;color:var(--tx2);
+  text-transform:uppercase;letter-spacing:0.08em;
+}
+tr.lg td .cnt{font-family:var(--mono);color:var(--tx3);font-weight:400;text-transform:none;letter-spacing:0;margin-left:8px}
+.tdtime{font-family:var(--mono);font-size:11px;color:var(--tx3);white-space:nowrap}
+.tdmatch{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+.tdmatch .sep{color:var(--tx3)}
+.tdwx{font-family:var(--mono);font-size:11px;color:var(--tx2);white-space:nowrap}
+.tdscore{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--tx2);white-space:nowrap}
+.tdscore.real{color:var(--tx)}
+.dash{color:var(--tx3)}
+
+/* 1X2-Badges: neutral · Tipp (Akzent-Tint + ▸) · Treffer (hit-Tint + Wortlabel) */
+.mpred{display:flex;gap:4px;align-items:center}
+.pbadge{
+  font-family:var(--mono);font-size:10px;color:var(--tx2);
+  border:1px solid var(--line);border-radius:4px;padding:2px 6px;white-space:nowrap;
+}
+.pbadge.tip{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 55%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+.pbadge.hit{
+  color:var(--hit-text);
+  border-color:color-mix(in srgb,var(--hit) 45%,transparent);
+  background:color-mix(in srgb,var(--hit) 8%,transparent);
+}
+.nopred{font-family:var(--mono);font-size:10px;color:var(--tx3)}
+
+/* Konfidenz-Zelle: Mono-Zahl + 44px-Mini-Balken (Perzentil-Zellen-Muster) */
+.pctcell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.pctcell .num{color:var(--tx2);font-size:11px}
+.pctbar{width:44px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto}
+.pctbar i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+</style>
+</head>
+<body>
+
+<!-- ================= FRAME 1 · KANONISCH: KOMMENDE SPIELE ================= -->
+<div class="section-label">Vorhersagen · Reiter Tabelle · kommende Spiele des Wochenendes · Theme Dark (Default)</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/vorhersagen</div>
+    </div>
+
+    <div class="app">
+
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="pagehead">
+            <h2>Vorhersagen</h2>
+            <div class="sub">Kommende Spiele Fr 10.07. bis So 12.07. · gruppiert nach Wettbewerb, sortiert nach Anstoßzeit</div>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <a href="#" class="active" role="tab" aria-selected="true">Tabelle</a>
+            <a href="#" role="tab" aria-selected="false">Modell-Report</a>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <h3>Vorhersage-Tabelle</h3>
+              <span class="sub">1X2 in % · Modell-Tipp mit ▸</span>
+              <span class="sub" style="margin-left:auto">Datenstand 10.07.2026 · 06:12</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Anstoß</th>
+                  <th>Spiel</th>
+                  <th>1X2 in %</th>
+                  <th class="r">Vorhersage</th>
+                  <th class="r">Wetter</th>
+                  <th class="r">Konfidenz</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="lg"><td colspan="6">Bundesliga · Deutschland <span class="cnt">4 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Fr 20:30</td>
+                  <td class="tdmatch">Borussia Dortmund <span class="sep">–</span> RB Leipzig</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 48</span><span class="pbadge">X · 27</span><span class="pbadge">2 · 25</span></span></td>
+                  <td class="r"><span class="tdscore">2:1</span></td>
+                  <td class="r tdwx">22 °C · klar</td>
+                  <td class="r"><span class="pctcell"><span class="num">57 %</span><span class="pctbar"><i style="width:57%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 15:30</td>
+                  <td class="tdmatch">Bayern München <span class="sep">–</span> VfL Wolfsburg</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 68</span><span class="pbadge">X · 19</span><span class="pbadge">2 · 13</span></span></td>
+                  <td class="r"><span class="tdscore">3:0</span></td>
+                  <td class="r tdwx">26 °C · sonnig</td>
+                  <td class="r"><span class="pctcell"><span class="num">74 %</span><span class="pctbar"><i style="width:74%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 15:30</td>
+                  <td class="tdmatch">Werder Bremen <span class="sep">–</span> FC Augsburg</td>
+                  <td><span class="mpred"><span class="pbadge">1 · 34</span><span class="pbadge tip">▸ X · 36</span><span class="pbadge">2 · 30</span></span></td>
+                  <td class="r"><span class="tdscore">1:1</span></td>
+                  <td class="r tdwx">21 °C · bewölkt</td>
+                  <td class="r"><span class="pctcell"><span class="num">41 %</span><span class="pctbar"><i style="width:41%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 18:30</td>
+                  <td class="tdmatch">Eintracht Frankfurt <span class="sep">–</span> VfB Stuttgart</td>
+                  <td><span class="mpred"><span class="pbadge">1 · 33</span><span class="pbadge">X · 32</span><span class="pbadge tip">▸ 2 · 35</span></span></td>
+                  <td class="r"><span class="tdscore">1:2</span></td>
+                  <td class="r tdwx">19 °C · bewölkt</td>
+                  <td class="r"><span class="pctcell"><span class="num">44 %</span><span class="pctbar"><i style="width:44%"></i></span></span></td>
+                </tr>
+
+                <tr class="lg"><td colspan="6">Premier League · England <span class="cnt">2 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 18:45</td>
+                  <td class="tdmatch">Arsenal <span class="sep">–</span> Liverpool</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 44</span><span class="pbadge">X · 28</span><span class="pbadge">2 · 28</span></span></td>
+                  <td class="r"><span class="tdscore">2:1</span></td>
+                  <td class="r tdwx">17 °C · Regen</td>
+                  <td class="r"><span class="pctcell"><span class="num">49 %</span><span class="pctbar"><i style="width:49%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">So 17:30</td>
+                  <td class="tdmatch">Manchester City <span class="sep">–</span> Chelsea</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 58</span><span class="pbadge">X · 24</span><span class="pbadge">2 · 18</span></span></td>
+                  <td class="r"><span class="tdscore">3:1</span></td>
+                  <td class="r tdwx">18 °C · bewölkt</td>
+                  <td class="r"><span class="pctcell"><span class="num">66 %</span><span class="pctbar"><i style="width:66%"></i></span></span></td>
+                </tr>
+
+                <tr class="lg"><td colspan="6">La Liga · Spanien <span class="cnt">2 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 21:00</td>
+                  <td class="tdmatch">Real Madrid <span class="sep">–</span> Sevilla FC</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 61</span><span class="pbadge">X · 22</span><span class="pbadge">2 · 17</span></span></td>
+                  <td class="r"><span class="tdscore">2:0</span></td>
+                  <td class="r tdwx">29 °C · klar</td>
+                  <td class="r"><span class="pctcell"><span class="num">69 %</span><span class="pctbar"><i style="width:69%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">So 21:00</td>
+                  <td class="tdmatch">FC Barcelona <span class="sep">–</span> Athletic Bilbao</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 55</span><span class="pbadge">X · 25</span><span class="pbadge">2 · 20</span></span></td>
+                  <td class="r"><span class="tdscore">2:1</span></td>
+                  <td class="r tdwx">27 °C · klar</td>
+                  <td class="r"><span class="pctcell"><span class="num">62 %</span><span class="pctbar"><i style="width:62%"></i></span></span></td>
+                </tr>
+
+                <tr class="lg"><td colspan="6">2. Bundesliga · Deutschland <span class="cnt">3 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 13:00</td>
+                  <td class="tdmatch">Hamburger SV <span class="sep">–</span> 1. FC Nürnberg</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 52</span><span class="pbadge">X · 26</span><span class="pbadge">2 · 22</span></span></td>
+                  <td class="r"><span class="tdscore">2:0</span></td>
+                  <td class="r tdwx">20 °C · Regen</td>
+                  <td class="r"><span class="pctcell"><span class="num">63 %</span><span class="pctbar"><i style="width:63%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 13:00</td>
+                  <td class="tdmatch">Hannover 96 <span class="sep">–</span> SC Paderborn 07</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 39</span><span class="pbadge">X · 31</span><span class="pbadge">2 · 30</span></span></td>
+                  <td class="r"><span class="tdscore">1:0</span></td>
+                  <td class="r tdwx">21 °C · bewölkt</td>
+                  <td class="r"><span class="pctcell"><span class="num">46 %</span><span class="pctbar"><i style="width:46%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">So 13:30</td>
+                  <td class="tdmatch">Fortuna Düsseldorf <span class="sep">–</span> FC Schalke 04</td>
+                  <td><span class="mpred"><span class="pbadge">1 · 30</span><span class="pbadge">X · 33</span><span class="pbadge tip">▸ 2 · 37</span></span></td>
+                  <td class="r"><span class="tdscore">1:2</span></td>
+                  <td class="r tdwx">18 °C · Regen</td>
+                  <td class="r"><span class="pctcell"><span class="num">42 %</span><span class="pctbar"><i style="width:42%"></i></span></span></td>
+                </tr>
+
+                <tr class="lg"><td colspan="6">3. Liga · Deutschland <span class="cnt">2 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 14:00</td>
+                  <td class="tdmatch">Dynamo Dresden <span class="sep">–</span> Rot-Weiss Essen</td>
+                  <td><span class="mpred"><span class="pbadge tip">▸ 1 · 45</span><span class="pbadge">X · 29</span><span class="pbadge">2 · 26</span></span></td>
+                  <td class="r"><span class="tdscore">1:0</span></td>
+                  <td class="r tdwx">23 °C · sonnig</td>
+                  <td class="r"><span class="pctcell"><span class="num">44 %</span><span class="pctbar"><i style="width:44%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 16:30</td>
+                  <td class="tdmatch">SC Verl <span class="sep">–</span> Energie Cottbus</td>
+                  <td><span class="nopred">keine Vorhersage · Datenlage</span></td>
+                  <td class="r"><span class="dash">—</span></td>
+                  <td class="r tdwx">24 °C · sonnig</td>
+                  <td class="r"><span class="dash">—</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="secfoot">
+              <span>Vorhersagen: Analyse-Demonstration, keine Wettberatung</span>
+              <span>▸ markiert den Modell-Tipp</span>
+              <span style="margin-left:auto">Jede Zeile führt zum Spieldetail mit Begründung</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ================= FRAME 2 · ALTERNATE: RÜCKBLICK VERGANGENER SPIELTAG ================= -->
+<div class="section-label">Load-bearing Alternate · Rückblick des vergangenen Spieltags · Treffer-Codierung + Kalibrierungs-Hinweis</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/vorhersagen?zeitraum=04.07.-05.07.</div>
+    </div>
+
+    <div class="app">
+
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="pagehead">
+            <h2>Vorhersagen</h2>
+            <div class="sub">Rückblick Sa 04.07. bis So 05.07. · alle Spiele beendet · Vorhersage vs. Ergebnis</div>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <a href="#" class="active" role="tab" aria-selected="true">Tabelle</a>
+            <a href="#" role="tab" aria-selected="false">Modell-Report</a>
+          </div>
+
+          <div class="panel">
+            <div class="phead">
+              <h3>Vorhersage-Tabelle · Rückblick</h3>
+              <span class="sub">Treffer = eingetretener Modell-Tipp</span>
+              <span class="sub" style="margin-left:auto">Bilanz: 3 von 5 Tipps getroffen</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Anstoß</th>
+                  <th>Spiel</th>
+                  <th>1X2 in %</th>
+                  <th class="r">Vorhersage</th>
+                  <th class="r">Ergebnis</th>
+                  <th class="r">Konfidenz</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="lg"><td colspan="6">Bundesliga · Deutschland <span class="cnt">3 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 15:30</td>
+                  <td class="tdmatch">SC Freiburg <span class="sep">–</span> 1. FC Köln</td>
+                  <td><span class="mpred"><span class="pbadge hit">▸ 1 · 51 · Treffer</span><span class="pbadge">X · 27</span><span class="pbadge">2 · 22</span></span></td>
+                  <td class="r"><span class="tdscore">2:1</span></td>
+                  <td class="r"><span class="tdscore real">2:1</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">58 %</span><span class="pctbar"><i style="width:58%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 15:30</td>
+                  <td class="tdmatch">VfB Stuttgart <span class="sep">–</span> Werder Bremen</td>
+                  <td><span class="mpred"><span class="pbadge">1 · 31</span><span class="pbadge hit">▸ X · 38 · Treffer</span><span class="pbadge">2 · 31</span></span></td>
+                  <td class="r"><span class="tdscore">1:1</span></td>
+                  <td class="r"><span class="tdscore real">1:1</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">43 %</span><span class="pctbar"><i style="width:43%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 18:30</td>
+                  <td class="tdmatch">Bayer 04 Leverkusen <span class="sep">–</span> 1. FC Heidenheim</td>
+                  <td><span class="mpred"><span class="pbadge">▸ 1 · 64</span><span class="pbadge">X · 21</span><span class="pbadge">2 · 15</span></span></td>
+                  <td class="r"><span class="tdscore">2:0</span></td>
+                  <td class="r"><span class="tdscore real">1:2</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">71 %</span><span class="pctbar"><i style="width:71%"></i></span></span></td>
+                </tr>
+
+                <tr class="lg"><td colspan="6">2. Bundesliga · Deutschland <span class="cnt">2 Spiele</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 13:00</td>
+                  <td class="tdmatch">Karlsruher SC <span class="sep">–</span> SpVgg Greuther Fürth</td>
+                  <td><span class="mpred"><span class="pbadge hit">▸ 1 · 47 · Treffer</span><span class="pbadge">X · 28</span><span class="pbadge">2 · 25</span></span></td>
+                  <td class="r"><span class="tdscore">2:1</span></td>
+                  <td class="r"><span class="tdscore real">3:1</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">52 %</span><span class="pctbar"><i style="width:52%"></i></span></span></td>
+                </tr>
+                <tr class="mrow">
+                  <td class="tdtime">So 13:30</td>
+                  <td class="tdmatch">FC Schalke 04 <span class="sep">–</span> SV Elversberg</td>
+                  <td><span class="mpred"><span class="pbadge">▸ 1 · 42</span><span class="pbadge">X · 30</span><span class="pbadge">2 · 28</span></span></td>
+                  <td class="r"><span class="tdscore">1:0</span></td>
+                  <td class="r"><span class="tdscore real">0:0</span></td>
+                  <td class="r"><span class="pctcell"><span class="num">47 %</span><span class="pctbar"><i style="width:47%"></i></span></span></td>
+                </tr>
+
+                <tr class="lg"><td colspan="6">3. Liga · Deutschland <span class="cnt">1 Spiel</span></td></tr>
+                <tr class="mrow">
+                  <td class="tdtime">Sa 14:00</td>
+                  <td class="tdmatch">SC Verl <span class="sep">–</span> Erzgebirge Aue</td>
+                  <td><span class="nopred">keine Vorhersage · Datenlage</span></td>
+                  <td class="r"><span class="dash">—</span></td>
+                  <td class="r"><span class="tdscore real">1:0</span></td>
+                  <td class="r"><span class="dash">—</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="secfoot">
+              <span>Vorhersagen: Analyse-Demonstration, keine Wettberatung</span>
+              <span>▸ markiert den Modell-Tipp · verpasste Tipps bleiben neutral, das Ergebnis daneben ist der Beleg</span>
+            </div>
+            <div class="secfoot" style="border-top:1px solid var(--line)">
+              <span class="num">Saison 25/26: Trefferquote 54,1 % · Brier Score 0,208</span>
+              <span style="margin-left:auto">Kalibrierungsdiagramm, Baselines und Quoten-Benchmark im <a href="#">Modell-Report</a></span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="footnote">
+  <b>Gezeigt:</b> Der Vorhersagen-Bereich (Surface 3) im App-Frame mit persistenter 216px-Sidebar (aktiv: Vorhersagen) und globaler Suche. Frame 1 ist der kanonische Zustand: Reiter Tabelle/Modell-Report (aktiver Reiter mit accent-Unterkante), darunter die dichte Forebet-artige Tabelle der kommenden Spiele, gruppiert nach Wettbewerb mit Top-Ligen zuerst, sortiert nach Anstoßzeit: 1X2-Prozente als Badges mit ▸-Tipp-Marker auf Akzent-Tint, vorhergesagtes Ergebnis, Wetter, Konfidenz als Mono-Zahl mit Mini-Balken, dazu der Kein-Vorhersage-Zustand (SC Verl) und der Wettberatungs-Disclaimer als Panel-Fußzeile. Frame 2 ist der Load-bearing Alternate: derselbe Reiter als Rückblick des vergangenen Spieltags, eingetretene Tipps mit hit-Tint plus Wortlabel "Treffer", verpasste Tipps neutral mit dem realen Ergebnis als Beleg (Leverkusen, Schalke), Spieltags-Bilanz im Panel-Kopf und Kalibrierungs-Hinweis (Trefferquote, Brier Score, Verweis auf den Modell-Report) als zweite Fußzeile. Kein Refresh-Button in der Topbar: die Spine verortet den Refresh im Daten-Bereich. Token und Komponentenformen aus direction-fusion.html und nav-sidebar.html, Kontrast-Hexes nach DESIGN.md (text-muted #868B94).
+</div>
+
+</body>
+</html>

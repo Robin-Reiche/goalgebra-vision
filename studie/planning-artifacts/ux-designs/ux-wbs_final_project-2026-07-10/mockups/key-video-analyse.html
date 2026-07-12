@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector · Key Screen: Video-Analyse</title>
+<style>
+/* ============================================================
+   KEY SCREEN · VIDEO-ANALYSE (Surface 8 + 9)
+   ------------------------------------------------------------
+   Regierende Spine-Sektionen (was ein Reviewer hier prüft):
+
+   EXPERIENCE.md
+   · IA: Surface 8 (Video-Analyse: Liste und Upload),
+     Surface 9 (Video-Analyse: Ergebnis)
+   · Component Patterns: "Video-Upload" (Anforderungen am Upload,
+     Verstöße blockieren, Winkel-Warnung statt stiller Fehllauf),
+     "2D-Feld-Replay" (nie Autostart, Play/Pause + Scrubbing,
+     tastaturbedienbar, Geschwindigkeit 1x/2x/4x als Assumption)
+   · State Patterns: "CV-Pipeline läuft" (Phasen: Objekterkennung,
+     Team-Zuordnung, Spieler-Tracking, Ball-Tracking, Feld-
+     kalibrierung, Kamerabewegungs-Kompensation; Abbruch möglich),
+     "CV-Abbruch", "CV-Fehlschlag" (Phase + Klartext-Grund),
+     "CV-Ergebnis" (persistiert, Konfidenz, Heuristik-Tags),
+     "CV-Team-Korrektur" (Neuberechnung sichtbar)
+   · Key Flow UJ-5 "Mehmet analysiert sein Handyvideo"
+   · Datenehrlichkeit Punkt 2 (Konfidenz steht an der Aussage)
+     und Punkt 8 (Lücken erklären)
+
+   DESIGN.md
+   · colors: Flächen-Leiter Dark, text-muted #868B94 (Kontrast-
+     Nachbesserung), Status-Rollen (exp = Gold, r-bad = destruktiv
+     via shadcn-Mapping), pitch/pitch-line
+   · typography: body 13px, heading-page, heading-panel,
+     label-micro, num (Mono + tabular-nums)
+   · components: sidebar (216px, aus nav-sidebar.html), topbar,
+     panel, tag (exp/heur), table, Fortschrittsbalken (Akzent auf
+     recess-Track, Mono-Wert daneben), Buttons/Eingaben,
+     Spielfeld-Marker (Kreis-Ausnahme, Heim gefüllt Akzent,
+     Auswärts offen, Ball als Punkt, Teamnamen-Legende)
+   · Shapes: Radius-Band 4–10px, Pills nur Filter-Chips
+   · Elevation: Hairlines statt Schatten
+
+   App-Shell und Icon-Set 1:1 aus .working/nav-sidebar.html,
+   Komponentenformen aus .working/direction-fusion.html.
+   Dark-Theme (Default). Kein JS, keine Netzwerk-Requests.
+   ============================================================ */
+
+:root{
+  --floor:#08090A;
+  --s1:#0E0F12;
+  --s2:#14161A;
+  --s3:#1B1E24;
+  --recess:#1B1E24;
+  --line:#FFFFFF12;
+  --line2:#FFFFFF1F;
+  --tx:#E4E5E9;
+  --tx2:#8A8F98;
+  --tx3:#868B94;
+  --acc:#5E6AD2;
+  --acc-text:#A9B2F0;
+  --r-none:#A4A9B3;
+  --r-bad:#DC0C00;
+  --r-bad-text:#F4594E;
+  --r-low:#ED7E07;
+  --r-low-text:#ED7E07;
+  --r-mid:#D9AF00;
+  --r-mid-text:#D9AF00;
+  --r-good:#00C424;
+  --r-good-text:#00C424;
+  --r-vgood:#00ADC4;
+  --r-vgood-text:#00ADC4;
+  --r-top:#374DF5;
+  --r-top-text:#8FA0FF;
+  --exp:var(--r-mid);
+  --exp-text:var(--r-mid-text);
+  --live:var(--r-bad);
+  --live-text:var(--r-bad-text);
+  --hit:var(--r-good);
+  --hit-text:var(--r-good-text);
+  --pitch:#0D1110;
+  --pitch-line:#FFFFFF1A;
+  --sans:"Inter Variable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--floor);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  padding:48px 40px 96px;
+}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
+svg{display:block}
+
+/* ---------- Dokument-Rahmen (Meta, nicht Teil des Systems) ---------- */
+.intro{max-width:1280px;margin:0 auto 32px}
+.intro .kicker{
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--acc-text);margin-bottom:10px;
+}
+.intro h1{font-size:26px;font-weight:600;letter-spacing:-0.02em;margin-bottom:12px}
+.intro p{color:var(--tx2);max-width:900px;font-size:14px}
+.section-label{
+  max-width:1280px;margin:44px auto 14px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:0.14em;color:var(--tx3);
+}
+.stage{
+  max-width:1280px;margin:0 auto;
+  background:var(--floor);
+  border:1px solid var(--line2);border-radius:12px;
+  padding:24px;overflow-x:auto;
+}
+.footnote{max-width:1280px;margin:40px auto 0;color:var(--tx3);font-size:11.5px;line-height:1.6}
+.footnote b{color:var(--tx2);font-weight:500}
+
+/* ---------- Browser-Frame ---------- */
+.browser{
+  background:var(--s1);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  overflow:hidden;
+}
+.browser.hero{width:1176px}
+.chrome{
+  display:flex;align-items:center;gap:10px;
+  height:38px;padding:0 14px;
+  background:var(--s2);
+  border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:6px}
+.dots span{width:9px;height:9px;border-radius:50%;background:var(--s3);border:1px solid var(--line2)}
+.urlbar{
+  flex:0 0 auto;margin-left:8px;
+  font-family:var(--mono);font-size:11px;color:var(--tx3);
+  background:var(--s1);border:1px solid var(--line);
+  border-radius:5px;padding:3px 12px;
+}
+
+/* ---------- App-Shell: Sidebar (216px) + Main ---------- */
+.app{display:grid;grid-template-columns:216px 1fr;background:var(--s1);min-height:560px}
+.sidebar{
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--line);
+  background:var(--s1);
+  padding:14px 10px 12px;
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;letter-spacing:-0.01em;padding:0 10px 14px}
+.brand .mark{
+  width:16px;height:16px;border-radius:4px;background:var(--acc);
+  display:inline-block;position:relative;flex:0 0 auto;
+}
+.brand .mark::after{
+  content:"";position:absolute;left:4px;top:8px;width:8px;height:2px;
+  background:#f2f3f7;transform:rotate(-45deg);border-radius:1px;
+}
+.snav{display:flex;flex-direction:column;gap:2px}
+.snav a{
+  display:flex;align-items:center;gap:10px;
+  color:var(--tx2);text-decoration:none;font-size:12.5px;letter-spacing:-0.01em;
+  padding:6px 10px;border-radius:6px;
+}
+.snav a svg{width:16px;height:16px;flex:0 0 auto}
+.snav a:hover{background:var(--recess);color:var(--tx)}
+.snav a.active{background:var(--recess);color:var(--tx)}
+.snav a.active svg{color:var(--acc-text)}
+.sfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.snapshot{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  border:1px solid var(--line);border-radius:5px;padding:5px 9px;line-height:1.5;
+}
+.snapshot .k{text-transform:uppercase;letter-spacing:0.07em;font-size:9px}
+.snapshot b{color:var(--tx2);font-weight:500;display:block}
+.ttoggle{
+  display:flex;gap:2px;width:max-content;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;padding:2px;
+}
+.ttoggle button{
+  display:flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:10.5px;color:var(--tx3);
+  background:transparent;border:1px solid transparent;border-radius:4px;
+  padding:3px 8px;cursor:pointer;
+}
+.ttoggle button svg{width:12px;height:12px}
+.ttoggle button.on{background:var(--s2);color:var(--tx);border-color:var(--line2)}
+
+/* ---------- Topbar mit globaler Suche ---------- */
+.topbar{
+  display:flex;align-items:center;gap:14px;
+  height:46px;padding:0 20px;
+  border-bottom:1px solid var(--line);
+  background:var(--s1);
+}
+.search{
+  display:flex;align-items:center;gap:8px;
+  flex:0 1 400px;
+  background:var(--recess);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;color:var(--tx3);font-size:12px;cursor:text;
+}
+.search svg{width:14px;height:14px;flex:0 0 auto}
+.search .kbd{
+  margin-left:auto;font-family:var(--mono);font-size:9.5px;
+  border:1px solid var(--line2);border-radius:4px;padding:1px 5px;color:var(--tx3);
+}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.refbtn{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx);
+  background:var(--recess);border:1px solid var(--line2);
+  border-radius:5px;padding:3px 9px;cursor:pointer;white-space:nowrap;
+}
+.refbtn:hover{border-color:var(--tx3)}
+
+/* ---------- Seitenkopf ---------- */
+.content{padding:16px 20px 22px;background:var(--s1)}
+.pagehead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pagehead h2{font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.pagehead .sub{flex-basis:100%;font-size:11.5px;color:var(--tx3);margin-top:1px}
+.pgrid{display:grid;grid-template-columns:1fr 316px;gap:14px;margin-top:14px;align-items:start}
+.pcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* ---------- Panels ---------- */
+.panel{
+  background:var(--s2);
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+.panel .phead{
+  display:flex;align-items:baseline;gap:10px;
+  padding:11px 14px 9px;
+  border-bottom:1px solid var(--line);
+}
+.panel .phead h3{font-size:12.5px;font-weight:600;letter-spacing:-0.01em}
+.panel .phead .sub{font-size:11px;color:var(--tx3)}
+.panel .pbody{padding:14px}
+.secfoot{
+  padding:9px 14px;border-top:1px solid var(--line);
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  display:flex;gap:14px;flex-wrap:wrap;
+}
+.fnote{font-size:10.5px;color:var(--tx3);margin-top:12px;line-height:1.45}
+
+/* ---------- Tags und Status ---------- */
+.tag{
+  font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;
+  padding:2px 7px;border-radius:4px;border:1px solid var(--line2);color:var(--tx2);
+  white-space:nowrap;
+}
+.tag.exp{
+  color:var(--exp-text);
+  border-color:color-mix(in srgb,var(--exp) 45%,transparent);
+  background:color-mix(in srgb,var(--exp) 9%,transparent);
+}
+.tag.heur{color:var(--tx3)}
+/* Analyse-Status: fertig/abgebrochen neutral (ruhiges Register, Wort ist
+   der Kanal), laufend = Akzent (Interaktion/Fortschritt), fehlgeschlagen =
+   r-bad (shadcn-Mapping r-bad → destructive) */
+.tag.st-run{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 45%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+.tag.st-fail{
+  color:var(--r-bad-text);
+  border-color:color-mix(in srgb,var(--r-bad) 35%,transparent);
+  background:color-mix(in srgb,var(--r-bad) 10%,transparent);
+}
+.tag.st-abort{color:var(--tx3)}
+.miss{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  border:1px dashed var(--line2);border-radius:4px;padding:1px 6px;white-space:nowrap;
+}
+
+/* ---------- Analyse-Liste ---------- */
+.arow{
+  display:grid;grid-template-columns:1fr 236px 118px;
+  gap:0 14px;align-items:center;
+  padding:10px 14px;border-bottom:1px solid var(--line);
+}
+.arow:hover{background:var(--recess)}
+.arow .name{font-weight:500;font-size:12.5px;letter-spacing:-0.01em}
+.arow .meta{font-size:11px;color:var(--tx3);margin-top:1px}
+.arow .stcol{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.arow .stline{font-family:var(--mono);font-size:10px;color:var(--tx3);line-height:1.4}
+.arow .stline.fail{color:var(--r-bad-text)}
+.arow .act{justify-self:end}
+.minibar{display:flex;align-items:center;gap:8px}
+.minibar .track{width:88px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto}
+.minibar .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.minibar .num{font-size:10px;color:var(--tx3)}
+
+/* ---------- Upload-Panel ---------- */
+.dropzone{
+  border:1px dashed var(--line2);border-radius:7px;
+  padding:22px 16px;text-align:center;background:var(--s1);
+}
+.dropzone .dt{font-size:12.5px;font-weight:500;color:var(--tx)}
+.dropzone .dd{font-size:11px;color:var(--tx3);margin-top:4px}
+.dropzone .refbtn{margin-top:12px;padding:5px 14px}
+.reqhead{
+  font-family:var(--mono);font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;margin-top:16px;
+}
+.reqlist{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.req{display:flex;gap:8px;font-size:11.5px;color:var(--tx2);line-height:1.45}
+.req .dot{width:5px;height:5px;border-radius:50%;background:var(--tx3);flex:0 0 auto;margin-top:6px}
+
+/* ---------- Pipeline (Alternate A) ---------- */
+.pipe{width:640px}
+.progrow{display:flex;align-items:center;gap:10px}
+.progrow .k{
+  font-family:var(--mono);font-size:10px;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;flex:0 0 auto;
+}
+.progrow .track{flex:1;height:6px;border-radius:3px;background:var(--recess);overflow:hidden}
+.progrow .track i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+.progrow .num{font-size:11px;color:var(--tx)}
+.phases{margin-top:12px;display:flex;flex-direction:column}
+.phase{
+  display:flex;align-items:center;gap:10px;
+  padding:7px 2px;border-bottom:1px solid var(--line);
+  font-size:12px;
+}
+.phase:last-child{border-bottom:none}
+.phase .pname{color:var(--tx)}
+.phase.todo .pname{color:var(--tx3)}
+.phase .pstat{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--tx2)}
+.phase .pstat.run{color:var(--acc-text)}
+.phase.todo .pstat{color:var(--tx3)}
+.phase .track{width:88px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto}
+.phase .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.pipefoot{
+  display:flex;align-items:flex-start;gap:14px;
+  padding:11px 14px;border-top:1px solid var(--line);
+}
+.pipefoot .note{font-size:10.5px;color:var(--tx3);line-height:1.45}
+
+/* ---------- Tabellen ---------- */
+table{width:100%;border-collapse:collapse}
+th{
+  text-align:left;font-size:10px;font-weight:500;color:var(--tx3);
+  text-transform:uppercase;letter-spacing:0.07em;
+  padding:0 8px 7px;border-bottom:1px solid var(--line);
+}
+th.r,td.r{text-align:right}
+td{
+  padding:6px 8px;font-size:12px;color:var(--tx);
+  border-bottom:1px solid var(--line);
+}
+tr:last-child td{border-bottom:none}
+td .mut{color:var(--tx3)}
+
+/* ---------- Kennzahlen (k/v) ---------- */
+.kv{display:flex;flex-direction:column;gap:8px}
+.kvrow{display:flex;align-items:center;gap:10px;font-size:12px}
+.kvrow .k{color:var(--tx2)}
+.kvrow .v{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--tx)}
+.kvrow .v .dim{color:var(--tx3)}
+.kvrow .track{width:64px;height:3px;border-radius:2px;background:var(--recess);overflow:hidden;flex:0 0 auto}
+.kvrow .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+
+/* ---------- 2D-Feld-Replay ---------- */
+.pitchbg{fill:var(--pitch);stroke:var(--pitch-line)}
+.pline{stroke:var(--pitch-line);fill:none}
+.mk-home{fill:var(--acc)}
+.mk-home-num{fill:#f2f3f7;font-family:var(--mono);font-weight:600}
+.mk-away{fill:var(--pitch);stroke:var(--tx);stroke-width:1.6}
+.mk-away-num{fill:var(--tx);font-family:var(--mono);font-weight:600}
+.mk-ball{fill:var(--tx)}
+.transport{display:flex;align-items:center;gap:12px;margin-top:12px}
+.playbtn{
+  width:28px;height:28px;display:flex;align-items:center;justify-content:center;
+  background:var(--recess);border:1px solid var(--line2);border-radius:6px;
+  color:var(--tx);cursor:pointer;flex:0 0 auto;
+}
+.playbtn svg{width:14px;height:14px}
+.playbtn:hover{border-color:var(--tx3)}
+.ttime{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11px;color:var(--tx2);flex:0 0 auto}
+.scrub{position:relative;flex:1;height:16px;display:flex;align-items:center;cursor:pointer}
+.scrub .track{width:100%;height:4px;border-radius:2px;background:var(--recess);overflow:hidden}
+.scrub .track i{display:block;height:100%;border-radius:2px;background:var(--acc)}
+.scrub .knob{
+  position:absolute;left:25.3%;top:50%;transform:translate(-50%,-50%);
+  width:8px;height:12px;border-radius:3px;background:var(--acc);
+  border:1px solid var(--line2);
+}
+.speed{display:flex;gap:4px;flex:0 0 auto}
+.speedchip{
+  font-family:var(--mono);font-size:10.5px;color:var(--tx2);
+  border:1px solid var(--line2);border-radius:5px;padding:2px 8px;cursor:pointer;
+}
+.speedchip.on{
+  color:var(--acc-text);
+  border-color:color-mix(in srgb,var(--acc) 50%,transparent);
+  background:color-mix(in srgb,var(--acc) 14%,transparent);
+}
+.legend{display:flex;gap:16px;align-items:center;margin-top:10px;font-size:10.5px;color:var(--tx3);flex-wrap:wrap}
+.legend .lsw{display:inline-flex;align-items:center;gap:6px}
+.legend svg{width:12px;height:12px}
+
+/* ---------- Team-Zuordnung ---------- */
+.teamrow{display:flex;align-items:center;gap:9px;padding:6px 0;font-size:12px;border-bottom:1px solid var(--line)}
+.teamrow:last-of-type{border-bottom:none}
+.teamrow .tname{color:var(--tx)}
+.teamrow .tmeta{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+.teamrow svg{width:12px;height:12px;flex:0 0 auto}
+.blockbtn{width:100%;text-align:center;margin-top:12px;padding:6px 10px}
+</style>
+</head>
+<body>
+
+<!-- ================= RATIONALE ================= -->
+<div class="intro">
+  <div class="kicker">Key Screen · Video-Analyse · Surface 8 + 9</div>
+  <h1>Video-Analyse: Liste + Upload, Pipeline, Ergebnisansicht</h1>
+  <p>Der Einstieg in das experimentelle CV-Modul: Liste bisheriger Analysen mit ehrlichen Status (fertig, laufend, fehlgeschlagen mit Phase und Klartext-Grund, abgebrochen) und der Upload mit den dokumentierten Aufnahme-Anforderungen direkt daneben. Als load-bearing Alternates: die laufende Pipeline mit Phasen-Fortschritt und Abbrechen sowie die Ergebnisansicht mit Kennzahlen, 2D-Feld-Replay (startet nie automatisch) und Team-Korrektur. App-Shell und Token unverändert aus nav-sidebar.html und DESIGN.md.</p>
+</div>
+
+<!-- ================= CANONICAL: LISTE + UPLOAD ================= -->
+<div class="section-label">Canonical · Einstieg: Liste bisheriger Analysen + Upload · Theme Dark (Default)</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/video-analyse</div>
+    </div>
+
+    <div class="app">
+
+      <!-- Sidebar (1:1 aus nav-sidebar.html, aktiv: Video-Analyse) -->
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main -->
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+          <div class="right">
+            <button type="button" class="refbtn">Refresh</button>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="pagehead">
+            <h2>Video-Analyse</h2>
+            <span class="tag exp">Experimentell</span>
+            <div class="sub">Eigene Spielvideos per Computer Vision auswerten · Ergebnisse bleiben lokal gespeichert</div>
+          </div>
+
+          <div class="pgrid">
+            <div class="pcol">
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Bisherige Analysen</h3>
+                  <span class="sub">4 Läufe</span>
+                  <span class="sub" style="margin-left:auto">fertige Analysen führen zur Ergebnisansicht</span>
+                </div>
+
+                <div class="arow">
+                  <div>
+                    <div class="name">1. Göppinger SV – SSV Reutlingen 05</div>
+                    <div class="meta">Testspiel · So 05.07.2026 · 94 Min Video · 2,8 GB</div>
+                  </div>
+                  <div class="stcol">
+                    <span class="tag">fertig</span>
+                    <span class="stline num">Track-Abdeckung 84 % · Kalibrierung gut</span>
+                  </div>
+                  <button type="button" class="refbtn act">Ergebnis öffnen</button>
+                </div>
+
+                <div class="arow">
+                  <div>
+                    <div class="name">TSG Balingen – 1. Göppinger SV</div>
+                    <div class="meta">Testspiel · Sa 04.07.2026 · 96 Min Video · 3,1 GB</div>
+                  </div>
+                  <div class="stcol">
+                    <span class="tag st-run">laufend</span>
+                    <span class="minibar"><span class="track"><i style="width:46%"></i></span><span class="num">Spieler-Tracking · 46 %</span></span>
+                  </div>
+                  <button type="button" class="refbtn act">Abbrechen</button>
+                </div>
+
+                <div class="arow">
+                  <div>
+                    <div class="name">1. Göppinger SV – FC Nöttingen</div>
+                    <div class="meta">Testspiel · Sa 27.06.2026 · 89 Min Video · 2,6 GB</div>
+                  </div>
+                  <div class="stcol">
+                    <span class="tag st-fail">fehlgeschlagen</span>
+                    <span class="stline fail">Feldkalibrierung · Spielfeldlinien nicht erkannt (Gegenlicht)</span>
+                  </div>
+                  <button type="button" class="refbtn act">Neu starten</button>
+                </div>
+
+                <div class="arow" style="border-bottom:none">
+                  <div>
+                    <div class="name">FSV 08 Bissingen – 1. Göppinger SV</div>
+                    <div class="meta">Testspiel · Sa 20.06.2026 · 92 Min Video · 2,9 GB</div>
+                  </div>
+                  <div class="stcol">
+                    <span class="tag st-abort">abgebrochen</span>
+                    <span class="stline">Teilergebnisse verworfen</span>
+                  </div>
+                  <button type="button" class="refbtn act">Neu starten</button>
+                </div>
+
+                <div class="secfoot">
+                  <span>Analysen laufen asynchron und bleiben nach App-Neustart abrufbar</span>
+                  <span style="margin-left:auto">Event-Metriken: Heuristik</span>
+                </div>
+              </div>
+
+            </div>
+
+            <div class="pcol">
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Video hochladen</h3>
+                  <span class="sub" style="margin-left:auto">eine Kameraperspektive</span>
+                </div>
+                <div class="pbody">
+                  <div class="dropzone">
+                    <div class="dt">Videodatei hierher ziehen</div>
+                    <div class="dd num">MP4 oder MOV · max. 8 GB · max. 130 Min</div>
+                    <button type="button" class="refbtn">Datei auswählen</button>
+                  </div>
+
+                  <div class="reqhead">Aufnahme-Anforderungen</div>
+                  <div class="reqlist">
+                    <div class="req"><span class="dot"></span>Erhöhte, feste Kamera an der Mittellinie</div>
+                    <div class="req"><span class="dot"></span>Weitwinkel: das gesamte Spielfeld im Bild (Vollfeld)</div>
+                    <div class="req"><span class="dot"></span>Eine durchgehende Aufnahme ohne Schnitte</div>
+                  </div>
+
+                  <div class="fnote">Format-, Größen- und Längen-Verstöße blockieren den Upload mit verständlicher Meldung. Ein erkennbar ungeeigneter Kamerawinkel erzeugt eine Warnung mit Fortfahren-Option, nie einen stillen Fehllauf.</div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ================= ALTERNATE A: PIPELINE LÄUFT ================= -->
+<div class="section-label">Alternate A · CV-Pipeline läuft: Phasen-Fortschritt, Abbrechen jederzeit möglich</div>
+<div class="stage">
+
+  <div class="panel pipe">
+    <div class="phead">
+      <h3>Analyse läuft</h3>
+      <span class="tag st-run">laufend</span>
+      <span class="sub" style="margin-left:auto">TSG Balingen – 1. Göppinger SV · hochgeladen 10.07.2026 · 09:41</span>
+    </div>
+    <div class="pbody">
+      <div class="progrow">
+        <span class="k">Gesamt</span>
+        <span class="track"><i style="width:38%"></i></span>
+        <span class="num">38 %</span>
+      </div>
+      <div class="phases">
+        <div class="phase">
+          <span class="pname">Objekterkennung</span>
+          <span class="pstat">abgeschlossen</span>
+        </div>
+        <div class="phase">
+          <span class="pname">Team-Zuordnung</span>
+          <span class="pstat">abgeschlossen</span>
+        </div>
+        <div class="phase">
+          <span class="pname">Spieler-Tracking</span>
+          <span class="track" style="margin-left:auto"><i style="width:46%"></i></span>
+          <span class="pstat run" style="margin-left:0">läuft · 46 %</span>
+        </div>
+        <div class="phase todo">
+          <span class="pname">Ball-Tracking</span>
+          <span class="pstat">wartet</span>
+        </div>
+        <div class="phase todo">
+          <span class="pname">Feldkalibrierung</span>
+          <span class="pstat">wartet</span>
+        </div>
+        <div class="phase todo">
+          <span class="pname">Kamerabewegungs-Kompensation</span>
+          <span class="pstat">wartet</span>
+        </div>
+      </div>
+    </div>
+    <div class="pipefoot">
+      <button type="button" class="refbtn">Analyse abbrechen</button>
+      <span class="note">Abbruch verwirft Teilergebnisse, der Lauf bleibt als „abgebrochen" in der Liste und lässt sich neu starten. Die Analyse läuft asynchron weiter, die App kann geschlossen werden.</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ================= ALTERNATE B: ERGEBNISANSICHT ================= -->
+<div class="section-label">Alternate B · Ergebnisansicht (Surface 9): Kennzahlen, 2D-Feld-Replay, Team-Korrektur · Replay startet nie automatisch</div>
+<div class="stage">
+
+  <div class="browser hero">
+    <div class="chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlbar">localhost:3000/video-analyse/2026-07-05-gsv-reutlingen</div>
+    </div>
+
+    <div class="app">
+
+      <aside class="sidebar">
+        <div class="brand"><span class="mark"></span>SquadVector</div>
+        <nav class="snav" aria-label="Hauptnavigation">
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5 16 10.5 14.5 15h-5L8 10.5Z"/><path d="M12 3v4.5M20.6 9.1 16 10.5M17.4 19.2 14.5 15M6.6 19.2 9.5 15M3.4 9.1 8 10.5"/></svg>
+            Spiele
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+            Vorhersagen
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg>
+            Spieler
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+            Vergleich
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.2 12l2 2 3.6-4"/></svg>
+            Vereins-Fit
+          </a>
+          <a href="#" class="active" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg>
+            Video-Analyse
+          </a>
+          <a href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>
+            Daten
+          </a>
+        </nav>
+
+        <div class="sfoot">
+          <div class="snapshot">
+            <span class="k">Datenstand</span>
+            <b>Snapshot 10.07.2026 · 06:12</b>
+          </div>
+          <div class="ttoggle" role="group" aria-label="Theme">
+            <button type="button" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+              Dunkel
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+              Hell
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="topbar">
+          <div class="search" role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            Spieler, Vereine, Spiele suchen …
+            <span class="kbd">Strg K</span>
+          </div>
+          <div class="right">
+            <button type="button" class="refbtn">Refresh</button>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="pagehead">
+            <h2>1. Göppinger SV – SSV Reutlingen 05</h2>
+            <span class="tag exp">Experimentell</span>
+            <div class="sub">Video-Analyse · Testspiel · So 05.07.2026 · 94 Min Video · Analyse abgeschlossen 05.07.2026 · 18:37</div>
+          </div>
+
+          <div class="pgrid">
+            <div class="pcol">
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Team-Kennzahlen</h3>
+                  <span class="sub">aus Tracking-Daten</span>
+                  <span class="sub" style="margin-left:auto">Sprint = über 25 km/h</span>
+                </div>
+                <div class="pbody" style="padding-top:6px">
+                  <table>
+                    <thead><tr><th>Kennzahl</th><th class="r">1. Göppinger SV</th><th class="r">SSV Reutlingen 05</th></tr></thead>
+                    <tbody>
+                      <tr><td>Distanz gesamt</td><td class="r num">112,4 km</td><td class="r num">109,8 km</td></tr>
+                      <tr><td>Ø Tempo</td><td class="r num">7,1 km/h</td><td class="r num">6,8 km/h</td></tr>
+                      <tr><td>Spitzentempo</td><td class="r num">31,4 km/h <span class="mut">Nr. 11</span></td><td class="r num">30,2 km/h <span class="mut">Nr. 7</span></td></tr>
+                      <tr><td>Sprints</td><td class="r num">118</td><td class="r num">104</td></tr>
+                      <tr><td>Ballbesitz</td><td class="r num">54 %</td><td class="r num">46 %</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>2D-Feld-Replay</h3>
+                  <span class="sub">startet nicht automatisch</span>
+                  <span class="sub" style="margin-left:auto">Leertaste Play/Pause · Pfeiltasten Spulen</span>
+                </div>
+                <div class="pbody" style="padding-top:8px">
+                  <svg viewBox="0 0 560 350" width="100%" style="display:block" role="img" aria-label="2D-Feld-Replay, pausiert bei Minute 23:41, alle 22 Spieler-Marker sichtbar">
+                    <rect class="pitchbg" x="10" y="10" width="540" height="330" rx="2"/>
+                    <line class="pline" x1="280" y1="10" x2="280" y2="340"/>
+                    <circle class="pline" cx="280" cy="175" r="45"/>
+                    <rect class="pline" x="10" y="77" width="86" height="196"/>
+                    <rect class="pline" x="10" y="131" width="29" height="88"/>
+                    <rect class="pline" x="464" y="77" width="86" height="196"/>
+                    <rect class="pline" x="521" y="131" width="29" height="88"/>
+
+                    <!-- Heim: 1. Göppinger SV (gefüllt, Akzent) -->
+                    <g>
+                      <circle class="mk-home" cx="46" cy="175" r="10"/><text class="mk-home-num" x="46" y="178.5" font-size="9" text-anchor="middle">1</text>
+                      <circle class="mk-home" cx="140" cy="64" r="10"/><text class="mk-home-num" x="140" y="67.5" font-size="9" text-anchor="middle">2</text>
+                      <circle class="mk-home" cx="132" cy="138" r="10"/><text class="mk-home-num" x="132" y="141.5" font-size="9" text-anchor="middle">4</text>
+                      <circle class="mk-home" cx="132" cy="212" r="10"/><text class="mk-home-num" x="132" y="215.5" font-size="9" text-anchor="middle">5</text>
+                      <circle class="mk-home" cx="140" cy="286" r="10"/><text class="mk-home-num" x="140" y="289.5" font-size="9" text-anchor="middle">3</text>
+                      <circle class="mk-home" cx="225" cy="175" r="10"/><text class="mk-home-num" x="225" y="178.5" font-size="9" text-anchor="middle">6</text>
+                      <circle class="mk-home" cx="278" cy="118" r="10"/><text class="mk-home-num" x="278" y="121.5" font-size="9" text-anchor="middle">8</text>
+                      <circle class="mk-home" cx="283" cy="232" r="10"/><text class="mk-home-num" x="283" y="235.5" font-size="9" text-anchor="middle">10</text>
+                      <circle class="mk-home" cx="372" cy="78" r="10"/><text class="mk-home-num" x="372" y="81.5" font-size="9" text-anchor="middle">7</text>
+                      <circle class="mk-home" cx="386" cy="158" r="10"/><text class="mk-home-num" x="386" y="161.5" font-size="9" text-anchor="middle">9</text>
+                      <circle class="mk-home" cx="368" cy="272" r="10"/><text class="mk-home-num" x="368" y="275.5" font-size="9" text-anchor="middle">11</text>
+                    </g>
+
+                    <!-- Auswärts: SSV Reutlingen 05 (offen, 1.6px-Stroke) -->
+                    <g>
+                      <circle class="mk-away" cx="514" cy="175" r="10"/><text class="mk-away-num" x="514" y="178.5" font-size="9" text-anchor="middle">1</text>
+                      <circle class="mk-away" cx="443" cy="78" r="10"/><text class="mk-away-num" x="443" y="81.5" font-size="9" text-anchor="middle">2</text>
+                      <circle class="mk-away" cx="452" cy="140" r="10"/><text class="mk-away-num" x="452" y="143.5" font-size="9" text-anchor="middle">4</text>
+                      <circle class="mk-away" cx="452" cy="212" r="10"/><text class="mk-away-num" x="452" y="215.5" font-size="9" text-anchor="middle">5</text>
+                      <circle class="mk-away" cx="443" cy="272" r="10"/><text class="mk-away-num" x="443" y="275.5" font-size="9" text-anchor="middle">3</text>
+                      <circle class="mk-away" cx="401" cy="198" r="10"/><text class="mk-away-num" x="401" y="201.5" font-size="9" text-anchor="middle">6</text>
+                      <circle class="mk-away" cx="362" cy="112" r="10"/><text class="mk-away-num" x="362" y="115.5" font-size="9" text-anchor="middle">8</text>
+                      <circle class="mk-away" cx="356" cy="238" r="10"/><text class="mk-away-num" x="356" y="241.5" font-size="9" text-anchor="middle">10</text>
+                      <circle class="mk-away" cx="287" cy="88" r="10"/><text class="mk-away-num" x="287" y="91.5" font-size="9" text-anchor="middle">7</text>
+                      <circle class="mk-away" cx="272" cy="170" r="10"/><text class="mk-away-num" x="272" y="173.5" font-size="9" text-anchor="middle">9</text>
+                      <circle class="mk-away" cx="289" cy="262" r="10"/><text class="mk-away-num" x="289" y="265.5" font-size="9" text-anchor="middle">11</text>
+                    </g>
+
+                    <!-- Ball -->
+                    <circle class="mk-ball" cx="398" cy="150" r="3.5"/>
+                  </svg>
+
+                  <div class="transport">
+                    <button type="button" class="playbtn" aria-label="Wiedergabe starten">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8 5 19 12 8 19"/></svg>
+                    </button>
+                    <span class="ttime">23:41 / 94:07</span>
+                    <div class="scrub" role="slider" aria-label="Spielzeit" aria-valuemin="0" aria-valuemax="5647" aria-valuenow="1421" aria-valuetext="Minute 23:41 von 94:07">
+                      <span class="track"><i style="width:25.3%"></i></span>
+                      <span class="knob"></span>
+                    </div>
+                    <div class="speed" role="group" aria-label="Geschwindigkeit">
+                      <button type="button" class="speedchip on">1×</button>
+                      <button type="button" class="speedchip">2×</button>
+                      <button type="button" class="speedchip">4×</button>
+                    </div>
+                  </div>
+
+                  <div class="legend">
+                    <span class="lsw"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--acc)"/></svg>1. Göppinger SV (Heim)</span>
+                    <span class="lsw"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--pitch)" stroke="var(--tx)" stroke-width="1.4"/></svg>SSV Reutlingen 05</span>
+                    <span class="lsw"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="2.5" fill="var(--tx)"/></svg>Ball</span>
+                    <span style="margin-left:auto" class="num">25 Positionen/s · aus Spieler- und Ball-Tracking</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Spieler-Kennzahlen</h3>
+                  <span class="sub">Spieler = erkannte Rückennummer</span>
+                  <span class="sub" style="margin-left:auto">Top 5 nach Sprints</span>
+                </div>
+                <div class="pbody" style="padding-top:6px">
+                  <table>
+                    <thead><tr><th>Spieler</th><th>Team</th><th class="r">Distanz</th><th class="r">Ø Tempo</th><th class="r">Spitze</th><th class="r">Sprints</th></tr></thead>
+                    <tbody>
+                      <tr><td class="num">Nr. 11</td><td>Heim</td><td class="r num">11,2 km</td><td class="r num">7,9</td><td class="r num">31,4</td><td class="r num">17</td></tr>
+                      <tr><td class="num">Nr. 7</td><td>Auswärts</td><td class="r num">10,8 km</td><td class="r num">7,5</td><td class="r num">30,2</td><td class="r num">15</td></tr>
+                      <tr><td class="num">Nr. 8</td><td>Heim</td><td class="r num">11,9 km</td><td class="r num">7,4</td><td class="r num">29,8</td><td class="r num">14</td></tr>
+                      <tr><td class="num">Nr. 2</td><td>Heim</td><td class="r num">10,6 km</td><td class="r num">7,0</td><td class="r num">29,1</td><td class="r num">13</td></tr>
+                      <tr><td class="num">Nr. 6</td><td>Auswärts</td><td class="r num">11,4 km</td><td class="r num">6,9</td><td class="r num">27,6</td><td class="r num">9</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="secfoot">
+                  <span>vollständige Liste: 22 Spieler-Tracks</span>
+                  <span style="margin-left:auto">Tempo in km/h</span>
+                </div>
+              </div>
+
+            </div>
+
+            <div class="pcol">
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Konfidenz</h3>
+                  <span class="sub" style="margin-left:auto">je Analyse-Lauf</span>
+                </div>
+                <div class="pbody">
+                  <div class="kv">
+                    <div class="kvrow"><span class="k">Track-Abdeckung</span><span class="track"><i style="width:84%"></i></span><span class="v">84 %</span></div>
+                    <div class="kvrow"><span class="k">Kalibrierungsgüte</span><span class="v">gut <span class="dim">· Ø Abw. 0,4 m</span></span></div>
+                    <div class="kvrow"><span class="k">Kamerabewegung</span><span class="v">kompensiert</span></div>
+                  </div>
+                  <div class="fnote">Kennzahlen aus Tracking-Daten. Unter 100 % Track-Abdeckung sind Distanz- und Tempo-Werte Untergrenzen.</div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Team-Zuordnung</h3>
+                  <span class="sub" style="margin-left:auto">korrigierbar</span>
+                </div>
+                <div class="pbody">
+                  <div class="teamrow">
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--acc)"/></svg>
+                    <span class="tname">Heim · 1. Göppinger SV</span>
+                    <span class="tmeta">11 Spieler</span>
+                  </div>
+                  <div class="teamrow">
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--s2)" stroke="var(--tx)" stroke-width="1.4"/></svg>
+                    <span class="tname">Auswärts · SSV Reutlingen 05</span>
+                    <span class="tmeta">11 Spieler</span>
+                  </div>
+                  <div class="teamrow">
+                    <span class="miss">ohne Zuordnung</span>
+                    <span class="tmeta">1 Track</span>
+                  </div>
+                  <button type="button" class="refbtn blockbtn">Team-Zuordnung korrigieren</button>
+                  <div class="fnote">Korrektur je Spieler. Ballbesitz und Team-Aggregate rechnen danach sichtbar neu.</div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="phead">
+                  <h3>Ereignisse</h3>
+                  <span class="tag heur">Heuristik</span>
+                </div>
+                <div class="pbody">
+                  <div class="kv">
+                    <div class="kvrow"><span class="k">Pässe erkannt</span><span class="v">412</span></div>
+                    <div class="kvrow"><span class="k">Schüsse erkannt</span><span class="v">17</span></div>
+                  </div>
+                  <div class="fnote">Pass- und Schusserkennung ist eine Heuristik aus Tracking-Daten, keine validierten Ereignisdaten.</div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="footnote">
+  <b>Gezeigt:</b> Der Einstieg in Surface 8 mit der Liste bisheriger Analysen (Status fertig, laufend mit Phase und Fortschritt, fehlgeschlagen mit fehlgeschlagener Phase und Klartext-Grund, abgebrochen mit verworfenen Teilergebnissen, jeweils neu startbar) und dem Upload-Panel samt dokumentierten Aufnahme-Anforderungen, Blockier- und Warnverhalten. Alternate A: die asynchrone CV-Pipeline mit den sechs Phasen aus der Spine, Gesamtfortschritt als Akzent-Balken auf Recess-Track mit Mono-Wert und Abbruch-Option. Alternate B: die Ergebnisansicht (Surface 9) mit Team- und Spieler-Kennzahlen (Distanz, Tempo, Sprints, Ballbesitz), dem 2D-Feld-Replay im pausierten Zustand (nie Autostart, Play/Pause, Scrubbing, Geschwindigkeitsstufen, Teamnamen-Legende, Marker-Encoding Heim gefüllt/Auswärts offen), Konfidenz-Angaben (Track-Abdeckung, Kalibrierungsgüte), Team-Korrektur-Affordance mit Neuberechnungs-Hinweis und Heuristik-Kennzeichnung der Ereignisse. Das Experimentell-Tag hängt am Modul-Kopf beider Surfaces. Token, Shell und Komponentenformen aus DESIGN.md, nav-sidebar.html und direction-fusion.html.
+</div>
+
+</body>
+</html>

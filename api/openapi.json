@@ -1,0 +1,2103 @@
+{
+  "components": {
+    "schemas": {
+      "CoverageData": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "CoverageData",
+        "type": "object"
+      },
+      "CoverageParameters": {
+        "description": "Coverage-Stufen-Grenzen aus configs/domain.yaml via Snapshot (AR-13).",
+        "properties": {
+          "teilweise": {
+            "title": "Teilweise",
+            "type": "number"
+          },
+          "voll": {
+            "title": "Voll",
+            "type": "number"
+          }
+        },
+        "required": [
+          "voll",
+          "teilweise"
+        ],
+        "title": "CoverageParameters",
+        "type": "object"
+      },
+      "CoverageResponse": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverageData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "CoverageResponse",
+        "type": "object"
+      },
+      "CoverageRow": {
+        "description": "Eine Zeile der dreistufigen Coverage-Matrix (Aggregation im Build).\n\n``source_failed`` kennzeichnet Quellen, deren letzter Refresh-Lauf\nfehlgeschlagen ist (FR-47, UX-DR3): die Stufe bleibt, die Matrix zeigt\ndas Flag. Alt-Snapshots ohne die Spalte liefern False.",
+        "properties": {
+          "fields_full": {
+            "title": "Fields Full",
+            "type": "integer"
+          },
+          "fields_total": {
+            "title": "Fields Total",
+            "type": "integer"
+          },
+          "league": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "League"
+          },
+          "level": {
+            "enum": [
+              "voll",
+              "teilweise",
+              "fehlt"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_failed": {
+            "default": false,
+            "title": "Source Failed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "league",
+          "season",
+          "level",
+          "fields_total",
+          "fields_full"
+        ],
+        "title": "CoverageRow",
+        "type": "object"
+      },
+      "DqData": {
+        "description": "Befunde plus Pruefumfang; ``parameters`` traegt die dq-Sektion aus\nmeta.parameters (Schwellen und Schweregrade, AR-13).",
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/DqFindingRow"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "scope": {
+            "items": {
+              "$ref": "#/components/schemas/DqScopeRow"
+            },
+            "title": "Scope",
+            "type": "array"
+          }
+        },
+        "required": [
+          "findings",
+          "scope",
+          "parameters"
+        ],
+        "title": "DqData",
+        "type": "object"
+      },
+      "DqFindingRow": {
+        "description": "Eine Zeile des DQ-Befundberichts (meta.dq_findings, FR-48/AD-12).\n\n``description`` ist die deutsche Befund-Beschreibung aus der Pipeline,\ndas Frontend rendert sie unveraendert.",
+        "properties": {
+          "check_type": {
+            "title": "Check Type",
+            "type": "string"
+          },
+          "column_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Name"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
+          "severity": {
+            "enum": [
+              "kritisch",
+              "unkritisch"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "table_name": {
+            "title": "Table Name",
+            "type": "string"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "check_type",
+          "severity",
+          "table_name",
+          "column_name",
+          "measured",
+          "threshold",
+          "description"
+        ],
+        "title": "DqFindingRow",
+        "type": "object"
+      },
+      "DqResponse": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DqData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "DqResponse",
+        "type": "object"
+      },
+      "DqScopeRow": {
+        "description": "Pruefumfang je Check und Ziel (meta.dq_scope): was lief, was nicht.\n\n``fehlgeschlagen`` heisst: der Check ist intern abgebrochen und wurde\nkonservativ als kritischer Befund gewertet (nie als \"geprueft\").",
+        "properties": {
+          "check_type": {
+            "title": "Check Type",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "geprueft",
+              "nicht_anwendbar",
+              "fehlgeschlagen"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_type",
+          "target",
+          "status",
+          "reason"
+        ],
+        "title": "DqScopeRow",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "JobData": {
+        "description": "Inhalt von status.json (AD-6): festes Zustands-Enum, Phase, PID, Heartbeat.\n\n``message`` traegt die deutsche Abschluss- oder Fehlermeldung (bei\nverwaisten Jobs den Grund \"verwaist: ...\").",
+        "properties": {
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "finished_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At Utc"
+          },
+          "heartbeat_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heartbeat Utc"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/JobSourceRow"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "started_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At Utc"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "job_type",
+          "state",
+          "phase",
+          "pid",
+          "heartbeat_utc",
+          "started_at_utc",
+          "finished_at_utc",
+          "message",
+          "cancel_requested",
+          "sources"
+        ],
+        "title": "JobData",
+        "type": "object"
+      },
+      "JobListData": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobData"
+            },
+            "title": "Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "title": "JobListData",
+        "type": "object"
+      },
+      "JobListResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JobListData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "JobListResponse",
+        "type": "object"
+      },
+      "JobResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JobData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "JobResponse",
+        "type": "object"
+      },
+      "JobSourceRow": {
+        "description": "Fortschritt je Quelle eines Jobs (AD-6): Status, Meldung, Protokoll-Auszug.",
+        "properties": {
+          "duration_s": {
+            "title": "Duration S",
+            "type": "number"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "protokoll": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Protokoll",
+            "type": "array"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ausstehend",
+              "laeuft",
+              "ok",
+              "fehler",
+              "budget_stopp"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "message",
+          "requests",
+          "duration_s",
+          "protokoll"
+        ],
+        "title": "JobSourceRow",
+        "type": "object"
+      },
+      "JobStartRequest": {
+        "description": "Refresh-Start; ``source`` filtert auf genau eine Quelle (Einzel-Retry).",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "title": "JobStartRequest",
+        "type": "object"
+      },
+      "MappingDecisionData": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "canonical_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_entity_id": {
+            "title": "Source Entity Id",
+            "type": "string"
+          },
+          "vermerk": {
+            "title": "Vermerk",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "entity_type",
+          "source_entity_id",
+          "action",
+          "canonical_id",
+          "created_at",
+          "vermerk"
+        ],
+        "title": "MappingDecisionData",
+        "type": "object"
+      },
+      "MappingDecisionRequest": {
+        "description": "Entscheidung zu einem Queue-Fall (rebuild-stabiler Schluessel).",
+        "properties": {
+          "action": {
+            "enum": [
+              "bestaetigt",
+              "abgelehnt",
+              "manuell"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "canonical_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Id"
+          },
+          "entity_type": {
+            "enum": [
+              "player",
+              "club",
+              "game"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_entity_id": {
+            "title": "Source Entity Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "entity_type",
+          "source_entity_id",
+          "action"
+        ],
+        "title": "MappingDecisionRequest",
+        "type": "object"
+      },
+      "MappingDecisionResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MappingDecisionData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "MappingDecisionResponse",
+        "type": "object"
+      },
+      "MappingField": {
+        "description": "Feld-Vergleich der Pruef-Queue: Quellenwerte nebeneinander (UX-DR20).",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "weicht_ab": {
+            "title": "Weicht Ab",
+            "type": "boolean"
+          },
+          "werte": {
+            "items": {
+              "$ref": "#/components/schemas/MappingFieldValue"
+            },
+            "title": "Werte",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "werte",
+          "weicht_ab"
+        ],
+        "title": "MappingField",
+        "type": "object"
+      },
+      "MappingFieldValue": {
+        "description": "Ein Quellenwert eines Feld-Vergleichs; ``abgedeckt`` False rendert\nals gestricheltes Tag (Quelle deckt das Feld nicht ab).",
+        "properties": {
+          "abgedeckt": {
+            "title": "Abgedeckt",
+            "type": "boolean"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "wert": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wert"
+          }
+        },
+        "required": [
+          "quelle",
+          "wert",
+          "abgedeckt"
+        ],
+        "title": "MappingFieldValue",
+        "type": "object"
+      },
+      "MappingQueueCase": {
+        "description": "Ein offener Fall der Pruef-Queue (review oder audit_sample).",
+        "properties": {
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "candidate_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Label"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "case_type": {
+            "enum": [
+              "review",
+              "audit_sample"
+            ],
+            "title": "Case Type",
+            "type": "string"
+          },
+          "case_type_label": {
+            "title": "Case Type Label",
+            "type": "string"
+          },
+          "entity_type": {
+            "enum": [
+              "player",
+              "club",
+              "game"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_type_label": {
+            "title": "Entity Type Label",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/MappingField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "method_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Label"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_entity_id": {
+            "title": "Source Entity Id",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_pair": {
+            "title": "Source Pair",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "case_type",
+          "case_type_label",
+          "source_pair",
+          "source",
+          "entity_type",
+          "entity_type_label",
+          "source_entity_id",
+          "source_label",
+          "candidate_id",
+          "candidate_label",
+          "score",
+          "method",
+          "method_label",
+          "fields"
+        ],
+        "title": "MappingQueueCase",
+        "type": "object"
+      },
+      "MappingQueueData": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/MappingQueueCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "offene_gesamt": {
+            "title": "Offene Gesamt",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cases",
+          "offene_gesamt"
+        ],
+        "title": "MappingQueueData",
+        "type": "object"
+      },
+      "MappingQueueResponse": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MappingQueueData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "MappingQueueResponse",
+        "type": "object"
+      },
+      "MappingReportData": {
+        "properties": {
+          "entschieden_gesamt": {
+            "title": "Entschieden Gesamt",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MappingReportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/MappingSampleRow"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "vermerk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vermerk"
+          }
+        },
+        "required": [
+          "rows",
+          "samples",
+          "entschieden_gesamt",
+          "vermerk"
+        ],
+        "title": "MappingReportData",
+        "type": "object"
+      },
+      "MappingReportResponse": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MappingReportData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "MappingReportResponse",
+        "type": "object"
+      },
+      "MappingReportRow": {
+        "description": "Zaehlzeile je Quellenpaar und Entitaets-Typ (FR-46).\n\n``entschieden`` zaehlt Faelle dieses Paars/Typs mit neuer\nNutzer-Entscheidung seit dem Build (Overlay): sie greifen ab dem\nnaechsten Build.",
+        "properties": {
+          "auto": {
+            "title": "Auto",
+            "type": "integer"
+          },
+          "entity_type": {
+            "enum": [
+              "player",
+              "club",
+              "game"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_type_label": {
+            "title": "Entity Type Label",
+            "type": "string"
+          },
+          "entschieden": {
+            "title": "Entschieden",
+            "type": "integer"
+          },
+          "manual": {
+            "title": "Manual",
+            "type": "integer"
+          },
+          "match_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Rate"
+          },
+          "review": {
+            "title": "Review",
+            "type": "integer"
+          },
+          "source_pair": {
+            "title": "Source Pair",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unmatched": {
+            "title": "Unmatched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_pair",
+          "entity_type",
+          "entity_type_label",
+          "total",
+          "auto",
+          "review",
+          "manual",
+          "unmatched",
+          "match_rate",
+          "entschieden"
+        ],
+        "title": "MappingReportRow",
+        "type": "object"
+      },
+      "MappingSampleRow": {
+        "description": "Stichproben-Ausweis je Quellenpaar (AR-16): Umfang, Datum, Quote.",
+        "properties": {
+          "auto_total": {
+            "title": "Auto Total",
+            "type": "integer"
+          },
+          "drawn_at_utc": {
+            "title": "Drawn At Utc",
+            "type": "string"
+          },
+          "fehlmatch": {
+            "title": "Fehlmatch",
+            "type": "integer"
+          },
+          "fehlmatch_quote": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fehlmatch Quote"
+          },
+          "geprueft": {
+            "title": "Geprueft",
+            "type": "integer"
+          },
+          "planned_size": {
+            "title": "Planned Size",
+            "type": "integer"
+          },
+          "sample_size": {
+            "title": "Sample Size",
+            "type": "integer"
+          },
+          "source_pair": {
+            "title": "Source Pair",
+            "type": "string"
+          },
+          "status_text": {
+            "title": "Status Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_pair",
+          "sample_size",
+          "planned_size",
+          "auto_total",
+          "drawn_at_utc",
+          "geprueft",
+          "fehlmatch",
+          "fehlmatch_quote",
+          "status_text"
+        ],
+        "title": "MappingSampleRow",
+        "type": "object"
+      },
+      "MetaData": {
+        "properties": {
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app_version",
+          "schema_version"
+        ],
+        "title": "MetaData",
+        "type": "object"
+      },
+      "MetaResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MetaData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "MetaResponse",
+        "type": "object"
+      },
+      "ResponseMeta": {
+        "description": "Envelope-Meta jeder Response (AD-7): Snapshot-Bezug und Datenstand.\n\nsnapshot_id null ist der definierte Zustand \"Kein Snapshot aktiv\" oder\n\"Laden definiert verweigert\" — data_status traegt die deutsche Meldung.\ncutoff_utc ist der globale Snapshot-Stichtag (UTC ISO-8601, einzige Uhr).\nparameters fuellt nur der Coverage-Endpoint (Stufen-Grenzen).",
+        "properties": {
+          "cutoff_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Utc"
+          },
+          "data_status": {
+            "title": "Data Status",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverageParameters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "data_status"
+        ],
+        "title": "ResponseMeta",
+        "type": "object"
+      },
+      "SourceRow": {
+        "description": "Datenstand je Quelle: Stichtag ist reiner Datenstands-Ausweis (AD-2).",
+        "properties": {
+          "coverage_rows": {
+            "title": "Coverage Rows",
+            "type": "integer"
+          },
+          "cutoff_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Utc"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "cutoff_utc",
+          "coverage_rows"
+        ],
+        "title": "SourceRow",
+        "type": "object"
+      },
+      "SourcesData": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRow"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "SourcesData",
+        "type": "object"
+      },
+      "SourcesResponse": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourcesData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "SourcesResponse",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "SquadVector API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/data/coverage": {
+      "get": {
+        "operationId": "get_data_coverage_api_data_coverage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Coverage-Matrix (dreistufig, Grenzen aus meta.parameters)"
+      }
+    },
+    "/api/data/dq": {
+      "get": {
+        "operationId": "get_data_dq_api_data_dq_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DqResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "DQ-Befunde und Pruefumfang des aktiven Snapshots"
+      }
+    },
+    "/api/data/sources": {
+      "get": {
+        "operationId": "get_data_sources_api_data_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Datenstand je Quelle"
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "operationId": "get_jobs_api_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Jobs aus dem Dateisystem (Re-Discovery, neueste zuerst)"
+      }
+    },
+    "/api/jobs/refresh": {
+      "post": {
+        "operationId": "post_jobs_refresh_api_jobs_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Refresh-Job detacht starten (Single-Flight, 409 bei laufendem Lauf)"
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Job-Status (Kurz-Polling waehrend aktiver Laeufe)"
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "post_job_cancel_api_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Kooperativer Abbruch: Cancel-Datei setzen (Phasengrenzen-Poll)"
+      }
+    },
+    "/api/mapping/decisions": {
+      "post": {
+        "operationId": "post_mapping_decision_api_mapping_decisions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingDecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Entscheidung zu einem Queue-Fall speichern (append-only)"
+      }
+    },
+    "/api/mapping/queue": {
+      "get": {
+        "operationId": "get_mapping_queue_api_mapping_queue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingQueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Prüf-Queue: offene review- und Stichproben-Fälle (Overlay)"
+      }
+    },
+    "/api/mapping/report": {
+      "get": {
+        "operationId": "get_mapping_report_api_mapping_report_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Mapping-Report je Quellenpaar inkl. Stichprobe (Overlay)"
+      }
+    },
+    "/api/meta": {
+      "get": {
+        "operationId": "get_meta_api_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "App- und Datenstand"
+      }
+    }
+  }
+}

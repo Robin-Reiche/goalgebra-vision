@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SquadVector · Richtung: Clean Light</title>
+<style>
+/* ============================================================
+   RICHTUNG: CLEAN LIGHT  (peec.ai x Apple)
+   ------------------------------------------------------------
+   HEX-PALETTE (dokumentiert)
+
+   Neutrals (warm, Stone statt Slate):
+   Exhibit-Hintergrund .......... #eceae7
+   App-Canvas ................... #fafaf9
+   Karte ........................ #ffffff
+   Hairline ..................... #e7e5e4   (sekundär #efedeb)
+   Ink / Primärtext ............. #1c1917
+   Sekundärtext ................. #57534e
+   Muted ........................ #a8a29e
+
+   Akzente (diszipliniert, eine Farbe je Metrik-Kategorie):
+   Brand + Aufbauspiel (Blau) ... #2e63f0   (Tint-Fläche #eef3fe, Text-Tint #2553c4)
+   Defensive (Türkis) ........... #0e9384   (Tint-Fläche #e7f6f4, Text-Tint #0b7569)
+   Offensive (Orange) ........... #e8720c   (Tint-Fläche #fdf0e4, Text-Tint #b45309)
+
+   SV-Rating-Skala (Sofascore-nah, für Light abgedunkelt):
+   unter 6.0 .................... #d92d20
+   6.0 bis 6.4 .................. #dd7a02
+   6.5 bis 6.9 .................. #b78e00
+   7.0 bis 7.9 .................. #189a4a
+   8.0 bis 8.9 .................. #0894ac
+   9.0 bis 10.0 ................. #374df5
+   kein Rating .................. #a4a9b3
+
+   Semantik:
+   Live-Rot ..................... #dc2626
+   Treffer-Grün (Tint) .......... #e5f5ec / Text #157a3d
+   Experimentell-Amber .......... Fläche #fffbeb, Border #f3d489, Text #92600a
+   Heatmap-Verlauf .............. #ef4444 -> #f59e0b -> transparent
+   ============================================================ */
+
+:root{
+  --bg:#eceae7; --canvas:#fafaf9; --card:#ffffff;
+  --line:#e7e5e4; --line2:#efedeb;
+  --ink:#1c1917; --sec:#57534e; --mut:#a8a29e;
+  --blau:#2e63f0; --blau-tint:#eef3fe; --blau-text:#2553c4;
+  --teal:#0e9384; --teal-tint:#e7f6f4; --teal-text:#0b7569;
+  --orange:#e8720c; --orange-tint:#fdf0e4; --orange-text:#b45309;
+  --r-weak:#d92d20; --r-sub:#dd7a02; --r-avg:#b78e00;
+  --r-good:#189a4a; --r-vgood:#0894ac; --r-top:#374df5; --r-none:#a4a9b3;
+  --live:#dc2626;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;padding:48px 32px 96px}
+.wrap{max-width:1280px;margin:0 auto}
+
+/* Exhibit-Chrome (nur für dieses Dokument, nicht Teil der App) */
+.microlabel{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:500}
+.exhibit-label{margin:56px 0 14px}
+.rationale{max-width:760px;margin-bottom:8px}
+.rationale h1{font-size:24px;letter-spacing:-.02em;font-weight:650;margin-bottom:10px}
+.rationale p{color:var(--sec);font-size:14.5px}
+
+/* Browser-Frame */
+.browser{background:var(--card);border:1px solid #dedbd7;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(28,25,23,.05),0 12px 32px -18px rgba(28,25,23,.18)}
+.browser-bar{display:flex;align-items:center;gap:12px;background:#f5f4f2;border-bottom:1px solid var(--line);padding:9px 14px}
+.dots{display:flex;gap:6px}
+.dots span{width:11px;height:11px;border-radius:50%}
+.dots span:nth-child(1){background:#fc5f57}.dots span:nth-child(2){background:#febc2e}.dots span:nth-child(3){background:#28c840}
+.urlpill{flex:1;max-width:420px;margin:0 auto;background:#ffffff;border:1px solid var(--line);border-radius:7px;font-family:var(--mono);font-size:11px;color:var(--sec);text-align:center;padding:3px 12px}
+.viewport{background:var(--canvas);overflow-x:auto}
+.app{min-width:1180px;padding:0 28px 32px}
+.browser.small .app{min-width:860px}
+
+/* App-Topnav */
+.nav{display:flex;align-items:center;gap:22px;padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:0}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;font-size:15px}
+.brandmark{width:22px;height:22px;border-radius:6px;background:var(--blau);position:relative;flex:none}
+.brandmark::after{content:"";position:absolute;left:6px;top:6px;width:10px;height:10px;border-right:2.5px solid #fff;border-top:2.5px solid #fff;transform:rotate(45deg) translate(-1px,1px)}
+.navlinks{display:flex;gap:2px;font-size:13px}
+.navlinks a{color:var(--sec);text-decoration:none;padding:5px 10px;border-radius:7px}
+.navlinks a.active{color:var(--ink);background:#f0efec;font-weight:600}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.search{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:7px;padding:4px 10px;color:var(--mut);font-size:12.5px;min-width:190px;background:#fff}
+.search svg{flex:none}
+.stand{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;color:var(--sec);border:1px solid var(--line);border-radius:99px;padding:3px 10px;background:#fff}
+.stand i{width:6px;height:6px;border-radius:50%;background:var(--r-good);flex:none}
+
+/* Seitenkopf */
+.crumbs{display:flex;align-items:center;gap:8px;padding:18px 0 14px;font-size:12.5px;color:var(--mut)}
+.crumbs b{color:var(--ink);font-weight:500}
+.crumbs .sp{color:#d6d3d1}
+.headactions{margin-left:auto;display:flex;gap:8px}
+.btn{font-family:inherit;font-size:12.5px;font-weight:550;border-radius:8px;padding:6px 13px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* Karten */
+.card{background:var(--card);border:1px solid var(--line);border-radius:11px;box-shadow:0 1px 2px rgba(28,25,23,.04)}
+.card-h{display:flex;align-items:center;gap:10px;padding:13px 18px 0}
+.card-h .ctrl{margin-left:auto}
+.ctrl{font-size:11.5px;color:var(--sec);border:1px solid var(--line);border-radius:7px;padding:3px 9px;background:#fff;white-space:nowrap}
+.card-b{padding:14px 18px 18px}
+
+/* Profilkopf */
+.profilehead{display:flex;gap:22px;padding:22px 24px;align-items:flex-start}
+.avatar{width:76px;height:76px;border-radius:50%;background:#eef1f5;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:650;font-size:22px;color:#8d97a5;flex:none;letter-spacing:.02em}
+.who h1{font-size:27px;font-weight:700;letter-spacing:-.022em;line-height:1.15}
+.who .clubline{color:var(--sec);font-size:13.5px;margin-top:3px}
+.badge-role{display:inline-flex;align-items:center;gap:7px;margin-top:10px;border:1px solid #c9d8fb;background:var(--blau-tint);color:var(--blau-text);font-size:12px;font-weight:600;border-radius:99px;padding:4px 12px}
+.badge-role small{font-family:var(--mono);font-weight:500;font-size:10.5px;color:#7a94d8}
+.bio{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:10px 28px;margin-left:14px;padding-left:26px;border-left:1px solid var(--line2);align-self:center}
+.bio dt{font-size:10.5px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.bio dd{font-size:13px;font-weight:550;margin-top:1px}
+.tag{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;color:var(--sec);border:1px solid var(--line);border-radius:5px;padding:1px 6px;vertical-align:1px;background:#fafaf9}
+.kpis{margin-left:auto;display:flex;gap:28px;align-self:center;padding-left:26px;border-left:1px solid var(--line2)}
+.kpi .microlabel{display:block;margin-bottom:4px}
+.kpi .big{font-family:var(--mono);font-size:24px;font-weight:700;letter-spacing:-.02em}
+.kpi .delta{font-size:11.5px;color:#157a3d;font-weight:550;margin-top:2px}
+.mvspark{margin-top:6px}
+.ratingchip{display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;color:#fff;border-radius:7px;padding:3px 9px;font-size:14px}
+.rc-good{background:var(--r-good)}.rc-avg{background:var(--r-avg)}.rc-vgood{background:var(--r-vgood)}
+.rc-sm{font-size:11.5px;padding:2px 7px;border-radius:6px}
+.rc-none{background:var(--r-none)}
+
+/* Profil-Tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-top:4px}
+.tabs a{font-size:13px;color:var(--sec);text-decoration:none;padding:9px 13px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a.active{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+
+/* Grid */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;margin-top:18px}
+.c7{grid-column:span 7}.c5{grid-column:span 5}
+.stack{display:flex;flex-direction:column;gap:16px}
+
+/* Charts allgemein */
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--sec);margin-top:10px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:3px;margin-right:6px}
+.legend .dot{width:7px;height:7px;border-radius:50%;vertical-align:0}
+.chartnote{font-size:11px;color:var(--mut);margin-top:8px}
+
+/* Saison-Stats-Tabelle */
+table.stats{width:100%;border-collapse:collapse;font-size:12.5px}
+table.stats th{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:500;text-align:right;padding:7px 8px;border-bottom:1px solid var(--line)}
+table.stats th:first-child,table.stats td:first-child{text-align:left;padding-left:0}
+table.stats td{padding:9px 8px;border-bottom:1px solid var(--line2);text-align:right;font-family:var(--mono);font-size:12px;white-space:nowrap}
+table.stats td.wb{font-family:var(--sans);font-weight:550;font-size:12.5px}
+table.stats td.wb small{display:block;color:var(--mut);font-weight:400;font-size:11px;font-family:var(--mono)}
+table.stats tr:last-child td{border-bottom:none}
+.nv{color:var(--mut)}
+.fn{font-size:10.5px;color:var(--mut);margin-top:10px}
+
+/* Similar Players */
+.filterrow{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:12px 18px 2px}
+.fchip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;border-radius:99px;padding:3px 11px;border:1px solid var(--line);color:var(--sec);background:#fff}
+.fchip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.fchip.on em{font-style:normal;opacity:.55}
+.simrow{display:grid;grid-template-columns:22px 1fr 150px 120px;gap:14px;align-items:center;padding:12px 18px;border-top:1px solid var(--line2)}
+.simrow:hover{background:#fcfcfb}
+.simrow .rank{font-family:var(--mono);font-size:11px;color:var(--mut)}
+.simrow .pname{font-weight:600;font-size:13.5px}
+.simrow .pmeta{font-size:11.5px;color:var(--sec);margin-top:1px}
+.feats{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.featchip{font-size:10px;font-weight:600;border-radius:5px;padding:1.5px 7px}
+.f-blau{background:var(--blau-tint);color:var(--blau-text)}
+.f-teal{background:var(--teal-tint);color:var(--teal-text)}
+.f-orange{background:var(--orange-tint);color:var(--orange-text)}
+.simscore{text-align:right}
+.simscore .pct{font-family:var(--mono);font-weight:700;font-size:15px}
+.scorebar{height:4px;border-radius:2px;background:var(--line2);margin-top:6px;overflow:hidden}
+.scorebar i{display:block;height:100%;border-radius:2px;background:var(--blau)}
+.simmeta{text-align:right;font-family:var(--mono);font-size:11px;color:var(--sec);line-height:1.7}
+.panel-foot{padding:11px 18px;border-top:1px solid var(--line2);font-size:12px;color:var(--blau-text);font-weight:550}
+
+/* Experimentell + Forecast */
+.exp-badge{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#92600a;background:#fffbeb;border:1px solid #f3d489;border-radius:5px;padding:2px 8px;font-weight:600}
+.interval{position:relative;height:38px;margin:16px 6px 4px}
+.interval .track{position:absolute;left:0;right:0;top:16px;height:5px;border-radius:3px;background:var(--line2)}
+.interval .band{position:absolute;top:14px;height:9px;border-radius:5px;background:var(--blau);opacity:.22}
+.interval .median{position:absolute;top:10px;width:2.5px;height:17px;border-radius:2px;background:var(--blau)}
+.interval .base{position:absolute;top:8px;width:0;height:21px;border-left:2px dashed var(--mut)}
+.interval .lbl{position:absolute;top:-9px;transform:translateX(-50%);font-family:var(--mono);font-size:10px;color:var(--blau-text);font-weight:600}
+.interval .axis{position:absolute;top:28px;font-family:var(--mono);font-size:9.5px;color:var(--mut)}
+.ctxrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.ctxchip{font-size:10.5px;border:1px solid var(--line);border-radius:99px;padding:2px 9px;color:var(--sec);background:#fafaf9}
+.kvline{display:flex;justify-content:space-between;font-size:12.5px;padding:7px 0;border-bottom:1px solid var(--line2)}
+.kvline:last-child{border-bottom:none}
+.kvline b{font-family:var(--mono);font-weight:650}
+
+/* Datenlücken-Panel (3. Liga) */
+.gap-visual{border:1.5px dashed #d6d3d1;border-radius:9px;background:#fcfcfb;padding:16px;text-align:center;margin-top:12px}
+.gap-visual .gt{font-size:12.5px;font-weight:600;color:var(--sec)}
+.gap-visual .gd{font-size:11.5px;color:var(--mut);margin-top:4px;line-height:1.5}
+.avail{margin-top:12px;font-size:11.5px;color:var(--sec)}
+.avail b{color:var(--ink);font-weight:600}
+
+/* Spielübersicht (Sekundärscreen) */
+.datebar{display:flex;align-items:center;gap:10px;padding:16px 0 12px}
+.iconbtn{font-family:inherit;width:28px;height:28px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--sec);font-size:14px;display:flex;align-items:center;justify-content:center}
+.datelabel{font-weight:650;font-size:15px;letter-spacing:-.01em}
+.statusfilter{margin-left:auto;display:flex;gap:4px;background:#f0efec;border-radius:8px;padding:3px}
+.statusfilter a{font-size:12px;color:var(--sec);text-decoration:none;padding:4px 12px;border-radius:6px}
+.statusfilter a.active{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(28,25,23,.08)}
+.leaguehead{display:flex;align-items:baseline;gap:9px;padding:16px 18px 9px;border-bottom:1px solid var(--line)}
+.leaguehead .ln{font-weight:650;font-size:13px}
+.leaguehead .lm{font-family:var(--mono);font-size:10.5px;color:var(--mut)}
+.matchrow{display:grid;grid-template-columns:58px 1fr auto;gap:16px;align-items:center;padding:11px 18px;border-top:1px solid var(--line2)}
+.leaguehead + .matchrow{border-top:none}
+.matchrow:hover{background:#fcfcfb}
+.mtime{font-family:var(--mono);font-size:11.5px;color:var(--sec)}
+.mtime.live{color:var(--live);font-weight:700}
+.mtime small{display:block;font-size:9.5px;color:var(--mut);font-weight:400}
+.teams{font-size:13px;line-height:1.65}
+.teams b{font-weight:600}
+.score{font-family:var(--mono);font-weight:700;font-size:13px;text-align:right;line-height:1.65}
+.pill123{display:inline-flex;gap:1px;border-radius:7px;overflow:hidden;border:1px solid var(--line);background:var(--line)}
+.pill123 span{font-family:var(--mono);font-size:10.5px;padding:4px 8px;background:#f7f6f5;color:var(--sec);line-height:1}
+.pill123 span.tip{background:var(--blau);color:#fff;font-weight:700}
+.nopred{font-size:11px;color:var(--mut);font-style:normal}
+.hitchip{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#157a3d;background:#e5f5ec;border-radius:6px;padding:3px 9px}
+.hitchip i{width:6px;height:6px;border-radius:50%;background:#189a4a}
+.disclaimer{padding:12px 18px;font-size:10.5px;color:var(--mut);border-top:1px solid var(--line)}
+
+svg text{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══════════════════ RATIONALE ══════════════════ -->
+  <div class="rationale">
+    <p class="microlabel">Richtung 1 von n · Clean Light</p>
+    <h1>Clean Light: Minimalismus mit Farbe</h1>
+    <p>Clean Light übersetzt die Ruhe von peec.ai und Apple in ein Analyse-Dashboard: warmes Weiß, Hairlines statt Schatten, das Chrome bleibt grau und Farbe ist strikt für Daten reserviert. Jede Metrik-Kategorie hat genau eine Farbe (Aufbau Blau, Defensive Türkis, Offensive Orange), das SV-Rating spricht die vertraute Sofascore-Skala in abgedunkelten Light-Tönen. Hierarchie entsteht über Typo-Stufen, Mono-Ziffern und Dichte-Kontrast statt über gleichförmige Karten, so liest sich die Seite als Instrument und nicht als KI-Slop.</p>
+  </div>
+
+  <!-- ══════════════════ HERO: SPIELER-PROFIL ══════════════════ -->
+  <p class="microlabel exhibit-label">Hero · Spieler-Profil (nahe 1:1, Desktop)</p>
+
+  <div class="browser">
+    <div class="browser-bar">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlpill">localhost:3000/spieler/jannik-roth</div>
+      <div style="width:60px"></div>
+    </div>
+    <div class="viewport">
+    <div class="app">
+
+      <nav class="nav">
+        <div class="brand"><span class="brandmark"></span>SquadVector</div>
+        <div class="navlinks">
+          <a href="#">Spiele</a><a href="#">Vorhersagen</a><a href="#" class="active">Spieler</a><a href="#">Vergleich</a><a href="#">Vereins-Fit</a><a href="#">Video-Analyse</a><a href="#">Daten</a>
+        </div>
+        <div class="nav-right">
+          <div class="search">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="5" cy="5" r="3.6" stroke="#a8a29e" stroke-width="1.4"/><path d="M8 8l2.6 2.6" stroke="#a8a29e" stroke-width="1.4" stroke-linecap="round"/></svg>
+            Spieler, Verein, Spiel suchen
+          </div>
+          <div class="stand"><i></i>Datenstand 21.02., 09:12</div>
+        </div>
+      </nav>
+
+      <div class="crumbs">
+        Spieler <span class="sp">/</span> <b>Jannik Roth</b>
+        <div class="headactions">
+          <button class="btn">Fit prüfen</button>
+          <button class="btn btn-primary">Zum Vergleich hinzufügen</button>
+        </div>
+      </div>
+
+      <!-- Profilkopf -->
+      <div class="card">
+        <div class="profilehead">
+          <div class="avatar">JR</div>
+          <div class="who">
+            <h1>Jannik Roth</h1>
+            <div class="clubline">SC Paderborn 07 · Zentrales Mittelfeld · 2. Bundesliga</div>
+            <div class="badge-role">Tiefer Spielmacher <small>Konfidenz 87 %</small></div>
+          </div>
+          <dl class="bio">
+            <div><dt>Geboren</dt><dd>14.03.2004 (21)</dd></div>
+            <div><dt>Größe</dt><dd>1,84 m</dd></div>
+            <div><dt>Starker Fuß</dt><dd>links</dd></div>
+            <div><dt>Nationalität</dt><dd>Deutschland</dd></div>
+            <div><dt>Vertrag bis</dt><dd>30.06.2027</dd></div>
+            <div><dt>Sprachen</dt><dd>Deutsch, Englisch <span class="tag">Heuristik</span></dd></div>
+          </dl>
+          <div class="kpis">
+            <div class="kpi">
+              <span class="microlabel">Marktwert</span>
+              <span class="big">1,2 Mio. €</span>
+              <div class="delta">+0,4 Mio. seit Jul 2025</div>
+              <svg class="mvspark" width="150" height="40" viewBox="0 0 160 44">
+                <path d="M0,38 L32,35 L64,26 L96,16 L128,16 L158,6 L158,44 L0,44 Z" fill="#2e63f0" opacity=".08"/>
+                <path d="M0,38 L32,35 L64,26 L96,16 L128,16 L158,6" fill="none" stroke="#2e63f0" stroke-width="1.8" stroke-linejoin="round"/>
+                <line x1="64" y1="8" x2="64" y2="40" stroke="#a8a29e" stroke-width="1" stroke-dasharray="2 3"/>
+                <circle cx="64" cy="26" r="2.6" fill="#fff" stroke="#2e63f0" stroke-width="1.6"/>
+              </svg>
+              <div class="chartnote" style="margin-top:2px">Wechsel 07/2024: SC Verl, Ablöse 350 Tsd. €</div>
+            </div>
+            <div class="kpi">
+              <span class="microlabel">SV-Saisonrating</span>
+              <span class="ratingchip rc-good" style="font-size:19px;padding:5px 12px;margin-top:3px">7,42</span>
+              <div class="chartnote" style="margin-top:7px">22 Spiele · 1.914 Min.<br>Rang 4 von 87 im Pool ZM</div>
+            </div>
+          </div>
+        </div>
+        <div class="tabs" style="padding:0 24px">
+          <a href="#" class="active">Übersicht</a><a href="#">Leistungsdaten</a><a href="#">Marktwert &amp; Transfers</a><a href="#">Ähnliche Spieler</a><a href="#">Fit</a><a href="#">News</a>
+        </div>
+      </div>
+
+      <!-- Reihe 1: Rating-Verlauf + Radar -->
+      <div class="grid">
+        <div class="card c7">
+          <div class="card-h">
+            <span class="microlabel">SV-Rating-Verlauf</span>
+            <span class="ctrl">Saison 2025/26 ▾</span>
+          </div>
+          <div class="card-b">
+            <svg width="100%" viewBox="0 0 540 168" preserveAspectRatio="xMidYMid meet">
+              <!-- Gitter: Rating 6 / 7 / 8 -->
+              <line x1="20" y1="117.5" x2="520" y2="117.5" stroke="#efedeb" stroke-width="1"/>
+              <line x1="20" y1="85" x2="520" y2="85" stroke="#efedeb" stroke-width="1"/>
+              <line x1="20" y1="52.5" x2="520" y2="52.5" stroke="#efedeb" stroke-width="1"/>
+              <text x="527" y="121" font-size="9" fill="#a8a29e">6,0</text>
+              <text x="527" y="88" font-size="9" fill="#a8a29e">7,0</text>
+              <text x="527" y="56" font-size="9" fill="#a8a29e">8,0</text>
+              <!-- Gleitender Schnitt (5 Spiele) -->
+              <polyline fill="none" stroke="#1c1917" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+                points="111,94.1 134,92.8 157,88.3 180,83.1 203,81.8 226,78.5 249,77.9 271,78.5 294,72 317,72.7 340,74 363,64.2 386,64.9 409,66.2 431,60.3 454,61 477,59.7 500,56.4"/>
+              <!-- Einzelspiele, farbcodiert nach Rating-Skala -->
+              <circle cx="20" cy="104.5" r="3.4" fill="#dd7a02"/><circle cx="43" cy="91.5" r="3.4" fill="#b78e00"/>
+              <circle cx="66" cy="114.3" r="3.4" fill="#dd7a02"/><circle cx="89" cy="85" r="3.4" fill="#189a4a"/>
+              <circle cx="111" cy="75.3" r="3.4" fill="#189a4a"/><circle cx="134" cy="98" r="3.4" fill="#b78e00"/>
+              <circle cx="157" cy="68.8" r="3.4" fill="#189a4a"/><circle cx="180" cy="88.3" r="3.4" fill="#b78e00"/>
+              <circle cx="203" cy="78.5" r="3.4" fill="#189a4a"/><circle cx="226" cy="59" r="3.4" fill="#189a4a"/>
+              <circle cx="249" cy="94.8" r="3.4" fill="#b78e00"/><circle cx="271" cy="72" r="3.4" fill="#189a4a"/>
+              <circle cx="294" cy="55.8" r="3.4" fill="#189a4a"/><circle cx="317" cy="81.8" r="3.4" fill="#189a4a"/>
+              <circle cx="340" cy="65.5" r="3.4" fill="#189a4a"/><circle cx="363" cy="46" r="3.4" fill="#0894ac"/>
+              <circle cx="386" cy="75.3" r="3.4" fill="#189a4a"/><circle cx="409" cy="62.3" r="3.4" fill="#189a4a"/>
+              <circle cx="431" cy="52.5" r="3.4" fill="#0894ac"/><circle cx="454" cy="68.8" r="3.4" fill="#189a4a"/>
+              <circle cx="477" cy="39.5" r="3.4" fill="#0894ac"/><circle cx="500" cy="59" r="3.4" fill="#189a4a"/>
+              <text x="20" y="150" font-size="9" fill="#a8a29e">Spieltag 1</text>
+              <text x="500" y="150" font-size="9" fill="#a8a29e" text-anchor="end">Spieltag 23</text>
+            </svg>
+            <div class="legend">
+              <span><i style="background:#1c1917"></i>Gleitender Schnitt (5 Spiele)</span>
+              <span><i class="dot" style="background:#189a4a"></i> Einzelspiel, Farbe = Rating-Stufe</span>
+              <span style="margin-left:auto;font-family:var(--mono)">aktuell <b style="color:#189a4a">7,42</b></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card c5">
+          <div class="card-h">
+            <span class="microlabel">Radar · Perzentile</span>
+            <span class="ctrl">Pool: 2. Bundesliga · 25/26 ▾</span>
+          </div>
+          <div class="card-b" style="padding-top:4px">
+            <svg width="100%" viewBox="0 0 420 288" preserveAspectRatio="xMidYMid meet">
+              <!-- Gitter-Oktagone 25/50/75/100 -->
+              <polygon points="210,124 229,131 236,150 229,169 210,176 191,169 184,150 191,131" fill="none" stroke="#efedeb"/>
+              <polygon points="210,98 247,113 263,150 247,187 210,203 173,187 158,150 173,113" fill="none" stroke="#efedeb"/>
+              <polygon points="210,71 266,94 289,150 266,206 210,229 154,206 131,150 154,94" fill="none" stroke="#efedeb"/>
+              <polygon points="210,45 284,76 315,150 284,224 210,255 136,224 105,150 136,76" fill="none" stroke="#e7e5e4"/>
+              <!-- Achsen -->
+              <g stroke="#efedeb"><line x1="210" y1="150" x2="210" y2="45"/><line x1="210" y1="150" x2="284" y2="76"/><line x1="210" y1="150" x2="315" y2="150"/><line x1="210" y1="150" x2="284" y2="224"/><line x1="210" y1="150" x2="210" y2="255"/><line x1="210" y1="150" x2="136" y2="224"/><line x1="210" y1="150" x2="105" y2="150"/><line x1="210" y1="150" x2="136" y2="76"/></g>
+              <!-- Liga-Median (50. Perzentil) -->
+              <polygon points="210,98 247,113 263,150 247,187 210,203 173,187 158,150 173,113" fill="none" stroke="#a8a29e" stroke-width="1.4" stroke-dasharray="4 4"/>
+              <!-- Jannik Roth -->
+              <polygon points="210,53 281,80 302,150 259,199 210,225 167,193 132,150 150,90" fill="#2e63f0" fill-opacity=".13" stroke="#2e63f0" stroke-width="1.8" stroke-linejoin="round"/>
+              <g fill="#2e63f0"><circle cx="210" cy="53" r="3"/><circle cx="281" cy="80" r="3"/><circle cx="302" cy="150" r="3"/><circle cx="132" cy="150" r="3"/><circle cx="150" cy="90" r="3"/></g>
+              <g fill="#e8720c"><circle cx="259" cy="199" r="3"/><circle cx="210" cy="225" r="3"/></g>
+              <g fill="#0e9384"><circle cx="167" cy="193" r="3"/></g>
+              <!-- Labels: Metrik (grau) + Perzentil (Kategoriefarbe) -->
+              <text x="210" y="32" font-size="10" text-anchor="middle" fill="#57534e">Passquote <tspan fill="#2553c4" font-weight="700">92</tspan></text>
+              <text x="291" y="68" font-size="10" fill="#57534e">Prog. Pässe <tspan fill="#2553c4" font-weight="700">95</tspan></text>
+              <text x="322" y="146" font-size="10" fill="#57534e">Letztes Drittel <tspan fill="#2553c4" font-weight="700">88</tspan></text>
+              <text x="268" y="216" font-size="10" fill="#57534e">xA <tspan fill="#b45309" font-weight="700">66</tspan></text>
+              <text x="210" y="272" font-size="10" text-anchor="middle" fill="#57534e">Schussvorlagen <tspan fill="#b45309" font-weight="700">71</tspan></text>
+              <text x="152" y="216" font-size="10" text-anchor="end" fill="#57534e">Zweikämpfe <tspan fill="#0b7569" font-weight="700">58</tspan></text>
+              <text x="98" y="146" font-size="10" text-anchor="end" fill="#57534e">Ballgewinne <tspan fill="#0b7569" font-weight="700">74</tspan></text>
+              <text x="144" y="68" font-size="10" text-anchor="end" fill="#57534e">Abfangakt. <tspan fill="#0b7569" font-weight="700">81</tspan></text>
+            </svg>
+            <div class="legend">
+              <span><i style="background:#2e63f0"></i>Jannik Roth</span>
+              <span><i style="background:repeating-linear-gradient(90deg,#a8a29e 0 4px,transparent 4px 8px);height:2px"></i>Liga-Median</span>
+              <span style="margin-left:auto"><i class="dot" style="background:#2e63f0"></i> Aufbau &nbsp;<i class="dot" style="background:#0e9384"></i> Defensive &nbsp;<i class="dot" style="background:#e8720c"></i> Offensive</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reihe 2: Heatmap + Saison-Stats -->
+      <div class="grid">
+        <div class="card c5">
+          <div class="card-h">
+            <span class="microlabel">Heatmap</span>
+            <span class="ctrl">Saison 2025/26 ▾</span>
+          </div>
+          <div class="card-b" style="padding-top:8px">
+            <svg width="100%" viewBox="0 0 360 232" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <radialGradient id="heat" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#ef4444" stop-opacity=".62"/>
+                  <stop offset="45%" stop-color="#f59e0b" stop-opacity=".38"/>
+                  <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <!-- Spielfeld -->
+              <rect x="8" y="8" width="344" height="216" rx="4" fill="#f6f5f3" stroke="#dcd8d3"/>
+              <line x1="180" y1="8" x2="180" y2="224" stroke="#dcd8d3"/>
+              <circle cx="180" cy="116" r="28" fill="none" stroke="#dcd8d3"/>
+              <rect x="8" y="52" width="54" height="128" fill="none" stroke="#dcd8d3"/>
+              <rect x="298" y="52" width="54" height="128" fill="none" stroke="#dcd8d3"/>
+              <rect x="8" y="87" width="18" height="58" fill="none" stroke="#dcd8d3"/>
+              <rect x="334" y="87" width="18" height="58" fill="none" stroke="#dcd8d3"/>
+              <!-- Aktionsdichte: tiefer Sechser, leicht links -->
+              <ellipse cx="128" cy="128" rx="66" ry="56" fill="url(#heat)"/>
+              <ellipse cx="158" cy="94" rx="46" ry="38" fill="url(#heat)" opacity=".85"/>
+              <ellipse cx="184" cy="142" rx="42" ry="34" fill="url(#heat)" opacity=".7"/>
+              <ellipse cx="102" cy="152" rx="36" ry="30" fill="url(#heat)" opacity=".75"/>
+              <ellipse cx="228" cy="110" rx="27" ry="22" fill="url(#heat)" opacity=".4"/>
+            </svg>
+            <div class="legend">
+              <span>Spielrichtung →</span>
+              <span style="margin-left:auto;font-family:var(--mono)">1.914 Min. · 22 Spiele</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card c7">
+          <div class="card-h">
+            <span class="microlabel">Saison-Statistiken</span>
+            <span class="ctrl">Alle Wettbewerbe ▾</span>
+          </div>
+          <div class="card-b">
+            <table class="stats">
+              <thead>
+                <tr><th>Wettbewerb</th><th>Spiele</th><th>Min.</th><th>Tore</th><th>Assists</th><th>Passquote</th><th>Prog. Pässe/90</th><th>SV-Rating</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="wb">2. Bundesliga<small>2025/26 · SC Paderborn 07</small></td>
+                  <td>22</td><td>1.914</td><td>2</td><td>5</td><td>88,3 %</td><td>7,9</td>
+                  <td><span class="ratingchip rc-good rc-sm">7,42</span></td>
+                </tr>
+                <tr>
+                  <td class="wb">DFB-Pokal<small>2025/26 · SC Paderborn 07</small></td>
+                  <td>3</td><td>270</td><td>1</td><td>0</td><td>85,6 %</td><td>7,1</td>
+                  <td><span class="ratingchip rc-good rc-sm">7,08</span></td>
+                </tr>
+                <tr>
+                  <td class="wb">2. Bundesliga<small>2024/25 · SC Paderborn 07</small></td>
+                  <td>28</td><td>2.163</td><td>1</td><td>3</td><td>86,0 %</td><td>6,8</td>
+                  <td><span class="ratingchip rc-avg rc-sm">6,91</span></td>
+                </tr>
+                <tr>
+                  <td class="wb">3. Liga<small>2023/24 · SC Verl</small></td>
+                  <td>31</td><td>2.542</td><td>3</td><td>4</td><td>83,2 %</td><td class="nv">n. v.</td>
+                  <td><span class="ratingchip rc-avg rc-sm">6,74</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="fn">n. v. = für diese Liga nicht verfügbar. Unterhalb der Big-5 variiert die Statistik-Tiefe, verfügbare Felder werden gezeigt, fehlende gekennzeichnet.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reihe 3: Similar Players + rechte Spalte -->
+      <div class="grid">
+        <div class="card c7">
+          <div class="card-h" style="padding-bottom:2px">
+            <span class="microlabel">Ähnliche Spieler · Positionsgruppe ZM</span>
+          </div>
+          <div class="filterrow">
+            <span class="fchip on">U23 <em>×</em></span>
+            <span class="fchip on">Marktwert ≤ 500 Tsd. € <em>×</em></span>
+            <span class="fchip">Liga: alle ▾</span>
+            <span class="fchip">Vertragsende ▾</span>
+            <span class="fchip">Rolle: Tiefer Spielmacher ▾</span>
+          </div>
+          <div style="margin-top:10px">
+            <div class="simrow">
+              <span class="rank">1</span>
+              <div>
+                <div class="pname">Timo Wagner</div>
+                <div class="pmeta">Karlsruher SC · 2. Bundesliga · 22 Jahre</div>
+                <div class="feats"><span class="featchip f-blau">Prog. Pässe</span><span class="featchip f-blau">Passquote</span><span class="featchip f-teal">Abfangaktionen</span></div>
+              </div>
+              <div class="simmeta">450 Tsd. €<br>Vertrag bis 06/2027</div>
+              <div class="simscore"><span class="pct">94 %</span><div class="scorebar"><i style="width:94%"></i></div></div>
+            </div>
+            <div class="simrow">
+              <span class="rank">2</span>
+              <div>
+                <div class="pname">Nico Hartmann</div>
+                <div class="pmeta">SC Verl · 3. Liga · 20 Jahre <span class="tag">Datenlage: Basis</span></div>
+                <div class="feats"><span class="featchip f-blau">Passquote</span><span class="featchip f-teal">Ballgewinne</span><span class="featchip f-teal">Zweikämpfe</span></div>
+              </div>
+              <div class="simmeta">300 Tsd. €<br>Vertrag bis 06/2026</div>
+              <div class="simscore"><span class="pct">89 %</span><div class="scorebar"><i style="width:89%"></i></div></div>
+            </div>
+            <div class="simrow">
+              <span class="rank">3</span>
+              <div>
+                <div class="pname">Luis Schröder</div>
+                <div class="pmeta">SSV Ulm 1846 · 2. Bundesliga · 21 Jahre</div>
+                <div class="feats"><span class="featchip f-blau">Letztes Drittel</span><span class="featchip f-orange">xA</span><span class="featchip f-teal">Abfangaktionen</span></div>
+              </div>
+              <div class="simmeta">400 Tsd. €<br>Vertrag bis 06/2028</div>
+              <div class="simscore"><span class="pct">86 %</span><div class="scorebar"><i style="width:86%"></i></div></div>
+            </div>
+          </div>
+          <div class="panel-foot">Alle 20 Treffer anzeigen →</div>
+        </div>
+
+        <div class="c5 stack">
+          <!-- Forecast, experimentell -->
+          <div class="card">
+            <div class="card-h">
+              <span class="microlabel">Forecast · Nächstes Spiel</span>
+              <span class="exp-badge" style="margin-left:auto">Experimentell</span>
+            </div>
+            <div class="card-b">
+              <div style="font-size:13px;font-weight:600">Hertha BSC (A) · Sa. 28.02., 13:00</div>
+              <div class="microlabel" style="margin-top:14px">Erwartetes SV-Rating</div>
+              <div class="interval">
+                <div class="track"></div>
+                <!-- Skala 6,0 bis 8,5 -->
+                <div class="band" style="left:32%;width:32%"></div>
+                <div class="median" style="left:48%"></div>
+                <div class="lbl" style="left:48%">7,2</div>
+                <div class="base" style="left:56.8%"></div>
+                <span class="axis" style="left:0">6,0</span>
+                <span class="axis" style="left:48%;transform:translateX(-50%)">Intervall 6,8 bis 7,6</span>
+                <span class="axis" style="right:0">8,5</span>
+              </div>
+              <div class="kvline" style="margin-top:14px"><span>Torbeteiligungs-Wahrscheinlichkeit</span><b>18 %</b></div>
+              <div class="kvline"><span>Baseline Saisonschnitt</span><b>7,42</b></div>
+              <div class="ctxrow">
+                <span class="ctxchip">Gegner-Elo +42</span><span class="ctxchip">auswärts</span><span class="ctxchip">Form steigend</span>
+              </div>
+              <p class="fn">Ausgabe als Verteilung mit Unsicherheitsintervall, kein Versprechen.</p>
+            </div>
+          </div>
+
+          <!-- Datenlücken-Panel: 3.-Liga-Spieler -->
+          <div class="card">
+            <div class="card-h">
+              <span class="microlabel">Vorschau · Ähnlicher Spieler</span>
+            </div>
+            <div class="card-b">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div class="avatar" style="width:40px;height:40px;font-size:13px">NH</div>
+                <div>
+                  <div style="font-weight:600;font-size:13.5px">Nico Hartmann</div>
+                  <div style="font-size:11.5px;color:var(--sec)">SC Verl · 3. Liga · ZM · Starker Fuß: unbekannt</div>
+                </div>
+                <span class="ratingchip rc-avg rc-sm" style="margin-left:auto">6,88</span>
+              </div>
+              <div class="gap-visual">
+                <div class="gt">Heatmap &amp; Shotmap für die 3. Liga nicht verfügbar</div>
+                <div class="gd">Positions- und xG-Daten liegen unterhalb der Big-5 nicht vor. Das SV-Rating basiert hier auf Kernstatistiken.</div>
+              </div>
+              <p class="avail"><b>Verfügbar:</b> Basisdaten, Kernstatistiken, SV-Rating, Marktwert, Transferhistorie</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════ SEKUNDÄR: SPIELÜBERSICHT ══════════════════ -->
+  <p class="microlabel exhibit-label">Sekundär · Spielübersicht (Startscreen, verkleinert)</p>
+
+  <div class="browser small" style="max-width:920px">
+    <div class="browser-bar">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="urlpill">localhost:3000/spiele</div>
+      <div style="width:60px"></div>
+    </div>
+    <div class="viewport">
+    <div class="app">
+
+      <nav class="nav">
+        <div class="brand"><span class="brandmark"></span>SquadVector</div>
+        <div class="navlinks">
+          <a href="#" class="active">Spiele</a><a href="#">Vorhersagen</a><a href="#">Spieler</a><a href="#">Vergleich</a><a href="#">Vereins-Fit</a><a href="#">Video-Analyse</a><a href="#">Daten</a>
+        </div>
+        <div class="nav-right">
+          <div class="stand"><i></i>Datenstand 21.02., 09:12</div>
+        </div>
+      </nav>
+
+      <div class="datebar">
+        <button class="iconbtn">‹</button>
+        <span class="datelabel">Samstag, 21. Februar 2026</span>
+        <button class="iconbtn" title="Kalender">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="2" width="11" height="10" rx="2" stroke="#57534e" stroke-width="1.3"/><line x1="1" y1="5.2" x2="12" y2="5.2" stroke="#57534e" stroke-width="1.3"/><line x1="4" y1="1" x2="4" y2="3" stroke="#57534e" stroke-width="1.3" stroke-linecap="round"/><line x1="9" y1="1" x2="9" y2="3" stroke="#57534e" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+        <button class="iconbtn">›</button>
+        <div class="statusfilter">
+          <a href="#" class="active">Alle</a><a href="#">Live</a><a href="#">Beendet</a><a href="#">Anstehend</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="leaguehead"><span class="ln">2. Bundesliga</span><span class="lm">Deutschland · Spieltag 23</span></div>
+        <div class="matchrow">
+          <span class="mtime">13:00</span>
+          <div class="teams"><b>SC Paderborn 07</b><br>Hertha BSC</div>
+          <span class="pill123"><span class="tip">1&nbsp;44</span><span>X&nbsp;29</span><span>2&nbsp;27</span></span>
+        </div>
+        <div class="matchrow">
+          <span class="mtime">13:00</span>
+          <div class="teams">Karlsruher SC<br><b>Hannover 96</b></div>
+          <span class="pill123"><span>1&nbsp;30</span><span>X&nbsp;28</span><span class="tip">2&nbsp;42</span></span>
+        </div>
+        <div class="matchrow">
+          <span class="mtime">20:30</span>
+          <div class="teams"><b>Fortuna Düsseldorf</b><br>1. FC Kaiserslautern</div>
+          <span class="pill123"><span class="tip">1&nbsp;41</span><span>X&nbsp;28</span><span>2&nbsp;31</span></span>
+        </div>
+
+        <div class="leaguehead" style="border-top:1px solid var(--line)"><span class="ln">Bundesliga</span><span class="lm">Deutschland · Spieltag 23</span></div>
+        <div class="matchrow">
+          <span class="mtime">15:30<small>Beendet</small></span>
+          <div class="teams"><b>Borussia Dortmund</b><br>VfL Wolfsburg</div>
+          <div style="display:flex;align-items:center;gap:12px;justify-content:flex-end">
+            <span class="hitchip"><i></i>Tipp 1 eingetroffen</span>
+            <span class="score">2<br>1</span>
+          </div>
+        </div>
+        <div class="matchrow">
+          <span class="mtime live">63′<small style="color:var(--live)">Live</small></span>
+          <div class="teams"><b>RB Leipzig</b><br>1. FC Köln</div>
+          <span class="score">1<br>0</span>
+        </div>
+
+        <div class="leaguehead" style="border-top:1px solid var(--line)"><span class="ln">3. Liga</span><span class="lm">Deutschland · Spieltag 26</span></div>
+        <div class="matchrow">
+          <span class="mtime">14:00</span>
+          <div class="teams">SC Verl<br>Rot-Weiss Essen</div>
+          <span class="nopred">keine Vorhersage</span>
+        </div>
+
+        <div class="disclaimer">Vorhersagen sind eine Analyse-Demonstration, keine Wettberatung. Status „live“ ergibt sich aus dem letzten Daten-Refresh.</div>
+      </div>
+
+    </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

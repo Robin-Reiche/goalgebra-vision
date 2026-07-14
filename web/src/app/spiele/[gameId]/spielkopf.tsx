@@ -2,6 +2,7 @@
 
 import type { Ref } from "react";
 
+import { Wappen } from "@/components/wappen";
 import { cn } from "@/lib/utils";
 import type { GameDetailData, GameRow } from "@/lib/api/use-games";
 
@@ -126,12 +127,20 @@ export function Spielkopf({
         tabIndex={-1}
         className="mt-s3 grid grid-cols-[1fr_auto_1fr] items-center gap-s5 outline-none"
       >
-        <span className="truncate text-right text-heading-entity text-text-primary">
-          {heim}
+        {/* Wappen flankieren die Begegnung (Sofascore-Muster), das
+            Ergebnis bleibt die dominante Mitte. */}
+        <span className="flex min-w-0 items-center justify-end gap-s4">
+          <span className="truncate text-heading-entity text-text-primary">
+            {heim}
+          </span>
+          <Wappen clubId={spiel.home_club_id} groesse={44} />
         </span>
         <ErgebnisZelle spiel={spiel} />
-        <span className="truncate text-heading-entity text-text-primary">
-          {gast}
+        <span className="flex min-w-0 items-center gap-s4">
+          <Wappen clubId={spiel.away_club_id} groesse={44} />
+          <span className="truncate text-heading-entity text-text-primary">
+            {gast}
+          </span>
         </span>
       </h1>
       {/* Stadion- und Wetterzeile: entfällt komplett ohne Inhalte, kein

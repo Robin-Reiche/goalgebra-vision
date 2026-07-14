@@ -1,9 +1,9 @@
 "use client";
 
-import { useId } from "react";
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
+  Cell,
   ReferenceDot,
   ReferenceLine,
   Tooltip,
@@ -20,9 +20,10 @@ import {
 } from "./chart-basis";
 
 /*
- * MomentumChart (Story 2.4): Druckverlauf -100..100 um die Nullachse.
- * recharts wird nur hier (unter web/src/components/charts/) importiert —
- * Feature-Code nutzt ausschließlich diesen Wrapper.
+ * MomentumChart (Story 2.4): Druckverlauf -100..100 um die Nullachse als
+ * Minuten-Balken (Sofascore-Stil, Umstellung 2026-07-12). recharts wird
+ * nur hier (unter web/src/components/charts/) importiert — Feature-Code
+ * nutzt ausschließlich diesen Wrapper.
  */
 
 export type MomentumChartPunkt = {
@@ -37,7 +38,7 @@ export type MomentumTorMarker = {
 };
 
 /** Vorhandene Punkt-Minute, die dem Tor-Marker am nächsten liegt: der
- * Marker sitzt auf der Kurve, nie auf einer erfundenen Stelle. */
+ * Marker sitzt auf einem echten Balken, nie auf einer erfundenen Stelle. */
 function naechsterPunkt(
   punkte: MomentumChartPunkt[],
   minute: number
@@ -61,19 +62,21 @@ function markerLabel(tor: MomentumTorMarker, heimName: string, auswaertsName: st
 }
 
 /**
- * Momentum-Verlauf als Akzent-Tint-Fläche um die Nullachse (Zweikanal-
- * Regel: oben = Heim in Akzent, unten = Auswärts in text-primary, dazu
- * Teamnamen-Labels an beiden Polen), Tor-Marker als ReferenceDot in der
- * Team-Kodierung (Heim gefüllt, Auswärts offen), Tooltip per Tastatur
- * (recharts-Accessibility-Ebene: Chart fokussieren, Pfeiltasten), Rahmen
- * mit Datenbasis-Zeile inklusive Herkunft und sr-only-Datentabelle.
+ * Momentum-Verlauf als Minuten-Balken um die Nullachse (Zweikanal-Regel:
+ * oben = Heim gefüllt in Akzent, unten = Auswärts gefüllt in text-muted,
+ * dazu Teamnamen-Labels an beiden Polen — Farbe ist nie der einzige
+ * Träger), Tor-Marker als ReferenceDot am Balken-Ende in der
+ * Team-Kodierung (Heim gefüllt in Akzent, Auswärts offen), Tooltip per
+ * Tastatur (recharts-Accessibility-Ebene: Chart fokussieren,
+ * Pfeiltasten), Rahmen mit Datenbasis-Zeile inklusive Herkunft und
+ * sr-only-Datentabelle.
  */
 export function MomentumChart({
   punkte,
   tore,
   heimName,
   auswaertsName,
-  hoehe = 200,
+  hoehe = 280,
   ariaLabel,
   datenbasis,
   quelle,
@@ -88,13 +91,14 @@ export function MomentumChart({
   datenbasis: string;
   quelle: string;
 }) {
-  const gradientId = useId();
-  const flaecheId = `${gradientId}-flaeche`;
-  const linieId = `${gradientId}-linie`;
   const maxMinute = punkte.reduce((max, p) => Math.max(max, p.minute), 0);
-  // Untere X-Grenze an das Daten-Minimum gekoppelt (nie über 1): kein
-  // Punkt kann links von der Achse liegen.
-  const minMinute = punkte.reduce((min, p) => Math.min(min, p.minute), 1);
+  // Nur Ticks, die als Balken-Minute existieren: die X-Achse ist
+  // kategorial (jede Minute ein gleich breiter Balken, auch bei
+  // Dezimal-Zwischenschritten der Quell-Reihe).
+  const minuten = new Set(punkte.map((p) => p.minute));
+  const ticks = [15, 30, 45, 60, 75, 90].filter(
+    (tick) => tick <= Math.max(90, maxMinute) && minuten.has(tick)
+  );
   const marker = tore
     .map((tor) => ({ tor, punkt: naechsterPunkt(punkte, tor.minute) }))
     .filter((eintrag) => eintrag.punkt !== null);
@@ -154,56 +158,27 @@ export function MomentumChart({
         >
           {auswaertsName}
         </span>
-        <AreaChart
+        <BarChart
           width="100%"
           height={hoehe}
           data={punkte}
-          margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
+          // Dichte, dünne Minuten-Balken (Sofascore-Stil): 1px Lücke
+          // zwischen den Kategorien, keine Gruppenlücken.
+          barCategoryGap={1}
+          margin={{ top: 6, right: 8, bottom: 4, left: 0 }}
         >
-          <defs>
-            {/* Feste Y-Domain [-100, 100]: die Nullachse liegt exakt bei
-                50 % — Tint-Fläche und Linie wechseln dort die Team-Farbe
-                (oben Akzent = Heim, unten text-primary = Auswärts). */}
-            <linearGradient id={flaecheId} x1="0" y1="0" x2="0" y2="1">
-              <stop
-                offset="0%"
-                stopColor={CHART_FARBEN.accent}
-                stopOpacity={0.45}
-              />
-              <stop
-                offset="50%"
-                stopColor={CHART_FARBEN.accent}
-                stopOpacity={0.05}
-              />
-              <stop
-                offset="50%"
-                stopColor={CHART_FARBEN.textPrimary}
-                stopOpacity={0.05}
-              />
-              <stop
-                offset="100%"
-                stopColor={CHART_FARBEN.textPrimary}
-                stopOpacity={0.35}
-              />
-            </linearGradient>
-            <linearGradient id={linieId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="50%" stopColor={CHART_FARBEN.accent} />
-              <stop offset="50%" stopColor={CHART_FARBEN.textPrimary} />
-            </linearGradient>
-          </defs>
           <XAxis
             dataKey="minute"
-            type="number"
-            domain={[minMinute, Math.max(90, maxMinute)]}
-            ticks={[15, 30, 45, 60, 75, 90].filter(
-              (tick) => tick <= Math.max(90, maxMinute)
-            )}
+            ticks={ticks}
             tick={CHART_TICK_STIL}
             tickLine={false}
             axisLine={{ stroke: CHART_FARBEN.hairlineStrong }}
           />
           <YAxis
             width={40}
+            // Volle Skala ohne Polster: ein 100er-Balken muss sich klar von
+            // einem 70er unterscheiden — gegen das "abgeschnitten"-Gefühl
+            // hilft die Chart-Höhe (280px), nicht eine gestauchte Domain.
             domain={[-100, 100]}
             ticks={[-100, 0, 100]}
             tick={CHART_TICK_STIL}
@@ -212,7 +187,12 @@ export function MomentumChart({
           />
           <ReferenceLine y={0} stroke={CHART_FARBEN.hairlineStrong} />
           <Tooltip
-            cursor={{ stroke: CHART_FARBEN.hairlineStrong }}
+            cursor={{ fill: CHART_FARBEN.hairline }}
+            // Der Tooltip darf den Plot nach oben verlassen und liegt über
+            // den Folge-Sektionen, statt an der Chart-Unterkante abgeschnitten
+            // zu werden.
+            allowEscapeViewBox={{ x: false, y: true }}
+            wrapperStyle={{ zIndex: 20 }}
             content={({ active, payload, label }) => {
               if (!active || !payload || payload.length === 0) {
                 return null;
@@ -248,20 +228,27 @@ export function MomentumChart({
               );
             }}
           />
-          <Area
+          <Bar
             dataKey="wert"
             name="Momentum"
-            type="monotone"
-            baseValue={0}
-            // Datenlücken bleiben Lücken (NULL heißt unbekannt, nie 0).
-            connectNulls={false}
-            stroke={`url(#${linieId})`}
-            strokeWidth={1.5}
-            fill={`url(#${flaecheId})`}
-            dot={false}
-            activeDot={{ r: 3 }}
+            // Datenlücken bleiben Lücken (NULL heißt unbekannt, nie 0):
+            // eine fehlende Minute rendert schlicht keinen Balken.
             isAnimationActive={false}
-          />
+          >
+            {/* Zweikanal-Team-Kodierung der Balken: positiv (Heim) gefüllt
+                in Akzent, negativ (Auswärts) gefüllt in text-muted — beide
+                Token tragen in Dark und Light, keine neuen Farben. */}
+            {punkte.map((punkt) => (
+              <Cell
+                key={punkt.minute}
+                fill={
+                  punkt.wert >= 0
+                    ? CHART_FARBEN.accent
+                    : CHART_FARBEN.textMuted
+                }
+              />
+            ))}
+          </Bar>
           {marker.map(({ tor, punkt }, index) => (
             <ReferenceDot
               // Index im Key: kollidierende Tore (gleiche Minute, gleicher
@@ -270,10 +257,11 @@ export function MomentumChart({
               x={punkt!.minute}
               y={punkt!.wert}
               r={4}
-              // Team-Kodierung wie überall: Heim gefüllt in Akzent,
-              // Auswärts offen mit Stroke in text-primary. heim null
-              // (unbekannt) bekommt eine neutrale dritte Kodierung: offen
-              // mit Stroke in text-muted — nie wie ein Heimtor gefüllt.
+              // Team-Kodierung wie überall: Heim gefüllt in Akzent (mit
+              // surface-Ring als Ablösung vom Akzent-Balken), Auswärts
+              // offen mit Stroke in text-primary. heim null (unbekannt)
+              // bekommt eine neutrale dritte Kodierung: offen mit Stroke
+              // in text-muted — nie wie ein Heimtor gefüllt.
               fill={
                 tor.heim === true
                   ? CHART_FARBEN.accent
@@ -281,7 +269,7 @@ export function MomentumChart({
               }
               stroke={
                 tor.heim === true
-                  ? CHART_FARBEN.accent
+                  ? "var(--color-surface-2)"
                   : tor.heim === false
                     ? CHART_FARBEN.textPrimary
                     : CHART_FARBEN.textMuted
@@ -289,7 +277,7 @@ export function MomentumChart({
               strokeWidth={1.5}
             />
           ))}
-        </AreaChart>
+        </BarChart>
       </div>
     </ChartRahmen>
   );

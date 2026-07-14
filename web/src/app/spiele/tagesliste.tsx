@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/skeleton";
 import { formatStichtag } from "@/components/shell/datenstand-chip";
 import { Button } from "@/components/ui/button";
+import { Wappen } from "@/components/wappen";
 import {
   useGames,
   type GameRow,
@@ -37,10 +38,10 @@ const anstosszeitFormat = new Intl.DateTimeFormat("de-DE", {
   timeZone: "Europe/Berlin",
 });
 
-function formatAnstosszeit(isoUtc: string): string {
+function formatAnstosszeit(isoUtc: string): string | null {
   const date = new Date(isoUtc);
   if (Number.isNaN(date.getTime())) {
-    return "–";
+    return null;
   }
   return anstosszeitFormat.format(date);
 }
@@ -52,8 +53,10 @@ function formatMinute(minute: NonNullable<GameRow["minute"]>): string {
   return `${minute.minute}'${minute.added !== null ? `+${minute.added}'` : ""}`;
 }
 
-/** Erste Spalte der Zeile: Anstoßzeit bzw. Live-Punkt plus Minute. */
-function ZeitZelle({ spiel }: { spiel: GameRow }) {
+/** Schmale Status-Zelle links: live-Punkt plus Minute, "Ende" für
+ * beendete Spiele, Anstoßzeit für anstehende — nie ein nackter
+ * Strich, ohne bekannte Uhrzeit bleibt die Zelle leer. */
+function StatusZelle({ spiel }: { spiel: GameRow }) {
   if (spiel.status === "live") {
     return (
       <span className="flex items-center gap-s2">
@@ -68,15 +71,15 @@ function ZeitZelle({ spiel }: { spiel: GameRow }) {
       </span>
     );
   }
-  if (spiel.kickoff_utc) {
-    return (
-      <span className="num text-meta text-text-secondary">
-        {formatAnstosszeit(spiel.kickoff_utc)}
-      </span>
-    );
+  if (spiel.status === "beendet") {
+    return <span className="text-meta text-text-muted">Ende</span>;
   }
-  // Kickoff unbekannt (TM-historisch): Zeile ohne Uhrzeit, nie 00:00.
-  return <span className="text-meta text-text-muted">–</span>;
+  const zeit = spiel.kickoff_utc ? formatAnstosszeit(spiel.kickoff_utc) : null;
+  if (zeit) {
+    return <span className="num text-meta text-text-secondary">{zeit}</span>;
+  }
+  // Kickoff unbekannt (TM-historisch): Zelle bleibt leer, nie 00:00.
+  return <span aria-hidden />;
 }
 
 function SpielZeile({ spiel }: { spiel: GameRow }) {
@@ -89,20 +92,28 @@ function SpielZeile({ spiel }: { spiel: GameRow }) {
         href={`/spiele/${spiel.game_id}`}
         className="grid grid-cols-[3.25rem_1fr_auto_1fr] items-center gap-s4 py-s2 transition-colors duration-fast hover:bg-recess"
       >
-        <ZeitZelle spiel={spiel} />
-        <span className="truncate text-right text-body text-text-primary">
-          {spiel.home_name ?? "Unbekannt"}
+        <StatusZelle spiel={spiel} />
+        {/* Zentriertes Fixture (Sofascore-Muster): Heim rechtsbündig mit
+            Wappen an der Ergebnis-Seite, Auswärts spiegelbildlich. */}
+        <span className="flex min-w-0 items-center justify-end gap-s3">
+          <span className="truncate text-body text-text-primary">
+            {spiel.home_name ?? "Unbekannt"}
+          </span>
+          <Wappen clubId={spiel.home_club_id} groesse={20} />
         </span>
         <span
           className={cn(
             "num min-w-9 text-center text-body",
-            mitErgebnis ? "font-medium text-text-primary" : "text-text-muted"
+            mitErgebnis ? "font-semibold text-text-primary" : "text-text-muted"
           )}
         >
           {mitErgebnis ? `${spiel.home_goals}:${spiel.away_goals}` : "–:–"}
         </span>
-        <span className="truncate text-body text-text-primary">
-          {spiel.away_name ?? "Unbekannt"}
+        <span className="flex min-w-0 items-center gap-s3">
+          <Wappen clubId={spiel.away_club_id} groesse={20} />
+          <span className="truncate text-body text-text-primary">
+            {spiel.away_name ?? "Unbekannt"}
+          </span>
         </span>
         <span className="sr-only">Status: {STATUS_LABELS[spiel.status]}</span>
       </Link>
@@ -110,10 +121,11 @@ function SpielZeile({ spiel }: { spiel: GameRow }) {
   );
 }
 
-/** Liga-Gruppe mit Header (kuratierte Reihenfolge kommt aus der API). */
+/** Liga-Gruppe mit Header (kuratierte Reihenfolge kommt aus der API);
+ * bewusst nur Text plus kräftigere Trennung, keine Wettbewerbs-Logos. */
 function WettbewerbsGruppe({ gruppe }: { gruppe: GamesGroup }) {
   return (
-    <section aria-label={gruppe.name} className="mt-s6">
+    <section aria-label={gruppe.name} className="mt-s7">
       <h2 className="flex items-baseline gap-s3 border-b border-hairline-strong pb-s2 text-heading-panel">
         {gruppe.name}
         {gruppe.country ? (
@@ -140,11 +152,11 @@ function TageslisteSkeleton() {
         Spiele werden geladen …
       </p>
       {[0, 1].map((gruppe) => (
-        <div key={gruppe} aria-hidden className={cn(gruppe > 0 && "mt-s6")}>
+        <div key={gruppe} aria-hidden className={cn(gruppe > 0 && "mt-s7")}>
           <Skeleton className="h-[17px] w-44" />
           <div className="mt-s3 space-y-s2">
             {[0, 1, 2, 3].map((zeile) => (
-              <Skeleton key={zeile} className="h-[25px] w-full" />
+              <Skeleton key={zeile} className="h-[28px] w-full" />
             ))}
           </div>
         </div>
@@ -196,23 +208,23 @@ export function Tagesliste() {
 
   if (games.isPending) {
     return (
-      <>
+      <div className="mx-auto max-w-3xl">
         {navigation}
         <TageslisteSkeleton />
-      </>
+      </div>
     );
   }
 
   if (games.isError) {
     return (
-      <>
+      <div className="mx-auto max-w-3xl">
         {navigation}
         <EmptyState
           className="mt-s6"
           title="Spiele nicht erreichbar"
           description={`Die Tagesliste lässt sich gerade nicht laden: ${fehlerText(games.error)}.`}
         />
-      </>
+      </div>
     );
   }
 
@@ -230,7 +242,7 @@ export function Tagesliste() {
         ? meta.data_status
         : "Die App liest alle Spieldaten aus einem versionierten Snapshot. Es ist noch keiner aktiv.";
     return (
-      <>
+      <div className="mx-auto max-w-3xl">
         {navigation}
         <EmptyState
           className="mt-s6"
@@ -245,7 +257,7 @@ export function Tagesliste() {
             </Link>
           }
         />
-      </>
+      </div>
     );
   }
 
@@ -271,7 +283,7 @@ export function Tagesliste() {
 
   if (gruppen.length === 0) {
     return (
-      <>
+      <div className="mx-auto max-w-3xl">
         {navigation}
         <EmptyState
           className="mt-s6"
@@ -290,13 +302,13 @@ export function Tagesliste() {
           }
         />
         {datenstand}
-      </>
+      </div>
     );
   }
 
   if (gefiltert.length === 0) {
     return (
-      <>
+      <div className="mx-auto max-w-3xl">
         {navigation}
         <EmptyState
           className="mt-s6"
@@ -313,17 +325,17 @@ export function Tagesliste() {
           }
         />
         {datenstand}
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       {navigation}
       {gefiltert.map((gruppe) => (
         <WettbewerbsGruppe key={gruppe.code} gruppe={gruppe} />
       ))}
       {datenstand}
-    </>
+    </div>
   );
 }

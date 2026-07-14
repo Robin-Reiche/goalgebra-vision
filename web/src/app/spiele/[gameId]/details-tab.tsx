@@ -7,6 +7,7 @@ import type { ComponentType } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/skeleton";
+import { Wappen } from "@/components/wappen";
 import { cn } from "@/lib/utils";
 import type {
   FormAusgang,
@@ -66,8 +67,11 @@ function FormChip({ ausgang, datum }: { ausgang: FormAusgang; datum: string | nu
 function FormZeile({ form }: { form: TeamForm }) {
   return (
     <div className="flex items-center justify-between gap-s4 py-s2">
-      <span className="truncate text-body text-text-primary">
-        {form.name ?? "Unbekannt"}
+      <span className="flex min-w-0 items-center gap-s3">
+        <Wappen clubId={form.club_id} groesse={16} />
+        <span className="truncate text-body text-text-primary">
+          {form.name ?? "Unbekannt"}
+        </span>
       </span>
       {form.spiele.length > 0 ? (
         <ol
@@ -98,8 +102,12 @@ function H2hZeile({ duell }: { duell: H2hEntry }) {
       <span className="num text-meta text-text-secondary">
         {duell.datum ? formatDatum(duell.datum) : "–"}
       </span>
-      <span className="truncate text-right text-body text-text-primary">
-        {duell.home_name ?? "Unbekannt"}
+      {/* Fixture-Muster wie in der Tagesliste: Wappen an der Ergebnis-Seite. */}
+      <span className="flex min-w-0 items-center justify-end gap-s3">
+        <span className="truncate text-body text-text-primary">
+          {duell.home_name ?? "Unbekannt"}
+        </span>
+        <Wappen clubId={duell.home_club_id} groesse={16} />
       </span>
       <span
         className={cn(
@@ -109,8 +117,11 @@ function H2hZeile({ duell }: { duell: H2hEntry }) {
       >
         {mitErgebnis ? `${duell.home_goals}:${duell.away_goals}` : "–:–"}
       </span>
-      <span className="truncate text-body text-text-primary">
-        {duell.away_name ?? "Unbekannt"}
+      <span className="flex min-w-0 items-center gap-s3">
+        <Wappen clubId={duell.away_club_id} groesse={16} />
+        <span className="truncate text-body text-text-primary">
+          {duell.away_name ?? "Unbekannt"}
+        </span>
       </span>
     </li>
   );

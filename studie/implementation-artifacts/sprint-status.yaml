@@ -65,6 +65,13 @@ development_status:
   2-5-pitch-koordinatensystem-spielfeld-grafik-und-reale-aufstellungen: done
   2-6-beispiel-snapshot-als-kanonische-test-fixture-des-match-centers: done
   epic-2-retrospective: optional
+  # Epic 10 (Baustufe 2b): gebaut direkt nach Epic 2 und vor Epic 3, Nummer 10 weil 1 bis 9 vergeben sind
+  epic-10: backlog
+  10-1-beobachtbarer-und-resumierbarer-quellen-backfill: backlog
+  10-2-spieler-match-statistik-aus-sofascore-lineups-mit-deterministischer-id-bruecke: backlog
+  10-3-schussdaten-flaechendeckendes-quell-momentum-und-tor-art: backlog
+  10-4-spielerfotos-volle-team-statistiken-und-kompakte-aufstellung: backlog
+  epic-10-retrospective: optional
   epic-3: backlog
   3-1-spieler-profilseite-mit-profilkopf-soft-facts-und-absenz-slots: backlog
   3-2-diakritik-tolerante-spieler-suche-und-globale-suche: backlog

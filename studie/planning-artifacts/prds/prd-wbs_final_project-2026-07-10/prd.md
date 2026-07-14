@@ -123,10 +123,12 @@ Team-Statistiken des Spiels (Ballbesitz, Schüsse, Schüsse aufs Tor, Ecken, Fou
 - Verfügbare Statistiken werden als Balken-Gegenüberstellung gezeigt, fehlende Kategorien werden weggelassen statt mit 0 gefüllt.
 
 #### FR-8: Momentum-Graph
-Verlaufskurve der Spielkontrolle über die Spielzeit, mit Tor-Markern.
+Verlaufskurve der Spielkontrolle über die Spielzeit, mit Tor-, Elfmeter- und Karten-Markern. Primärquelle ist das Quell-Momentum (Sofascore-graph) je gemapptem Spiel, unverändert übernommen und als Quelle ausgewiesen. Ein echtes eigenes Momentum bräuchte Ballbesitz und Ballposition je Sekunde, diese Daten exponiert keine erschlossene Quelle. Für Spiele ohne Quell-Graph rendert als gekennzeichneter Fallback ein eigenes Gefahren-Momentum auf Schuss-Basis (kausaler Impuls je Schuss mit exponentiellem Nachhall, xG-gewichtet wo die Saison xG trägt, sonst rein zeitpunktbasiert).
 **Konsequenzen (testbar):**
-- Für Spiele mit Momentum-Datenbasis erscheint der Graph in der Übersicht, andernfalls wird die Sektion ausgeblendet.
-- `[ANNAHME: Momentum wird bevorzugt aus eigenen Event-Berechnungen erzeugt, fertige Momentum-Daten sind Fallback, Reihenfolge entscheidet die Architektur]`
+- Für Spiele mit Momentum-Datenbasis erscheint der Graph in der Übersicht, andernfalls wird die Sektion ausgeblendet, nie leer und nie mit Nullen gerendert.
+- Die Wahl der Datenbasis fällt im Build, die tatsächlich genutzte Quelle steht je Reihe und als Klartext am Graph ("Datenbasis: Quell-Momentum", "Datenbasis: Schüsse mit xG" oder "Datenbasis: Schusszeitpunkte, keine xG-Abdeckung in dieser Saison").
+- Tore, Karten und Wechsel sind Marker auf der Zeitachse, nie Impulse in der Kurve. Die alte Event-Formel (Tor, Karte, Wechsel) entfällt ersatzlos.
+- `[AUFGELÖST 2026-07-12: Die frühere Annahme (Momentum bevorzugt aus eigenen Event-Berechnungen, fertige Quell-Daten als Fallback) ist per Produktentscheidung umgekehrt entschieden. Quell-Momentum ist die Primärquelle, das schussbasierte Gefahren-Momentum der gekennzeichnete Fallback.]`
 
 #### FR-9: Aufstellungen
 Formation beider Teams auf einer Spielfeld-Grafik, mit Bank und Wechseln. Vor Anpfiff die voraussichtliche Aufstellung (als Prognose gekennzeichnet, mit Konfidenz), nach Anpfiff die reale, plus Abgleich prognostiziert vs. real.
@@ -194,8 +196,10 @@ Suche nach Name mit Filtern: Positionsgruppe, Rolle, Liga, Alter, Marktwert-Span
 - Filterkombinationen liefern eine sortierbare Ergebnisliste (Spalten mindestens Name, Alter, Position, Verein, Marktwert, SV-Saisonrating).
 
 #### FR-18: Profilkopf mit Bio und Soft-Facts
-Kopfbereich: Name, Foto-Platzhalter, Verein, Positionsgruppe und Rolle, Geburtsdatum/Alter, Größe, starker Fuß, Nationalitäten, Vertragsende, aktueller Marktwert, abgeleitete Sprachen.
+Kopfbereich: Name, Spielerfoto, Verein, Positionsgruppe und Rolle, Geburtsdatum/Alter, Größe, starker Fuß, Nationalitäten, Vertragsende, aktueller Marktwert, abgeleitete Sprachen.
 **Konsequenzen (testbar):**
+- Das Spielerfoto wird per Hotlink aus der Statistik-Quelle im Browser geladen und nie ins Repo, in den Snapshot oder unter `seed/` kopiert.
+- Fehlt die Quell-ID, lädt das Bild nicht oder ist die App offline, greift der Initialen-Avatar als Fallback ohne Layout-Sprung.
 - Abgeleitete Sprachen sind als Heuristik gekennzeichnet (Herleitung über Nationalität und Karrierestationen einsehbar).
 - Fehlende Einzelwerte werden als "unbekannt" gezeigt, das Profil bricht nicht.
 
@@ -459,7 +463,7 @@ Hochmodern und dynamisch anpassbar, im Auftritt einer aktuellen SaaS-Lösung. Re
 - **NFR-4 Reproduzierbarkeit:** Setup, Datenstände und Modelle sind reproduzierbar: dokumentierte Umgebung, versionierte Snapshots, feste Seeds, temporale Train/Test-Splits.
 - **NFR-5 Transparenz:** Jedes ML-Ergebnis trägt Unsicherheit und Erklärung, jeder Screen zeigt bei Bedarf den zugrunde liegenden Datenstand. Modell-Reports sind Teil des Produkts.
 - **NFR-6 Performance:** Kernansichten (Spielübersicht, Spieldetail, Profil) laden aus dem lokalen Snapshot in unter 2 Sekunden. `[ANNAHME: Richtwert]` Die CV-Analyse ist ausdrücklich ausgenommen (Batch-Charakter).
-- **NFR-7 Lizenz-Compliance:** StatsBomb-Attribution wird erfüllt, keine kommerzielle Nutzung, keine News-Volltexte, ToS-Graubereichs-Quellen (Sofascore, WhoScored) nur mit minimalem Volumen und einem dokumentierten Request-Budget je Lauf.
+- **NFR-7 Lizenz-Compliance und Quellen-Disziplin:** StatsBomb-Attribution wird erfüllt, keine kommerzielle Nutzung, keine News-Volltexte. Zugriffe auf ToS-Graubereichs-Quellen (Sofascore, WhoScored) laufen ausnahmslos cache-first, strikt sequenziell je Quelle und mit mindestens 1 Sekunde Drossel je Request, ohne Parallelisierung. Das Tagesbudget je Quelle und Phase steht genau einmal in `configs/domain.yaml`, der tatsächliche Verbrauch ist je Lauf im Job-Log und im Manifest protokolliert. Erlaubt sind zusätzlich dokumentierte einmalige Backfill-Läufe je Quelle und Fenster-Stufe (jede Stufe genau einmal, Stufen in `configs/domain.yaml`) mit eigenem, ebenfalls dort hinterlegtem Backfill-Budget: resume-fähig aus dem Cache, mit sofortigem Stopp der betroffenen Quellen-Phase statt stillem Überspringen bei 403 oder 429 und mit einer Abbruch-Bilanz im Manifest. Nach dem Backfill gilt wieder das Tagesbudget. Historische Daten werden genau einmal geholt und dauerhaft gecacht, ein Re-Scrape derselben Zeile ist ein Fehler und kein Normalfall. Gesundheitsbezogene Felder aus Quell-Payloads (Ausfallgründe, Verletzungsklartexte) werden beim Cache-Write verworfen und nie persistiert (Art. 9 DSGVO).
 
 ## 7. Nicht-Ziele (explizit)
 
@@ -522,8 +526,10 @@ Bewusst schlank gehalten (Showcase-Projekt ohne Benotung). Diese Ziele sind Arbe
 
 Bestätigt im Review vom 2026-07-10: Snapshot-Betrieb mit nutzergesteuertem, inkrementellem Refresh, H2H/Form, Rating-Skala 1 bis 10, Vereinsprofil-Umsetzung, kein eigenes xG-Modell, kein FBref-Advanced-Dump, keine Export-Funktionen, UI-Sprache Deutsch, Heatmap-Fallback als Anforderung (datenrealistisch als Tiefen-Pfad formuliert). Ebenfalls bestätigt: die match-first-Baureihenfolge folgt dem von Robin gesetzten Einstiegs-Screen (Spielübersicht zuerst), auch wenn der Brief die Reihenfolge anders listete.
 
+Aufgelöst:
+- §4.2 FR-8 (Produktentscheidung vom 2026-07-12): Quell-Momentum (Sofascore-graph) ist die Primärquelle, das schussbasierte Gefahren-Momentum der gekennzeichnete Fallback. Die ursprüngliche Annahme (eigene Event-Berechnung primär, Quell-Daten als Fallback) ist damit umgekehrt entschieden, die alte Event-Formel entfällt ersatzlos.
+
 Noch offen:
-- §4.2 FR-8: Momentum bevorzugt aus eigenen Event-Berechnungen, fertige Quell-Daten als Fallback (entscheidet die Architektur).
 - §4.6: Minuten-Schwellen (Match-Rating ab 20 Minuten, Saison-Rating und Rollen-Zuordnung ab 450 Saisonminuten), justierbar.
 - §4.12 FR-49/FR-50: Quickstart-Richtwert 15 Minuten, Demo-Video wenige Minuten.
 - §5.2: Dunkles Theme als Default, helles als Option (entscheidet der UX-Schritt).

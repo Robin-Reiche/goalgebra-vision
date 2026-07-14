@@ -1,6 +1,6 @@
 """Aufstellungs-Build-Schritt (Story 2.5): TM-Lineups, Pitch-Koordinaten.
 
-Laeuft nach der Events-Phase und vor dem DQ-Gate: laedt
+Laeuft nach der Events- und Wetter-Phase und vor dem DQ-Gate: laedt
 ``game_lineups.csv.gz`` von der verprobten TM-R2-Route (cache-first ueber
 ``download_raw_file``, ~113 MB gz / ~350 MB CSV / 3,15 Mio. Zeilen, genau
 1 Request beim Erst-Lauf), prueft die Spalten gegen den Datenkatalog

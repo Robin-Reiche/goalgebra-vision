@@ -24,14 +24,19 @@ Event-Spieler ohne core.player-Eintrag bekommen einen minimalen Nachtrag
 geladene Datei des Mapping-Ingests) — kanonische IDs, unmappbare Akteure
 bleiben ohne Link statt falsch zugeordnet (AR-5); Epic 3 reichert nur an.
 
-Momentum: primaer die eigene Event-Berechnung (Parameter aus
-``configs/domain.yaml`` Sektion ``momentum``, AR-13) — Druckdifferenz Heim
-minus Auswaerts je Spielminute ueber die gesamte Spielzeit inklusive
-Nachspielzeit, geglaettet, fest gegen das Tor-Gewicht normalisiert und auf
--100..100 gekappt (positiv = Heim, ueber Spiele hinweg vergleichbar).
-Spiele, deren eigene Reihe leer bleibt, fallen auf Sofascore
-``event/{id}/graph`` zurueck (gecacht, budgetiert). Die Herkunft steht je Reihe in ``quelle``.
-Quell-Ausfaelle degradieren nur die betroffenen Spiele, nie den Build.
+Momentum: primaer der Sofascore-Quell-Graph ``event/{id}/graph`` je
+gemapptem Spiel (Produktentscheidung 2026-07-12: die Event-Basis ist zu
+grob, PIT-nahe Druckdaten gibt es nur aus der Quelle) — cache-first ueber
+den bestehenden Client, budgetiert (game_events.request_budget), juengste
+Spiele zuerst, 404-Negativ-Cache. Spiele OHNE Graph (nicht gemappt,
+Budget erschoepft, Abruf fehlgeschlagen) fallen auf die eigene
+Event-Berechnung zurueck (Parameter aus ``configs/domain.yaml`` Sektion
+``momentum``, AR-13): Druckdifferenz Heim minus Auswaerts je Spielminute
+ueber die gesamte Spielzeit inklusive Nachspielzeit, geglaettet, fest
+gegen das Tor-Gewicht normalisiert und auf -100..100 gekappt (positiv =
+Heim, ueber Spiele hinweg vergleichbar). Die Herkunft steht je Reihe in
+``quelle``. Quell-Ausfaelle degradieren nur die betroffenen Spiele, nie
+den Build.
 """
 
 from __future__ import annotations
@@ -53,10 +58,11 @@ from . import SnapshotError
 from .match_stats import (
     MIN_INTERVAL_S,
     SOFASCORE_API,
-    TOURNAMENT_IDS,
     SofascoreClient,
     TargetGame,
+    apply_kickoff_backfill,
     default_fetch_json,
+    event_start_timestamp,
     is_valid_events,
     is_valid_seasons,
     match_event,
@@ -725,6 +731,7 @@ def run_game_events_step(
     *,
     config: dict[str, Any],
     momentum_config: dict[str, Any],
+    tournaments: dict[str, int],
     fuzzy_threshold: float = 0.80,
     fetch_json: Callable[[str], Any] = default_fetch_json,
     throttle: Throttle | None = None,
@@ -733,12 +740,16 @@ def run_game_events_step(
 
     ``config`` ist die validierte game_events-Sektion (request_budget),
     ``momentum_config`` die momentum-Sektion aus domain.yaml;
-    ``fuzzy_threshold`` ist die Join-Schwelle der Event-Zuordnung — der
-    Build reicht ``match_stats.fuzzy_threshold`` durch (dieselbe Zuordnung,
-    genau eine Schwellen-Quelle, AR-13). ``fetch_json``/``throttle`` sind
-    fuer Tests injizierbar (netzfrei). Reihenfolge der Sofascore-
-    Anreicherung: juengste beendete Kickoff-Spiele zuerst, Gecachtes ist
-    gratis, der Backfill laeuft inkrementell ueber Builds.
+    ``tournaments`` (Wettbewerbs-Code -> Sofascore-Turnier-ID) und
+    ``fuzzy_threshold`` kommen aus der validierten match_stats-Sektion —
+    der Build reicht beides durch (dieselbe Zuordnung, genau eine Quelle,
+    AR-13). ``fetch_json``/``throttle`` sind fuer Tests injizierbar
+    (netzfrei). Reihenfolge der Sofascore-Abrufe (Momentum-Graph primaer,
+    dann incidents-Anreicherung): juengste beendete Spiele zuerst
+    (kickoff_utc ist kein Filter mehr — Datenparitaet 2026-07-13),
+    Gecachtes ist gratis, der Backfill laeuft inkrementell ueber Builds.
+    Gematchte Spiele ohne kickoff_utc bekommen die Anstosszeit aus dem
+    Sofascore-startTimestamp nachgetragen (ESPN bleibt Primaerquelle).
     """
     budget = int(config["request_budget"])
     fenster_minuten = int(momentum_config["fenster_minuten"])
@@ -786,12 +797,17 @@ def run_game_events_step(
             "anreicherung_verworfen": 0,
             "momentum_reihen_eigen": 0,
             "momentum_reihen_graph": 0,
+            "graph_geladen": 0,
+            "graph_cache": 0,
             "requests": 0,
             "cache_treffer": 0,
             "uebersprungen_404": 0,
             "budget_offen": 0,
             "quell_fehler": 0,
             "unzuordenbar": 0,
+            # Spiele ohne kickoff_utc, deren Anstosszeit aus dem
+            # Sofascore-startTimestamp nachgetragen wurde.
+            "kickoff_backfill": 0,
         }
         if not games:
             log.info("Events: 0 Spiele im Bestand — nichts zu holen.")
@@ -889,9 +905,13 @@ def run_game_events_step(
             elif fehlende:
                 summary["nachtrag_ohne_name"] = len(fehlende)
 
-        # Sofascore-Anreicherung plus graph-Fallback: gemappte beendete
-        # Kickoff-Spiele, juengste zuerst (Backfill-Reihenfolge wie
-        # Match-Stats); ein Budget fuer incidents UND graph.
+        # Sofascore-Abrufe je gemapptem beendetem Spiel, juengste zuerst
+        # (Backfill-Reihenfolge wie Match-Stats; kickoff_utc ist seit der
+        # Datenparitaet 2026-07-13 kein Filter mehr); ein Budget fuer
+        # Discovery, graph UND incidents. Der Momentum-Graph ist die
+        # Primaerquelle (Produktentscheidung 2026-07-12) und wird deshalb
+        # je Spiel VOR den incidents geholt — das Budget fliesst zuerst
+        # in die Graphen.
         client = SofascoreClient(
             data_dir,
             budget,
@@ -901,22 +921,24 @@ def run_game_events_step(
             label="Events",
         )
         targets: list[TargetGame] = []
+        ohne_kickoff: set[int] = set()
         for row in sorted(
-            (r for r in games if r[10] == "beendet" and r[9] is not None),
-            key=lambda r: (r[9], r[0]),
+            (r for r in games if r[10] == "beendet" and r[4] is not None),
+            key=lambda r: (r[4], r[0]),
             reverse=True,
         ):
             comp = None if row[1] is None else str(row[1])
             round_number = parse_round_number(row[3])
             if (
-                comp not in TOURNAMENT_IDS
+                comp not in tournaments
                 or round_number is None
                 or row[2] is None
-                or row[4] is None
                 or not row[7]
                 or not row[8]
             ):
                 continue
+            if row[9] is None:
+                ohne_kickoff.add(int(row[0]))
             targets.append(
                 TargetGame(
                     game_id=int(row[0]),
@@ -932,8 +954,9 @@ def run_game_events_step(
         season_payloads: dict[int, Any] = {}
         events_payloads: dict[tuple[int, int, int], Any] = {}
         graph_reihen: dict[int, list[tuple[float, float]]] = {}
+        kickoff_backfills: dict[int, tuple[str, int]] = {}
         for game in targets:
-            tournament_id = TOURNAMENT_IDS[game.competition_id]
+            tournament_id = tournaments[game.competition_id]
             if tournament_id not in season_payloads:
                 payload, status = client.get(
                     f"{SOFASCORE_API}/unique-tournament/{tournament_id}/seasons",
@@ -1009,6 +1032,51 @@ def run_game_events_step(
                 )
                 continue
 
+            # kickoff_utc-Backfill (Datenparitaet 2026-07-13): nur fuer
+            # Spiele OHNE Anstosszeit — ESPN bleibt Primaerquelle, vorhandene
+            # Werte werden nie ueberschrieben (apply_kickoff_backfill). Die
+            # Match-Stats-Phase hat den Grossteil bereits nachgetragen;
+            # hier zaehlen nur Spiele, die erst diese Phase gematcht hat.
+            if game.game_id in ohne_kickoff:
+                start = event_start_timestamp(event)
+                if start is not None:
+                    kickoff_backfills[game.game_id] = (game.competition_id, start)
+
+            # Momentum-Primaerquelle: der Quell-Graph wird fuer JEDES
+            # gemappte Spiel geholt (nicht mehr nur als Fallback) — die
+            # eigene Event-Berechnung greift spaeter nur fuer Spiele, die
+            # hier ohne Graph bleiben. Budget-Blockade zaehlt je Spiel
+            # genau einmal als offen.
+            budget_gemeldet = False
+            payload, status = client.get(
+                f"{SOFASCORE_API}/event/{event_id}/graph",
+                f"graph_{event_id}.json",
+                is_valid_graph,
+            )
+            if status == "kein_budget":
+                summary["budget_offen"] += 1
+                budget_gemeldet = True
+            elif payload is None:
+                if status == "fehler":
+                    summary["quell_fehler"] += 1
+            else:
+                punkte = parse_graph_points(payload)
+                if punkte is None:
+                    summary["sofascore_strukturfehler"] += 1
+                    log.info(
+                        "Events: graph-Antwort fuer Event %d (Spiel %d) "
+                        "weicht strukturell ab — Momentum faellt auf die "
+                        "eigene Berechnung zurueck.",
+                        event_id,
+                        game.game_id,
+                    )
+                else:
+                    if status == "netz":
+                        summary["graph_geladen"] += 1
+                    elif status == "cache":
+                        summary["graph_cache"] += 1
+                    graph_reihen[game.game_id] = punkte
+
             tm_zeilen = events.get(game.game_id)
             if tm_zeilen and spieler_namen is None:
                 # Anreicherungs-Guard (AR-5): ohne Register-Lookup keine
@@ -1022,13 +1090,13 @@ def run_game_events_step(
                     is_valid_incidents,
                 )
                 if status == "kein_budget":
-                    summary["budget_offen"] += 1
+                    if not budget_gemeldet:
+                        summary["budget_offen"] += 1
                     continue
                 if payload is None:
                     if status == "fehler":
                         summary["quell_fehler"] += 1
-                    # 404/Fehler: TM-Zeilen bleiben; der graph-Entscheid
-                    # unten greift trotzdem.
+                    # 404/Fehler: TM-Zeilen bleiben die Timeline-Quelle.
                 else:
                     kandidaten = _kandidaten_lookup(tm_zeilen, spieler_namen)
                     zeilen = parse_incidents(
@@ -1072,46 +1140,6 @@ def run_game_events_step(
                             event_id,
                             game.game_id,
                         )
-
-            # graph-Fallback-Entscheid: massgeblich ist, ob die EIGENE
-            # Momentum-Reihe Substanz hat — nicht, ob TM-Zeilen existieren.
-            # Ein Spiel, dessen Events alle heim=NULL tragen, liefert eine
-            # leere eigene Reihe und braucht den graph.
-            finale_zeilen = events.get(game.game_id)
-            eigene_reihe = (
-                compute_momentum(
-                    finale_zeilen,
-                    fenster_minuten=fenster_minuten,
-                    glaettung_minuten=glaettung_minuten,
-                    gewichte=gewichte,
-                )
-                if finale_zeilen
-                else []
-            )
-            if not eigene_reihe:
-                payload, status = client.get(
-                    f"{SOFASCORE_API}/event/{event_id}/graph",
-                    f"graph_{event_id}.json",
-                    is_valid_graph,
-                )
-                if status == "kein_budget":
-                    summary["budget_offen"] += 1
-                    continue
-                if payload is None:
-                    if status == "fehler":
-                        summary["quell_fehler"] += 1
-                    continue
-                punkte = parse_graph_points(payload)
-                if punkte is None:
-                    summary["sofascore_strukturfehler"] += 1
-                    log.info(
-                        "Events: graph-Antwort fuer Event %d (Spiel %d) "
-                        "weicht strukturell ab — Spiel bleibt ohne Momentum.",
-                        event_id,
-                        game.game_id,
-                    )
-                else:
-                    graph_reihen[game.game_id] = punkte
 
         # Event-Zeilen sortieren, sort-stabile event_ids vergeben, schreiben.
         event_rows: list[list[Any]] = []
@@ -1163,11 +1191,20 @@ def run_game_events_step(
         summary["spiele_mit_events"] = len(events)
         summary["event_zeilen"] = len(event_rows)
 
-        # Momentum: eigene Berechnung fuer Spiele mit Events, graph-Fallback
-        # fuer die restlichen — Herkunft je Reihe (AR-15).
+        # Momentum: der Quell-Graph (Sofascore) ist die Primaerquelle je
+        # Spiel, die eigene Event-Berechnung nur noch der Fallback fuer
+        # Spiele ohne Graph (nicht gemappt, Budget erschoepft, Abruf
+        # fehlgeschlagen) — Herkunft je Reihe (AR-15).
         momentum_rows: list[list[Any]] = []
-        spiele_mit_eigener_reihe: set[int] = set()
+        for game_id in sorted(graph_reihen):
+            summary["momentum_reihen_graph"] += 1
+            momentum_rows.extend(
+                [game_id, minute, wert, QUELLE_SOFASCORE]
+                for minute, wert in graph_reihen[game_id]
+            )
         for game_id in sorted(events):
+            if game_id in graph_reihen:
+                continue
             reihe = compute_momentum(
                 events[game_id],
                 fenster_minuten=fenster_minuten,
@@ -1175,22 +1212,10 @@ def run_game_events_step(
                 gewichte=gewichte,
             )
             if reihe:
-                spiele_mit_eigener_reihe.add(game_id)
                 summary["momentum_reihen_eigen"] += 1
                 momentum_rows.extend(
                     [game_id, minute, wert, QUELLE_EIGEN] for minute, wert in reihe
                 )
-        for game_id in sorted(graph_reihen):
-            # Eigene Berechnung bleibt primaer — der graph greift auch fuer
-            # Spiele MIT Events, deren eigene Reihe leer blieb (alle
-            # Events ohne Heim/Auswaerts-Zuordnung).
-            if game_id in spiele_mit_eigener_reihe:
-                continue
-            summary["momentum_reihen_graph"] += 1
-            momentum_rows.extend(
-                [game_id, minute, wert, QUELLE_SOFASCORE]
-                for minute, wert in graph_reihen[game_id]
-            )
         if momentum_rows:
             momentum_frame = pl.DataFrame(
                 momentum_rows,
@@ -1206,6 +1231,10 @@ def run_game_events_step(
             con.execute(
                 "INSERT INTO stats.game_momentum SELECT * FROM df_game_momentum"
             )
+
+        summary["kickoff_backfill"] = apply_kickoff_backfill(
+            con, kickoff_backfills, "Events"
+        )
 
         if summary["verworfene_zusatzminuten"]:
             log.info(
@@ -1230,15 +1259,18 @@ def run_game_events_step(
         log.info(
             "Events: %d Spiel(e) mit Timeline (%d Zeile(n) aus %d TM-Zeilen, "
             "%d davon Sofascore-angereichert, %d Struktur-Degradation(en)); "
-            "Momentum: %d eigene Reihe(n), %d graph-Fallback; "
+            "Momentum: %d Quell-Graph(en) (primaer; %d frisch geladen, "
+            "%d aus dem Cache), %d eigene Reihe(n) als Fallback; "
             "%d Request(s), %d Cache-Treffer, %d wegen Budget offen.",
             summary["spiele_mit_events"],
             summary["event_zeilen"],
             summary["tm_zeilen"],
             summary["sofascore_spiele"],
             summary["sofascore_strukturfehler"],
-            summary["momentum_reihen_eigen"],
             summary["momentum_reihen_graph"],
+            summary["graph_geladen"],
+            summary["graph_cache"],
+            summary["momentum_reihen_eigen"],
             summary["requests"],
             summary["cache_treffer"],
             summary["budget_offen"],

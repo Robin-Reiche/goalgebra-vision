@@ -644,18 +644,7 @@ def build_snapshot(
                 for k, v in (domain["competitions"].get("display_names") or {}).items()
             },
         )
-        # Wetter je Spiel (Story 2.2): nach dem Mapping (kickoff_utc liegt
-        # in core.game), vor dem DQ-Gate — stats.game_weather wird
-        # mitgeprueft. Eine kaputte Geocode-Datei bricht ab (Validierung),
-        # ein nicht erreichbares Open-Meteo degradiert nur das Wetter.
-        _phase("wetter", True)
-        run_weather_step(
-            build_dir / SNAPSHOT_DB_FILENAME,
-            data_dir,
-            load_stadion_geocodes(get_configs_dir() / GEOCODES_FILENAME),
-            cutoff=cutoff,
-        )
-        # Match-Statistiken (Story 2.3): nach dem Wetter, vor dem DQ-Gate —
+        # Match-Statistiken (Story 2.3): nach dem Mapping, vor dem DQ-Gate —
         # stats.match_stats wird mitgeprueft. Sofascore-Ausfall degradiert
         # nur die Statistiken (Zeilen fehlen, Logzeile), bricht nie den Build.
         _phase("match-stats", True)
@@ -679,9 +668,27 @@ def build_snapshot(
             replacements,
             config=domain["game_events"],
             momentum_config=domain["momentum"],
+            tournaments={
+                str(k): int(v)
+                for k, v in domain["match_stats"]["tournaments"].items()
+            },
             fuzzy_threshold=float(domain["match_stats"]["fuzzy_threshold"]),
         )
-        # Aufstellungen (Story 2.5): nach den Events, vor dem DQ-Gate —
+        # Wetter je Spiel (Story 2.2): seit der Datenparitaet 2026-07-13
+        # NACH den Sofascore-Phasen (Match-Stats/Events tragen kickoff_utc
+        # aus dem Sofascore-startTimestamp nach — das Wetter-Targeting
+        # braucht die Anstosszeit), vor dem DQ-Gate — stats.game_weather
+        # wird mitgeprueft. Eine kaputte Geocode-Datei bricht ab
+        # (Validierung), ein nicht erreichbares Open-Meteo degradiert nur
+        # das Wetter.
+        _phase("wetter", True)
+        run_weather_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            load_stadion_geocodes(get_configs_dir() / GEOCODES_FILENAME),
+            cutoff=cutoff,
+        )
+        # Aufstellungen (Story 2.5): nach Events und Wetter, vor dem DQ-Gate —
         # stats.game_lineup wird mitgeprueft (Duplikat-Target in der
         # dq-Sektion, die als Parameter im Manifest steht). Ein Ausfall der
         # TM-Datei degradiert nur die Aufstellungen, bricht nie den Build.

@@ -1804,21 +1804,33 @@ def _momentum_data(
         elif quelle != str(row_quelle):
             return None
         punkte.append(MomentumPunkt(minute=minute_f, wert=wert_f))
-    # Tor-Marker nur fuer die eigene Berechnung: die graph-Reihe nutzt
-    # Dezimalminuten auf einer anderen Achse — Event-Minuten-Marker saessen
-    # dort auf falschen Stellen.
-    tore: list[MomentumTor] = []
-    if quelle == "eigene-berechnung":
-        tore = [
-            MomentumTor(
-                # Marker auf der flachen Achse der Reihe: Minute inkl. Zusatz.
-                minute=float(event.minute + (event.minute_added or 0)),
-                heim=event.heim,
-                spieler_name=event.spieler.name if event.spieler else None,
-            )
-            for event in events
-            if event.typ == "tor" and event.minute is not None
-        ]
+    # Tor-Marker fuer BEIDE Herkuenfte: Marker auf der flachen Minute
+    # inklusive Zusatz (Periode 1 bleibt bei 45 gedeckelt, damit 45+2 nie
+    # ueber die Halbzeit-Basis hinauswaechst). Die Sofascore-graph-Reihe
+    # traegt Nachspielzeit als Dezimalschritte (45.5, 90.5, ...) — die
+    # flache Minute ist dort eine bewusste Naeherung (Sofascore selbst
+    # zeigt Tor-Icons genauso) und wird in die Minuten-Domain der Reihe
+    # geklemmt, damit kein Marker neben der Achse haengt.
+    min_minute = min(p.minute for p in punkte)
+    max_minute = max(p.minute for p in punkte)
+    tore = [
+        MomentumTor(
+            minute=max(
+                min_minute,
+                min(
+                    max_minute,
+                    float(
+                        (min(event.minute, 45) if event.periode == 1 else event.minute)
+                        + (event.minute_added or 0)
+                    ),
+                ),
+            ),
+            heim=event.heim,
+            spieler_name=event.spieler.name if event.spieler else None,
+        )
+        for event in events
+        if event.typ == "tor" and event.minute is not None
+    ]
     return MomentumData(punkte=punkte, tore=tore, quelle=quelle)
 
 

@@ -95,6 +95,10 @@ Momentum-Formel (Design-Freiraum laut Planung, Parameter justierbar): je Spielmi
 
 ## Spec Change Log
 
+### 2026-07-12 — Quell-Momentum primär statt eigener Berechnung
+
+Nutzer-Entscheidung (Owner, 2026-07-12): Die Priorität der Momentum-Quellen wird invertiert. Der Sofascore-Graph (`event/{id}/graph`) ist jetzt die Primärquelle je gemapptem Spiel, die eigene Event-Berechnung bleibt als Fallback für Spiele ohne Graph (nicht gemappt, Budget erschöpft, Abruf fehlgeschlagen). Begründung: die Event-Basis ist zu grob für einen brauchbaren Druckverlauf, PIT-nahe Momentum-Daten gibt es nur aus der Quelle. Folgeänderungen: Graph-Abrufe laufen cache-first gegen das bestehende game_events.request_budget (jüngste Spiele zuerst, 404-Negativ-Cache), die API liefert Tor-Marker jetzt auch für quelle=sofascore (flache Minute, in die Minuten-Domain der Reihe geklemmt, bewusste Näherung wegen der Dezimal-Achse der Quelle), das Web rendert Momentum als Minuten-Balken um die Nullachse statt als Fläche.
+
 ## Review Triage Log
 
 ### 2026-07-12 — Review pass

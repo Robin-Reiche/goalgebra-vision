@@ -1,6 +1,9 @@
 """Wetter-Build-Schritt (Story 2.2): Open-Meteo je Spiel mit Anstosszeit.
 
-Laeuft nach der mapping-Phase und vor dem DQ-Gate: joint die kuratierten
+Laeuft nach den Sofascore-Phasen (Match-Stats/Events) und vor dem DQ-Gate —
+seit der Datenparitaet 2026-07-13 bewusst HINTER den Sofascore-Phasen, weil
+die kickoff_utc aus dem Sofascore-startTimestamp nachtragen und das
+Wetter-Targeting die Anstosszeit braucht: joint die kuratierten
 Stadion-Geocodes (``configs/stadion_geocodes.yaml``) auf die Heimvereine
 aller Spiele mit ``kickoff_utc`` und schreibt ``stats.game_weather``
 (game_id, temperatur_c, niederschlag_mm, wind_kmh, quelle) in die

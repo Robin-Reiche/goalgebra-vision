@@ -36,11 +36,15 @@ competitions:
   display_order: [L1, GB1]
 """
 
-# Match-Statistiken (Story 2.3): der Build validiert Budget und Join-Schwelle.
+# Match-Statistiken (Story 2.3, Datenparitaet 2026-07-13): der Build
+# validiert Budget, Join-Schwelle und das kuratierte Turnier-Mapping.
 MATCH_STATS_SECTION_YAML = """\
 match_stats:
   request_budget: 40
   fuzzy_threshold: 0.80
+  tournaments:
+    L1: 35
+    GB1: 17
 """
 
 # Event-Timeline und Momentum (Story 2.4): der Build validiert Budget bzw.
@@ -58,7 +62,11 @@ momentum:
 """
 
 # Validierte match_stats-Sektion als dict (fuer direkte Step-Tests).
-MATCH_STATS_CONFIG = {"request_budget": 40, "fuzzy_threshold": 0.80}
+MATCH_STATS_CONFIG = {
+    "request_budget": 40,
+    "fuzzy_threshold": 0.80,
+    "tournaments": {"L1": 35, "GB1": 17},
+}
 
 # Validierte mapping-Sektion als dict (fuer direkte run_ingest/Engine-Tests).
 MAPPING_CONFIG = {

@@ -1,10 +1,12 @@
-# Kuratierte Stadion-Geocodes (Story 2.2): Wetter-Join je Heimspiel.
+# Kuratierte Stadion-Geocodes (Story 2.2, erweitert Datenparitaet
+# 2026-07-13): Wetter-Join je Heimspiel.
 #
-# Scope: die Heimvereine aller Spiele mit kickoff_utc im aktiven Bestand
-# (Stand Snapshot 0013_20260712: 13 Bundesliga-Vereine, 266 Kickoff-Spiele).
-# Schluessel ist die kanonische Transfermarkt-club_id (core.club.club_id).
-# Stadtgenauigkeit reicht: Open-Meteo snappt ohnehin auf den Gitterpunkt
-# (ERA5 ~25 km). lat/lon in WGS84-Dezimalgrad.
+# Scope: ALLE Vereine des kanonischen Registers (Stand Snapshot
+# 0030_20260712: 176 Vereine ueber L1, GB1, ES1, IT1, FR1 — seit dem
+# Sofascore-kickoff-Backfill bekommen alle Register-Ligen Anstosszeiten
+# und damit Wetter). Schluessel ist die kanonische Transfermarkt-club_id
+# (core.club.club_id). Stadtgenauigkeit reicht: Open-Meteo snappt ohnehin
+# auf den Gitterpunkt (ERA5 ~25 km). lat/lon in WGS84-Dezimalgrad.
 #
 # Der Build validiert diese Datei (Wertebereiche, Pflichtfelder) und laesst
 # Spiele ohne Geocode kommentarlos ohne Wetterzeile (NULL heisst unbekannt).
@@ -12,6 +14,9 @@
 # ausgelassen, nie geraten.
 
 stadien:
+  # ---------------------------------------------------------------
+  # L1 — Bundesliga
+  # ---------------------------------------------------------------
   # FC Bayern München — Allianz Arena, München-Fröttmaning.
   # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
   27:
@@ -90,3 +95,1000 @@ stadien:
     stadion: Red Bull Arena
     lat: 51.3459
     lon: 12.3482
+  # 1. FC Köln — RheinEnergieSTADION, Köln-Müngersdorf.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3:
+    stadion: RheinEnergieSTADION
+    lat: 50.9335
+    lon: 6.8750
+  # 1. FC Nürnberg — Max-Morlock-Stadion, Nürnberg-Dutzendteich.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  4:
+    stadion: Max-Morlock-Stadion
+    lat: 49.4262
+    lon: 11.1256
+  # Arminia Bielefeld — SchücoArena (Alm), Bielefeld.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  10:
+    stadion: SchücoArena
+    lat: 52.0316
+    lon: 8.5169
+  # Bayer 04 Leverkusen — BayArena, Leverkusen.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  15:
+    stadion: BayArena
+    lat: 51.0382
+    lon: 7.0022
+  # Eintracht Braunschweig — EINTRACHT-Stadion, Braunschweig.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  23:
+    stadion: EINTRACHT-Stadion
+    lat: 52.2900
+    lon: 10.5215
+  # FC Schalke 04 — Veltins-Arena, Gelsenkirchen.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  33:
+    stadion: Veltins-Arena
+    lat: 51.5546
+    lon: 7.0676
+  # Fortuna Düsseldorf — MERKUR SPIEL-ARENA, Düsseldorf-Stockum.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  38:
+    stadion: MERKUR SPIEL-ARENA
+    lat: 51.2616
+    lon: 6.7334
+  # 1. FSV Mainz 05 — Mewa Arena, Mainz.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  39:
+    stadion: Mewa Arena
+    lat: 49.9841
+    lon: 8.2243
+  # Hamburger SV — Volksparkstadion, Hamburg-Bahrenfeld.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  41:
+    stadion: Volksparkstadion
+    lat: 53.5872
+    lon: 9.8986
+  # Hannover 96 — Heinz-von-Heiden-Arena (Niedersachsenstadion), Hannover.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  42:
+    stadion: Heinz-von-Heiden-Arena
+    lat: 52.3600
+    lon: 9.7310
+  # Hertha BSC — Olympiastadion, Berlin-Westend.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  44:
+    stadion: Olympiastadion Berlin
+    lat: 52.5147
+    lon: 13.2395
+  # SpVgg Greuther Fürth — Sportpark Ronhof, Fürth.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  65:
+    stadion: Sportpark Ronhof
+    lat: 49.4862
+    lon: 11.0060
+  # SV Werder Bremen — Weserstadion, Bremen.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  86:
+    stadion: Weserstadion
+    lat: 53.0664
+    lon: 8.8376
+  # SV Darmstadt 98 — Merck-Stadion am Böllenfalltor, Darmstadt.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  105:
+    stadion: Merck-Stadion am Böllenfalltor
+    lat: 49.8578
+    lon: 8.6724
+  # SC Paderborn 07 — Home Deluxe Arena, Paderborn.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  127:
+    stadion: Home Deluxe Arena
+    lat: 51.7311
+    lon: 8.7114
+  # TSG 1899 Hoffenheim — PreZero Arena, Sinsheim.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  533:
+    stadion: PreZero Arena
+    lat: 49.2380
+    lon: 8.8880
+  # 1. FC Heidenheim — Voith-Arena, Heidenheim an der Brenz.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2036:
+    stadion: Voith-Arena
+    lat: 48.6684
+    lon: 10.1394
+  # FC Ingolstadt 04 — Audi Sportpark, Ingolstadt.
+  # Quelle: Stadtlage Ingolstadt (Stadtgenauigkeit reicht fuer das
+  # Wetter-Grid, ERA5 ~25 km).
+  4795:
+    stadion: Audi Sportpark
+    lat: 48.7350
+    lon: 11.4740
+
+  # ---------------------------------------------------------------
+  # GB1 — Premier League
+  # ---------------------------------------------------------------
+  # Arsenal FC — Emirates Stadium, London-Holloway.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  11:
+    stadion: Emirates Stadium
+    lat: 51.5549
+    lon: -0.1084
+  # Everton FC — Hill Dickinson Stadium (Bramley-Moore Dock), Liverpool.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  29:
+    stadion: Hill Dickinson Stadium
+    lat: 53.4319
+    lon: -3.0003
+  # Liverpool FC — Anfield, Liverpool.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  31:
+    stadion: Anfield
+    lat: 53.4308
+    lon: -2.9608
+  # Tottenham Hotspur — Tottenham Hotspur Stadium, London-Tottenham.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  148:
+    stadion: Tottenham Hotspur Stadium
+    lat: 51.6043
+    lon: -0.0664
+  # Southampton FC — St Mary's Stadium, Southampton.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  180:
+    stadion: St Mary's Stadium
+    lat: 50.9058
+    lon: -1.3911
+  # Manchester City — Etihad Stadium, Manchester.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  281:
+    stadion: Etihad Stadium
+    lat: 53.4831
+    lon: -2.2004
+  # Sunderland AFC — Stadium of Light, Sunderland.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  289:
+    stadion: Stadium of Light
+    lat: 54.9146
+    lon: -1.3882
+  # Sheffield United — Bramall Lane, Sheffield.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  350:
+    stadion: Bramall Lane
+    lat: 53.3703
+    lon: -1.4709
+  # West Ham United — London Stadium, London-Stratford.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  379:
+    stadion: London Stadium
+    lat: 51.5387
+    lon: -0.0166
+  # Leeds United — Elland Road, Leeds.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  399:
+    stadion: Elland Road
+    lat: 53.7778
+    lon: -1.5721
+  # Aston Villa — Villa Park, Birmingham.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  405:
+    stadion: Villa Park
+    lat: 52.5092
+    lon: -1.8849
+  # Stoke City — bet365 Stadium, Stoke-on-Trent.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  512:
+    stadion: bet365 Stadium
+    lat: 52.9884
+    lon: -2.1754
+  # Wolverhampton Wanderers — Molineux Stadium, Wolverhampton.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  543:
+    stadion: Molineux Stadium
+    lat: 52.5903
+    lon: -2.1301
+  # Cardiff City — Cardiff City Stadium, Cardiff.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  603:
+    stadion: Cardiff City Stadium
+    lat: 51.4728
+    lon: -3.2030
+  # Chelsea FC — Stamford Bridge, London-Fulham.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  631:
+    stadion: Stamford Bridge
+    lat: 51.4817
+    lon: -0.1910
+  # Middlesbrough FC — Riverside Stadium, Middlesbrough.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  641:
+    stadion: Riverside Stadium
+    lat: 54.5781
+    lon: -1.2170
+  # Ipswich Town — Portman Road, Ipswich.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  677:
+    stadion: Portman Road
+    lat: 52.0550
+    lon: 1.1450
+  # Nottingham Forest — The City Ground, Nottingham/West Bridgford.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  703:
+    stadion: The City Ground
+    lat: 52.9399
+    lon: -1.1327
+  # Newcastle United — St James' Park, Newcastle upon Tyne.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  762:
+    stadion: St James' Park
+    lat: 54.9756
+    lon: -1.6217
+  # Crystal Palace — Selhurst Park, London-Selhurst.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  873:
+    stadion: Selhurst Park
+    lat: 51.3983
+    lon: -0.0857
+  # Fulham FC — Craven Cottage, London-Fulham.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  931:
+    stadion: Craven Cottage
+    lat: 51.4749
+    lon: -0.2216
+  # West Bromwich Albion — The Hawthorns, West Bromwich.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  984:
+    stadion: The Hawthorns
+    lat: 52.5090
+    lon: -1.9640
+  # Manchester United — Old Trafford, Manchester.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  985:
+    stadion: Old Trafford
+    lat: 53.4631
+    lon: -2.2913
+  # AFC Bournemouth — Vitality Stadium, Bournemouth.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  989:
+    stadion: Vitality Stadium
+    lat: 50.7352
+    lon: -1.8384
+  # Leicester City — King Power Stadium, Leicester.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1003:
+    stadion: King Power Stadium
+    lat: 52.6204
+    lon: -1.1422
+  # Watford FC — Vicarage Road, Watford.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1010:
+    stadion: Vicarage Road
+    lat: 51.6499
+    lon: -0.4015
+  # Luton Town — Kenilworth Road, Luton.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1031:
+    stadion: Kenilworth Road
+    lat: 51.8842
+    lon: -0.4316
+  # Reading FC — Select Car Leasing Stadium (Madejski), Reading.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1032:
+    stadion: Select Car Leasing Stadium
+    lat: 51.4222
+    lon: -0.9828
+  # Queens Park Rangers — Loftus Road, London-Shepherd's Bush.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1039:
+    stadion: Loftus Road Stadium
+    lat: 51.5093
+    lon: -0.2321
+  # Wigan Athletic — DW Stadium, Wigan.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1071:
+    stadion: DW Stadium
+    lat: 53.5477
+    lon: -2.6540
+  # Huddersfield Town — John Smith's Stadium, Huddersfield.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1110:
+    stadion: John Smith's Stadium
+    lat: 53.6543
+    lon: -1.7683
+  # Norwich City — Carrow Road, Norwich.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1123:
+    stadion: Carrow Road
+    lat: 52.6221
+    lon: 1.3092
+  # Burnley FC — Turf Moor, Burnley.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1132:
+    stadion: Turf Moor
+    lat: 53.7890
+    lon: -2.2302
+  # Brentford FC — Gtech Community Stadium, London-Brentford.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1148:
+    stadion: Gtech Community Stadium
+    lat: 51.4907
+    lon: -0.2889
+  # Brighton & Hove Albion — AMEX Stadium, Falmer bei Brighton.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1237:
+    stadion: AMEX Stadium
+    lat: 50.8616
+    lon: -0.0837
+  # Swansea City — Swansea.com Stadium, Swansea.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2288:
+    stadion: Swansea.com Stadium
+    lat: 51.6428
+    lon: -3.9347
+  # Hull City — MKM Stadium, Kingston upon Hull.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3008:
+    stadion: MKM Stadium
+    lat: 53.7466
+    lon: -0.3676
+
+  # ---------------------------------------------------------------
+  # ES1 — LaLiga
+  # ---------------------------------------------------------------
+  # Atlético de Madrid — Riyadh Air Metropolitano, Madrid-San Blas.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  13:
+    stadion: Riyadh Air Metropolitano
+    lat: 40.4362
+    lon: -3.5995
+  # FC Barcelona — Spotify Camp Nou, Barcelona-Les Corts.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  131:
+    stadion: Spotify Camp Nou
+    lat: 41.3809
+    lon: 2.1228
+  # Real Zaragoza — La Romareda, Zaragoza.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  142:
+    stadion: La Romareda
+    lat: 41.6367
+    lon: -0.9019
+  # Real Betis Balompié — Estadio La Cartuja, Sevilla (Interimsheimat).
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  150:
+    stadion: La Cartuja
+    lat: 37.4184
+    lon: -5.9957
+  # RCD Mallorca — Son Moix, Palma de Mallorca.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  237:
+    stadion: Mallorca Son Moix
+    lat: 39.5896
+    lon: 2.6300
+  # CA Osasuna — El Sadar, Pamplona.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  331:
+    stadion: El Sadar
+    lat: 42.7967
+    lon: -1.6367
+  # Real Valladolid CF — José Zorrilla, Valladolid.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  366:
+    stadion: José Zorrilla
+    lat: 41.6444
+    lon: -4.7614
+  # Rayo Vallecano — Estadio de Vallecas, Madrid-Vallecas.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  367:
+    stadion: Estadio de Vallecas
+    lat: 40.3919
+    lon: -3.6589
+  # Sevilla FC — Ramón Sánchez-Pizjuán, Sevilla-Nervión.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  368:
+    stadion: Ramón Sánchez-Pizjuán
+    lat: 37.3841
+    lon: -5.9705
+  # Real Madrid — Santiago Bernabéu, Madrid-Chamartín.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  418:
+    stadion: Santiago Bernabéu
+    lat: 40.4531
+    lon: -3.6883
+  # UD Las Palmas — Estadio de Gran Canaria, Las Palmas.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  472:
+    stadion: Estadio de Gran Canaria
+    lat: 28.1004
+    lon: -15.4567
+  # Athletic Bilbao — San Mamés, Bilbao.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  621:
+    stadion: San Mamés
+    lat: 43.2641
+    lon: -2.9494
+  # Real Sociedad — Reale Arena (Anoeta), San Sebastián.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  681:
+    stadion: Anoeta
+    lat: 43.3014
+    lon: -1.9736
+  # RCD Espanyol Barcelona — RCDE Stadium, Cornellà-El Prat.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  714:
+    stadion: RCDE Stadium
+    lat: 41.3479
+    lon: 2.0757
+  # Deportivo de La Coruña — Abanca Riazor, A Coruña.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  897:
+    stadion: Abanca Riazor
+    lat: 43.3687
+    lon: -8.4177
+  # Celta de Vigo — Abanca Balaídos, Vigo.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  940:
+    stadion: Abanca Balaídos
+    lat: 42.2118
+    lon: -8.7397
+  # Córdoba CF — Nuevo Arcángel, Córdoba.
+  # Quelle: Stadtlage Córdoba (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  993:
+    stadion: Nuevo Arcángel
+    lat: 37.8760
+    lon: -4.7616
+  # Valencia CF — Mestalla, Valencia.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1049:
+    stadion: Mestalla
+    lat: 39.4745
+    lon: -0.3582
+  # Villarreal CF — Estadio de la Cerámica, Villarreal.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1050:
+    stadion: La Cerámica
+    lat: 39.9440
+    lon: -0.1035
+  # Málaga CF — La Rosaleda, Málaga.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1084:
+    stadion: La Rosaleda
+    lat: 36.7340
+    lon: -4.4268
+  # Deportivo Alavés — Mendizorroza, Vitoria-Gasteiz.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1108:
+    stadion: Mendizorroza
+    lat: 42.8371
+    lon: -2.6880
+  # CD Leganés — Ontime Butarque, Leganés.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1244:
+    stadion: Ontime Butarque
+    lat: 40.3403
+    lon: -3.7607
+  # Elche CF — Manuel Martínez Valero, Elche.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1531:
+    stadion: Manuel Martínez Valero
+    lat: 38.2669
+    lon: -0.6612
+  # SD Eibar — Ipurua, Eibar.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1533:
+    stadion: Ipurua
+    lat: 43.1817
+    lon: -2.4757
+  # Sporting Gijón — El Molinón, Gijón.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2448:
+    stadion: El Molinón
+    lat: 43.5361
+    lon: -5.6374
+  # Real Oviedo — Carlos Tartiere, Oviedo.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2497:
+    stadion: Carlos Tartiere
+    lat: 43.3603
+    lon: -5.8672
+  # Cádiz CF — Nuevo Mirandilla, Cádiz.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2687:
+    stadion: Nuevo Mirandilla
+    lat: 36.5027
+    lon: -6.2733
+  # UD Almería — Power Horse Stadium (Juegos Mediterráneos), Almería.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3302:
+    stadion: Power Horse Stadium
+    lat: 36.8400
+    lon: -2.4353
+  # Levante UD — Ciutat de València, Valencia.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3368:
+    stadion: Ciutat de València
+    lat: 39.4949
+    lon: -0.3634
+  # Getafe CF — Coliseum, Getafe.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3709:
+    stadion: Coliseum
+    lat: 40.3256
+    lon: -3.7147
+  # SD Huesca — El Alcoraz, Huesca.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  5358:
+    stadion: El Alcoraz
+    lat: 42.1329
+    lon: -0.4158
+  # Girona FC — Montilivi, Girona.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  12321:
+    stadion: Montilivi
+    lat: 41.9613
+    lon: 2.8286
+  # Granada CF — Nuevo Los Cármenes, Granada.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  16795:
+    stadion: Nuevo Los Cármenes
+    lat: 37.1530
+    lon: -3.5958
+
+  # ---------------------------------------------------------------
+  # IT1 — Serie A
+  # ---------------------------------------------------------------
+  # AC Milan — Giuseppe Meazza (San Siro), Mailand.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  5:
+    stadion: Giuseppe Meazza
+    lat: 45.4781
+    lon: 9.1240
+  # AS Roma — Stadio Olimpico, Rom.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  12:
+    stadion: Olimpico di Roma
+    lat: 41.9339
+    lon: 12.4547
+  # Brescia Calcio — Mario Rigamonti, Brescia.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  19:
+    stadion: Mario Rigamonti
+    lat: 45.5484
+    lon: 10.2317
+  # Inter Milan — Giuseppe Meazza (San Siro), Mailand.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  46:
+    stadion: Giuseppe Meazza
+    lat: 45.4781
+    lon: 9.1240
+  # Parma Calcio 1913 — Ennio Tardini, Parma.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  130:
+    stadion: Ennio Tardini
+    lat: 44.7950
+    lon: 10.3383
+  # Genoa CFC — Luigi Ferraris (Marassi), Genua.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  252:
+    stadion: Luigi Ferraris
+    lat: 44.4165
+    lon: 8.9525
+  # Hellas Verona — Marcantonio Bentegodi, Verona.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  276:
+    stadion: Marcantonio Bentegodi
+    lat: 45.4353
+    lon: 10.9686
+  # US Salernitana 1919 — Arechi, Salerno.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  380:
+    stadion: Arechi
+    lat: 40.6459
+    lon: 14.8244
+  # Lazio Rom — Stadio Olimpico, Rom.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  398:
+    stadion: Olimpico di Roma
+    lat: 41.9339
+    lon: 12.4547
+  # Udinese Calcio — Bluenergy Stadium (Friuli), Udine.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  410:
+    stadion: Bluenergy Stadium
+    lat: 46.0816
+    lon: 13.2001
+  # Torino FC — Olimpico Grande Torino, Turin.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  416:
+    stadion: Olimpico Grande Torino
+    lat: 45.0419
+    lon: 7.6501
+  # ACF Fiorentina — Artemio Franchi, Florenz.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  430:
+    stadion: Artemio Franchi
+    lat: 43.7808
+    lon: 11.2823
+  # Palermo FC — Renzo Barbera, Palermo.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  458:
+    stadion: Renzo Barbera
+    lat: 38.1525
+    lon: 13.3428
+  # Juventus FC — Allianz Stadium, Turin.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  506:
+    stadion: Allianz Stadium
+    lat: 45.1096
+    lon: 7.6413
+  # Venezia FC — Pier Luigi Penzo, Venedig.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  607:
+    stadion: Pier Luigi Penzo
+    lat: 45.4286
+    lon: 12.3636
+  # FC Empoli — Carlo Castellani, Empoli.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  749:
+    stadion: Carlo Castellani
+    lat: 43.7264
+    lon: 10.9552
+  # Atalanta BC — New Balance Arena (Gewiss), Bergamo.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  800:
+    stadion: New Balance Arena
+    lat: 45.7089
+    lon: 9.6808
+  # Chievo Verona — Marcantonio Bentegodi, Verona.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  862:
+    stadion: Marcantonio Bentegodi
+    lat: 45.4353
+    lon: 10.9686
+  # US Lecce — Via del Mare (Ettore Giardiniero), Lecce.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1005:
+    stadion: Ettore Giardiniero
+    lat: 40.3652
+    lon: 18.2090
+  # Bologna FC 1909 — Renato Dall'Ara, Bologna.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1025:
+    stadion: Renato Dall'Ara
+    lat: 44.4922
+    lon: 11.3098
+  # UC Sampdoria — Luigi Ferraris (Marassi), Genua.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1038:
+    stadion: Luigi Ferraris
+    lat: 44.4165
+    lon: 8.9525
+  # Como 1907 — Giuseppe Sinigaglia, Como.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1047:
+    stadion: Giuseppe Sinigaglia
+    lat: 45.8140
+    lon: 9.0725
+  # US Livorno 1915 — Armando Picchi, Livorno.
+  # Quelle: Stadtlage Livorno (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  1210:
+    stadion: Armando Picchi
+    lat: 43.5289
+    lon: 10.3268
+  # Siena FC — Artemio Franchi (Siena), Siena.
+  # Quelle: Stadtlage Siena (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  1387:
+    stadion: Artemio Franchi Siena
+    lat: 43.3221
+    lon: 11.3244
+  # Cagliari Calcio — Unipol Domus, Cagliari.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1390:
+    stadion: Unipol Domus
+    lat: 39.1996
+    lon: 9.1373
+  # Cesena FC — Orogel Stadium - Dino Manuzzi, Cesena.
+  # Quelle: Stadtlage Cesena (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  1429:
+    stadion: Orogel Stadium - Dino Manuzzi
+    lat: 44.1420
+    lon: 12.2620
+  # Catania FC — Angelo Massimino (Cibali), Catania.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1627:
+    stadion: Angelo Massimino
+    lat: 37.5163
+    lon: 15.0670
+  # US Cremonese — Giovanni Zini, Cremona.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2239:
+    stadion: Giovanni Zini
+    lat: 45.1401
+    lon: 10.0341
+  # SPAL — Paolo Mazza, Ferrara.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2722:
+    stadion: Paolo Mazza
+    lat: 44.8420
+    lon: 11.6086
+  # AC Monza — U-Power Stadium (Brianteo), Monza.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2919:
+    stadion: Brianteo
+    lat: 45.5828
+    lon: 9.3080
+  # Delfino Pescara 1936 — Adriatico, Pescara.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2921:
+    stadion: Adriatico
+    lat: 42.4571
+    lon: 14.2251
+  # Spezia Calcio — Alberto Picco, La Spezia.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3522:
+    stadion: Alberto Picco
+    lat: 44.1022
+    lon: 9.8085
+  # FC Crotone — Ezio Scida, Crotone.
+  # Quelle: Stadtlage Crotone (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  4083:
+    stadion: Ezio Scida
+    lat: 39.0854
+    lon: 17.1156
+  # AC Carpi — Sandro Cabassi, Carpi.
+  # Quelle: Stadtlage Carpi (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  4102:
+    stadion: Sandro Cabassi
+    lat: 44.7826
+    lon: 10.8846
+  # Benevento Calcio — Ciro Vigorito, Benevento.
+  # Quelle: Stadtlage Benevento (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  4171:
+    stadion: Ciro Vigorito
+    lat: 41.1256
+    lon: 14.7811
+  # Pisa Sporting Club — Cetilar Arena (Arena Garibaldi), Pisa.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  4172:
+    stadion: Cetilar Arena
+    lat: 43.7266
+    lon: 10.3985
+  # SSC Napoli — Diego Armando Maradona, Neapel-Fuorigrotta.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  6195:
+    stadion: Diego Armando Maradona
+    lat: 40.8280
+    lon: 14.1930
+  # US Sassuolo — Mapei Stadium - Città del Tricolore, Reggio Emilia.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  6574:
+    stadion: Mapei Stadium
+    lat: 44.7150
+    lon: 10.6493
+  # Frosinone Calcio — Benito Stirpe, Frosinone.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  8970:
+    stadion: Benito Stirpe
+    lat: 41.6343
+    lon: 13.3568
+
+  # ---------------------------------------------------------------
+  # FR1 — Ligue 1
+  # ---------------------------------------------------------------
+  # FC Girondins Bordeaux — Matmut Atlantique, Bordeaux.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  40:
+    stadion: Matmut Atlantique
+    lat: 44.8975
+    lon: -0.5616
+  # AS Monaco — Stade Louis-II, Monaco/Fontvieille.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  162:
+    stadion: Stade Louis-II
+    lat: 43.7276
+    lon: 7.4154
+  # Olympique Marseille — Orange Vélodrome, Marseille.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  244:
+    stadion: Orange Vélodrome
+    lat: 43.2696
+    lon: 5.3959
+  # Stade Rennais FC — Roazhon Park, Rennes.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  273:
+    stadion: Roazhon Park
+    lat: 48.1075
+    lon: -1.7127
+  # AJ Auxerre — Stade de l'Abbé-Deschamps, Auxerre.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  290:
+    stadion: Stade de l'Abbé-Deschamps
+    lat: 47.7867
+    lon: 3.5895
+  # FC Metz — Stade Saint-Symphorien, Metz/Longeville-lès-Metz.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  347:
+    stadion: Stade Saint-Symphorien
+    lat: 49.1097
+    lon: 6.1595
+  # FC Toulouse — Stadium de Toulouse, Toulouse.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  415:
+    stadion: Stadium Municipal
+    lat: 43.5833
+    lon: 1.4340
+  # OGC Nice — Allianz Riviera, Nizza.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  417:
+    stadion: Allianz Riviera
+    lat: 43.7053
+    lon: 7.1926
+  # Paris Saint-Germain — Parc des Princes, Paris.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  583:
+    stadion: Parc des Princes
+    lat: 48.8414
+    lon: 2.2530
+  # SC Bastia — Stade Armand-Cesari, Furiani bei Bastia.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  595:
+    stadion: Stade Armand-Cesari
+    lat: 42.6519
+    lon: 9.4437
+  # AS Saint-Étienne — Stade Geoffroy-Guichard, Saint-Étienne.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  618:
+    stadion: Stade Geoffroy-Guichard
+    lat: 45.4609
+    lon: 4.3903
+  # RC Strasbourg Alsace — Stade de la Meinau, Strassburg.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  667:
+    stadion: Stade de la Meinau
+    lat: 48.5600
+    lon: 7.7550
+  # Le Havre AC — Stade Océane, Le Havre.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  738:
+    stadion: Stade Océane
+    lat: 49.4989
+    lon: 0.1699
+  # FC Sochaux-Montbéliard — Stade Auguste-Bonal, Montbéliard.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  750:
+    stadion: Stade Auguste-Bonal
+    lat: 47.5122
+    lon: 6.8114
+  # RC Lens — Stade Bollaert-Delelis, Lens.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  826:
+    stadion: Stade Bollaert-Delelis
+    lat: 50.4328
+    lon: 2.8150
+  # EA Guingamp — Stade du Roudourou, Guingamp.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  855:
+    stadion: Stade du Roudourou
+    lat: 48.5665
+    lon: -3.1645
+  # Montpellier HSC — Stade de la Mosson, Montpellier.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  969:
+    stadion: Stade de la Mosson
+    lat: 43.6222
+    lon: 3.8122
+  # FC Nantes — Stade de la Beaujoire, Nantes.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  995:
+    stadion: Stade de la Beaujoire
+    lat: 47.2560
+    lon: -1.5246
+  # Olympique Lyon — Groupama Stadium, Décines-Charpieu bei Lyon.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1041:
+    stadion: Groupama Stadium
+    lat: 45.7653
+    lon: 4.9822
+  # LOSC Lille — Decathlon Arena - Stade Pierre-Mauroy, Villeneuve-d'Ascq.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1082:
+    stadion: Stade Pierre-Mauroy
+    lat: 50.6120
+    lon: 3.1305
+  # ESTAC Troyes — Stade de l'Aube, Troyes.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1095:
+    stadion: Stade de l'Aube
+    lat: 48.3075
+    lon: 4.0985
+  # AC Ajaccio — Stade François-Coty, Ajaccio.
+  # Quelle: Stadtlage Ajaccio (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  1147:
+    stadion: Stade François-Coty
+    lat: 41.9310
+    lon: 8.7768
+  # FC Lorient — Stade du Moustoir, Lorient.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1158:
+    stadion: Stade du Moustoir
+    lat: 47.7487
+    lon: -3.3690
+  # AS Nancy-Lorraine — Stade Marcel-Picot, Tomblaine bei Nancy.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1159:
+    stadion: Stade Marcel-Picot
+    lat: 48.6955
+    lon: 6.2107
+  # Nîmes Olympique — Stade des Antonins, Nîmes.
+  # Quelle: Stadtlage Nîmes (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  1160:
+    stadion: Stade des Antonins
+    lat: 43.8367
+    lon: 4.3601
+  # SM Caen — Stade Michel-d'Ornano, Caen.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1162:
+    stadion: Stade Michel-d'Ornano
+    lat: 49.1794
+    lon: -0.3966
+  # Amiens SC — Stade Crédit Agricole la Licorne, Amiens.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1416:
+    stadion: Stade de la Licorne
+    lat: 49.8945
+    lon: 2.2631
+  # Angers SCO — Stade Raymond-Kopa, Angers.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1420:
+    stadion: Stade Raymond-Kopa
+    lat: 47.4604
+    lon: -0.5307
+  # Stade Reims — Stade Auguste-Delaune, Reims.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1421:
+    stadion: Stade Auguste-Delaune
+    lat: 49.2465
+    lon: 4.0250
+  # Valenciennes FC — Stade du Hainaut, Valenciennes.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  1423:
+    stadion: Stade du Hainaut
+    lat: 50.3486
+    lon: 3.5326
+  # Dijon FCO — Stade Gaston-Gérard, Dijon.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  2969:
+    stadion: Stade Gaston-Gérard
+    lat: 47.3245
+    lon: 5.0683
+  # Clermont Foot 63 — Stade Gabriel-Montpied, Clermont-Ferrand.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3524:
+    stadion: Stade Gabriel-Montpied
+    lat: 45.8158
+    lon: 3.1216
+  # GFC Ajaccio — Stade Ange-Casanova, Ajaccio/Mezzavia.
+  # Quelle: Stadtlage Ajaccio (Stadtgenauigkeit reicht fuer das Wetter-Grid).
+  3558:
+    stadion: Stade Ange-Casanova
+    lat: 41.9390
+    lon: 8.7500
+  # Stade Brestois 29 — Stade Francis-Le Blé, Brest.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  3911:
+    stadion: Stade Francis-Le Blé
+    lat: 48.4029
+    lon: -4.4615
+  # Paris FC — Stade Jean Bouin, Paris.
+  # Quelle: allgemein bekannter Stadionstandort (Wikipedia/OpenStreetMap).
+  10004:
+    stadion: Stade Jean Bouin
+    lat: 48.8430
+    lon: 2.2527
+  # Thonon Évian Grand Genève FC — Stade Camille Fournier, Évian-les-Bains
+  # (TM-stadium_name; die Ligue-1-Heimspiele fanden historisch in Annecy
+  # statt — fuer das Wetter-Grid liegt beides im selben Alpenraum).
+  # Quelle: Stadtlage Évian-les-Bains (Stadtgenauigkeit reicht).
+  14171:
+    stadion: Stade Camille Fournier
+    lat: 46.4008
+    lon: 6.5877

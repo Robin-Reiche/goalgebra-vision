@@ -514,7 +514,7 @@ def test_momentum_reihe_mit_tor_markern_und_herkunft(isolated_data_dir):
 
 def test_momentum_nur_quell_reihe_ohne_events(isolated_data_dir):
     """Spiel ohne Event-Zeilen, aber mit graph-Reihe: quelle sofascore,
-    Marker leer, Timeline bleibt Absence."""
+    Marker leer (keine Events als Basis), Timeline bleibt Absence."""
     _activate(isolated_data_dir)
     data = _detail(8106).json()["data"]
     momentum = data["momentum"]
@@ -522,6 +522,42 @@ def test_momentum_nur_quell_reihe_ohne_events(isolated_data_dir):
     assert momentum["tore"] == []
     assert [p["minute"] for p in momentum["punkte"]] == [1.0, 90.5]
     assert data["timeline"]["absence"]["code"] == "not_covered"
+
+
+def test_momentum_quell_reihe_traegt_tor_marker_geklemmt(isolated_data_dir):
+    """Quell-Reihe (sofascore) MIT Events: die Tor-Marker kommen auf der
+    flachen Minute (Periode 1 bei 45 gedeckelt plus Zusatz) und werden in
+    die Minuten-Domain der Reihe geklemmt — die Dezimal-Achse der Quelle
+    macht das zur bewussten Naeherung, nie zur Unterdrueckung."""
+    import duckdb
+
+    _activate(isolated_data_dir)
+    con = duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+    try:
+        # 1001 bekommt eine Quell-Reihe, deren Domain (1..46.5) das
+        # 45+2-Tor (flach 47) und das 88er-Tor abschneidet: beide Marker
+        # muessen auf die Domain-Grenze 46.5 geklemmt werden.
+        con.execute("DELETE FROM stats.game_momentum WHERE game_id = 1001")
+        con.execute(
+            "INSERT INTO stats.game_momentum VALUES "
+            "(1001, 1, 5, 'sofascore'), "
+            "(1001, 45.5, 20, 'sofascore'), "
+            "(1001, 46.5, -10, 'sofascore')"
+        )
+    finally:
+        con.close()
+    momentum = _detail(1001).json()["data"]["momentum"]
+    assert momentum["quelle"] == "sofascore"
+    assert momentum["tore"] == [
+        {"minute": 46.5, "heim": True, "spieler_name": "Harry Kane"},
+        {"minute": 46.5, "heim": False, "spieler_name": None},
+    ]
+    # Plausibilitaet: jeder Marker liegt in der Minuten-Domain der Reihe.
+    minuten = [p["minute"] for p in momentum["punkte"]]
+    for tor in momentum["tore"]:
+        assert min(minuten) <= tor["minute"] <= max(minuten)
 
 
 def test_spiel_ohne_momentum_basis_ist_null(isolated_data_dir):

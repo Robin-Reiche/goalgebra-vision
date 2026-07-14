@@ -18,6 +18,7 @@ from squadvector_pipeline.snapshot.match_stats import (
     SOFASCORE_API,
     FetchFehler,
     _TargetGame,
+    event_start_timestamp,
     load_teamname_replacements,
     match_event,
     parse_statistics_rows,
@@ -84,7 +85,11 @@ STATS_PAYLOAD = {
     ]
 }
 
-CONFIG = {"request_budget": 40, "fuzzy_threshold": 0.80}
+CONFIG = {
+    "request_budget": 40,
+    "fuzzy_threshold": 0.80,
+    "tournaments": {"L1": 35, "GB1": 17},
+}
 
 GAME = [
     1001, "L1", 2025, "33. Matchday", "2026-05-09",
@@ -238,7 +243,7 @@ def test_budget_erschoepft_laesst_restspiele_offen(tmp_path, caplog):
     db = _staging_db(tmp_path, [GAME])
     summary = _run(
         db, tmp_path / "data", _happy_fetcher(),
-        config={"request_budget": 2, "fuzzy_threshold": 0.80},
+        config={**CONFIG, "request_budget": 2},
     )
     assert summary["requests"] == 2
     assert summary["budget_offen"] == 1
@@ -253,7 +258,7 @@ def test_budget_zaehlt_nur_netz_requests(tmp_path):
     _run(_staging_db(tmp_path / "lauf1", [GAME]), data_dir, _happy_fetcher())
     summary = _run(
         _staging_db(tmp_path / "lauf2", [GAME]), data_dir, _Fetcher({}),
-        config={"request_budget": 0, "fuzzy_threshold": 0.80},
+        config={**CONFIG, "request_budget": 0},
     )
     assert summary["zeilen"] == 3
     assert summary["requests"] == 0
@@ -449,13 +454,37 @@ def test_load_teamname_replacements_kaputte_datei_bricht_ab(tmp_path):
         load_teamname_replacements(path)
 
 
+_TOURNAMENTS = {"L1": 35}
+
+
 @pytest.mark.parametrize(
     "section, fehler",
     [
         ({}, "Abschnitt 'match_stats'"),
-        ({"match_stats": {"request_budget": -1, "fuzzy_threshold": 0.8}}, "Ganzzahl >= 0"),
-        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 1.5}}, "zwischen 0 und 1"),
-        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8, "x": 1}}, "unbekannt"),
+        ({"match_stats": {"request_budget": -1, "fuzzy_threshold": 0.8,
+                          "tournaments": _TOURNAMENTS}}, "Ganzzahl >= 0"),
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 1.5,
+                          "tournaments": _TOURNAMENTS}}, "zwischen 0 und 1"),
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8,
+                          "tournaments": _TOURNAMENTS, "x": 1}}, "unbekannt"),
+        # Kuratiertes Turnier-Mapping (Datenparitaet 2026-07-13): Pflicht,
+        # nicht leer, positive Ganzzahl-IDs, Codes im Register-Scope.
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8}},
+         "tournaments muss ein nicht-leeres Mapping"),
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8,
+                          "tournaments": {}}},
+         "tournaments muss ein nicht-leeres Mapping"),
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8,
+                          "tournaments": {"L1": 0}}}, "positive"),
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8,
+                          "tournaments": {"L1": "35"}}}, "positive"),
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8,
+                          "tournaments": {5: 35}}}, "kein"),
+        # Tippfehler-Schutz: Codes ausserhalb des Register-Scopes.
+        ({"match_stats": {"request_budget": 40, "fuzzy_threshold": 0.8,
+                          "tournaments": {"XX9": 35}},
+          "mapping": {"register": {"competitions": ["L1", "GB1"]}}},
+         "ausserhalb von mapping.register.competitions"),
     ],
 )
 def test_validate_match_stats_config_deutsche_fehler(section, fehler):
@@ -463,7 +492,7 @@ def test_validate_match_stats_config_deutsche_fehler(section, fehler):
         validate_match_stats_config(section)
 
 
-def test_ohne_kickoff_spiele_kein_request(tmp_path, caplog):
+def test_leerer_bestand_kein_request(tmp_path, caplog):
     """Leerer Bestand: der Schritt legt nur die Tabelle an und holt nichts."""
     db = _staging_db(tmp_path, [])
     fetcher = _Fetcher({})
@@ -471,6 +500,111 @@ def test_ohne_kickoff_spiele_kein_request(tmp_path, caplog):
     assert fetcher.calls == []
     assert summary["spiele_kandidaten"] == 0
     assert _stats_rows(db) == []
+
+
+def _kickoff_utc(db, game_id):
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        return con.execute(
+            "SELECT kickoff_utc FROM core.game WHERE game_id = ?", [game_id]
+        ).fetchone()[0]
+    finally:
+        con.close()
+
+
+def test_spiel_ohne_kickoff_wird_gezielt_und_backfillt(tmp_path):
+    """Datenparitaet 2026-07-13: kickoff_utc ist kein Filter mehr — das
+    Spiel bekommt Statistik UND die Anstosszeit aus dem startTimestamp
+    (UTC) nachgetragen."""
+    game = list(GAME)
+    game[7] = None  # kickoff_utc NULL
+    db = _staging_db(tmp_path, [game])
+    summary = _run(db, tmp_path / "data", _happy_fetcher())
+    assert summary["spiele_mit_statistik"] == 1
+    assert summary["kickoff_backfill"] == 1
+    assert _kickoff_utc(db, 1001) == datetime(2026, 5, 9, 13, 30)
+
+
+def test_backfill_ueberschreibt_nie_vorhandene_kickoffs(tmp_path):
+    """ESPN bleibt Primaerquelle: ein Spiel MIT kickoff_utc behaelt seinen
+    Wert, auch wenn der Sofascore-startTimestamp abweicht."""
+    events = {"events": [_event(start=START_TS + 7200)]}  # 15:30 statt 13:30
+    db = _staging_db(tmp_path, [GAME])
+    fetcher = _Fetcher(
+        {SEASONS_URL: SEASONS_PAYLOAD, EVENTS_URL: events, STATS_URL: STATS_PAYLOAD}
+    )
+    summary = _run(db, tmp_path / "data", fetcher)
+    assert summary["spiele_mit_statistik"] == 1
+    assert summary["kickoff_backfill"] == 0
+    assert _kickoff_utc(db, 1001) == datetime(2026, 5, 9, 13, 30)
+
+
+def test_backfill_plausibilitaets_guard_gegen_unfug_timestamps(tmp_path):
+    """Unfug-startTimestamp (Epoch ausserhalb 1990..2100): das Event faellt
+    schon beim Datums-Match durch — kein Match, kein Backfill, kickoff_utc
+    bleibt NULL (nie eine geratene Anstosszeit)."""
+    game = list(GAME)
+    game[7] = None
+    events = {"events": [_event(start=2**40)]}  # weit nach 2100
+    db = _staging_db(tmp_path, [game])
+    fetcher = _Fetcher({SEASONS_URL: SEASONS_PAYLOAD, EVENTS_URL: events})
+    summary = _run(db, tmp_path / "data", fetcher)
+    assert summary["unzuordenbar"] == 1
+    assert summary["kickoff_backfill"] == 0
+    assert _kickoff_utc(db, 1001) is None
+
+
+def test_event_start_timestamp_guard():
+    """Backfill-Guard: nur plausible Epoch-Sekunden (1990..2100), nie Bool
+    oder Unfug — sonst None."""
+    assert event_start_timestamp({"startTimestamp": START_TS}) == START_TS
+    assert event_start_timestamp({"startTimestamp": float(START_TS)}) == START_TS
+    assert event_start_timestamp({"startTimestamp": True}) is None
+    assert event_start_timestamp({"startTimestamp": 2**40}) is None
+    assert event_start_timestamp({"startTimestamp": -5}) is None
+    assert event_start_timestamp({"startTimestamp": "bald"}) is None
+    assert event_start_timestamp({}) is None
+
+
+GB_SEASONS_URL = f"{SOFASCORE_API}/unique-tournament/17/seasons"
+GB_EVENTS_URL = f"{SOFASCORE_API}/unique-tournament/17/season/88888/events/round/38"
+GB_STATS_URL = f"{SOFASCORE_API}/event/222/statistics"
+
+
+def test_multi_tournament_discovery_iteriert_alle_ligen(tmp_path):
+    """Zwei Ligen im Bestand: die Discovery laeuft je konfiguriertem
+    Turnier (eigene seasons/events-Abrufe), juengste Spiele zuerst — das
+    Premier-League-Spiel vom 24.05. loest die ersten Requests aus."""
+    gb_start = int(datetime(2026, 5, 24, 15, 0, tzinfo=timezone.utc).timestamp())
+    gb_game = [
+        3001, "GB1", 2025, "38. Matchday", "2026-05-24",
+        "Arsenal FC", "Chelsea FC", None,
+    ]
+    db = _staging_db(tmp_path, [GAME, gb_game])
+    fetcher = _Fetcher(
+        {
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            STATS_URL: STATS_PAYLOAD,
+            GB_SEASONS_URL: {
+                "seasons": [
+                    {"name": "Premier League 25/26", "year": "25/26", "id": 88888}
+                ]
+            },
+            GB_EVENTS_URL: {
+                "events": [
+                    _event(event_id=222, start=gb_start,
+                           home="Arsenal FC", away="Chelsea FC")
+                ]
+            },
+            GB_STATS_URL: STATS_PAYLOAD,
+        }
+    )
+    summary = _run(db, tmp_path / "data", fetcher)
+    assert summary["spiele_mit_statistik"] == 2
+    assert summary["kickoff_backfill"] == 1  # nur das GB1-Spiel ohne kickoff
+    assert fetcher.calls[0] == GB_SEASONS_URL  # juengstes Spiel zuerst
+    assert _kickoff_utc(db, 3001) == datetime(2026, 5, 24, 15, 0)
 
 
 def test_cache_dateien_sind_rohes_json(tmp_path):

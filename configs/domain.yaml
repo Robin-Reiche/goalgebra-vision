@@ -68,34 +68,55 @@ competitions:
   display_names:
     ES1: LaLiga
 
-# Match-Statistiken (Story 2.3): Sofascore-Ingest im Build-Schritt.
+# Match-Statistiken (Story 2.3, Datenparitaet 2026-07-13): Sofascore-Ingest
+# im Build-Schritt fuer alle Register-Ligen mit Sofascore-Turnier-ID.
+# tournaments ist das kuratierte Mapping Wettbewerbs-Code ->
+# uniqueTournament-ID (Katalog: EN-Turnierliste, IDs 2026-07-13 live gegen
+# die seasons-Endpoints verifiziert); L2/L3 sind im Dataset nicht enthalten
+# (offenes soccerdata-Issue #820) und bleiben ohne Statistik-Quelle.
 # request_budget deckelt die echten Netz-Requests je Build-Lauf (Discovery
 # plus Statistik-Abrufe; Gecachtes unter DATA_DIR/raw/sofascore/ ist gratis).
-# Der Backfill laeuft inkrementell ueber Builds, juengste beendete
-# Kickoff-Spiele zuerst. fuzzy_threshold ist die Mindest-Aehnlichkeit [0,1]
-# des Datum+Team-Namens-Joins (rapidfuzz, beide Teamnamen muessen sie
+# Backfill-Phase: 400 Requests bei 1 s Throttle verlaengern den Build um bis
+# zu ~7 Minuten je Sofascore-Phase (~13 Minuten fuer beide zusammen), solange
+# der Cache kalt ist; danach kostet der Bestand 0 Requests. Der Backfill
+# laeuft inkrementell ueber Builds, juengste beendete Spiele zuerst.
+# fuzzy_threshold ist die Mindest-Aehnlichkeit [0,1] des
+# Datum+Team-Namens-Joins (rapidfuzz, beide Teamnamen muessen sie
 # erreichen); darunter bleibt das Spiel ohne Statistik, nie falsch zugeordnet.
 match_stats:
-  request_budget: 40
+  request_budget: 400
   fuzzy_threshold: 0.80
+  tournaments:
+    L1: 35   # Bundesliga
+    GB1: 17  # Premier League
+    ES1: 8   # LaLiga
+    IT1: 23  # Serie A
+    FR1: 34  # Ligue 1
 
 # Event-Timeline (Story 2.4): TM-game_events als Massenbasis (cache-first,
-# 1 Download), Sofascore-incidents als Anreicherung je gemapptem Spiel plus
-# graph-Fallback fuer Spiele ohne Events. request_budget deckelt die echten
-# Netz-Requests je Build-Lauf (Discovery, incidents, graph; Gecachtes ist
-# gratis), der Backfill laeuft inkrementell ueber Builds. Die Join-Schwelle
-# der Event-Zuordnung ist match_stats.fuzzy_threshold (dieselbe Zuordnung).
+# 1 Download), Sofascore-incidents als Anreicherung je gemapptem Spiel;
+# der Sofascore-graph ist die Momentum-Primaerquelle je gemapptem Spiel
+# (Produktentscheidung 2026-07-12). request_budget deckelt die echten
+# Netz-Requests je Build-Lauf (Discovery, graph, incidents; Gecachtes ist
+# gratis), der Backfill laeuft inkrementell ueber Builds (400 Requests bei
+# 1 s Throttle: bis zu ~7 Minuten je Build, solange der Cache kalt ist).
+# Die Turnier-IDs und die Join-Schwelle der Event-Zuordnung kommen aus
+# match_stats (tournaments bzw. fuzzy_threshold, dieselbe Zuordnung).
 game_events:
-  request_budget: 40
+  request_budget: 400
 
-# Momentum (Story 2.4): eigene Event-Berechnung je Spielminute — gewichtete
-# Events im rueckblickenden Fenster (fenster_minuten), Differenz Heim minus
-# Auswaerts, gleitend geglaettet (glaettung_minuten, muss ungerade sein:
-# zentriertes Fenster), fest gegen das Tor-Gewicht normalisiert (ein Tor im
-# Fenster = fester Ausschlag, Werte dadurch ueber Spiele hinweg
-# vergleichbar) und auf -100..100 gekappt (positiv = Heim). Gewichte je
-# Ereignistyp: Tor stark, Karte zaehlt fuer das Gegenteam (sie belastet
-# das eigene), Wechsel schwach; mindestens ein Gewicht muss > 0 sein.
+# Momentum (Story 2.4): Parameter der EIGENEN Event-Berechnung. Seit der
+# Produktentscheidung 2026-07-12 ist der Sofascore-graph die Primaerquelle
+# je gemapptem Spiel — die eigene Berechnung ist nur noch der Fallback
+# fuer Spiele ohne Graph (nicht gemappt, Budget erschoepft, Abruf
+# fehlgeschlagen). Formel: gewichtete Events im rueckblickenden Fenster
+# (fenster_minuten), Differenz Heim minus Auswaerts, gleitend geglaettet
+# (glaettung_minuten, muss ungerade sein: zentriertes Fenster), fest gegen
+# das Tor-Gewicht normalisiert (ein Tor im Fenster = fester Ausschlag,
+# Werte dadurch ueber Spiele hinweg vergleichbar) und auf -100..100
+# gekappt (positiv = Heim). Gewichte je Ereignistyp: Tor stark, Karte
+# zaehlt fuer das Gegenteam (sie belastet das eigene), Wechsel schwach;
+# mindestens ein Gewicht muss > 0 sein.
 # Alle Werte sind justierbare Startwerte (AR-13).
 momentum:
   fenster_minuten: 10

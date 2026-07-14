@@ -313,12 +313,15 @@ def test_build_phase_contract_dq_gate_is_point_of_no_return(data_dir):
     DQ-Entscheid kommt nur noch cancellable=False (Point of no Return)."""
     calls = []
     build_snapshot(data_dir, phase_callback=lambda p, c: calls.append((p, c)))
+    # Wetter laeuft seit der Datenparitaet 2026-07-13 NACH den Sofascore-
+    # Phasen: Match-Stats/Events tragen kickoff_utc nach, das Wetter-
+    # Targeting braucht die Anstosszeit.
     assert calls == [
         ("ingest", True),
         ("mapping", True),
-        ("wetter", True),
         ("match-stats", True),
         ("events", True),
+        ("wetter", True),
         ("lineups", True),
         ("dq-gate", True),
         ("aktivierung", False),

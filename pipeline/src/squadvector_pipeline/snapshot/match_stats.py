@@ -1,9 +1,11 @@
 """Match-Statistiken-Build-Schritt (Story 2.3): Sofascore je beendetem Spiel.
 
-Laeuft nach der Wetter-Phase und vor dem DQ-Gate: joint Sofascore-Events
-ueber Datum plus Team-Namens-Match (rapidfuzz, Schwelle aus
-``configs/domain.yaml`` ``match_stats.fuzzy_threshold``) auf ``core.game``
-und schreibt ``stats.match_stats`` je (game_id, periode) in die Staging-DB.
+Laeuft nach der Mapping-Phase und vor der Events- und Wetter-Phase (das
+Wetter braucht den kickoff_utc-Backfill dieses Schritts): joint
+Sofascore-Events ueber Datum plus Team-Namens-Match (rapidfuzz, Schwelle
+aus ``configs/domain.yaml`` ``match_stats.fuzzy_threshold``) auf
+``core.game`` und schreibt ``stats.match_stats`` je (game_id, periode) in
+die Staging-DB.
 Kategorien als heim/auswaerts-Spaltenpaare (Ballbesitz, Schuesse, Schuesse
 aufs Tor, Ecken, Fouls, xG); NULL heisst unbekannt, nie 0 (AR-17). Die
 Herkunft steht je Zeile in ``quelle``, xG traegt zusaetzlich ``xg_quelle``
@@ -19,9 +21,14 @@ league-season-Pfad von ``read_schedule``), Statistiken ueber
 sequenziell mit ``Throttle``, cache-first unter ``DATA_DIR/raw/sofascore/``
 (atomares .part->rename-Muster). Nur echte Netz-Requests zaehlen gegen das
 Budget (``match_stats.request_budget``); Backfill laeuft inkrementell ueber
-Builds, juengste beendete Kickoff-Spiele zuerst. Quell-Ausfall (403/5xx,
-Cloudflare) ueberspringt nur das Spiel mit Logzeile und bricht nie den
-Build; Unzuordenbares bleibt ohne Statistik, nie falsch zugeordnet.
+Builds, juengste beendete Spiele zuerst. Zielmenge (Datenparitaet
+2026-07-13): ALLE beendeten Spiele der Ligen mit Sofascore-Turnier-ID
+(``match_stats.tournaments`` in domain.yaml), auch ohne kickoff_utc — fuer
+gematchte Spiele OHNE Anstosszeit wird kickoff_utc aus dem Sofascore-
+startTimestamp nachgetragen (ESPN bleibt Primaerquelle: vorhandene Werte
+werden nie ueberschrieben). Quell-Ausfall (403/5xx, Cloudflare)
+ueberspringt nur das Spiel mit Logzeile und bricht nie den Build;
+Unzuordenbares bleibt ohne Statistik, nie falsch zugeordnet.
 """
 
 from __future__ import annotations
@@ -50,16 +57,9 @@ REPLACEMENTS_FILENAME = "teamname_replacements.json"
 # Endpunkte laut Datenkatalog (Sofascore-Abschnitt, live verprobt).
 SOFASCORE_API = "https://api.sofascore.com/api/v1"
 
-# Sofascore uniqueTournament-IDs der Register-Wettbewerbe (Katalog:
-# EN-Turnierliste, live enumeriert). L2/L3 sind dort nicht enthalten
-# (offenes soccerdata-Issue #820) und bleiben ohne Statistik-Quelle.
-TOURNAMENT_IDS = {
-    "L1": 35,  # Bundesliga
-    "GB1": 17,  # Premier League
-    "ES1": 8,  # LaLiga
-    "IT1": 23,  # Serie A
-    "FR1": 34,  # Ligue 1
-}
+# Die Sofascore-uniqueTournament-IDs der Register-Wettbewerbe leben seit
+# der Datenparitaet 2026-07-13 als kuratiertes Mapping in domain.yaml
+# (match_stats.tournaments, AR-13) und kommen validiert ueber ``config``.
 
 # Perioden-Enum der Tabelle: Sofascore ALL/1ST/2ND -> gesamt/1hz/2hz.
 PERIODEN = {"ALL": "gesamt", "1ST": "1hz", "2ND": "2hz"}
@@ -113,12 +113,14 @@ def validate_match_stats_config(domain: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(section, dict):
         raise _fail("Abschnitt 'match_stats' fehlt oder ist kein Mapping.")
     unknown = sorted(
-        str(k) for k in section if k not in ("request_budget", "fuzzy_threshold")
+        str(k)
+        for k in section
+        if k not in ("request_budget", "fuzzy_threshold", "tournaments")
     )
     if unknown:
         raise _fail(
             f"match_stats.{unknown[0]} ist unbekannt. "
-            "Erlaubt: request_budget, fuzzy_threshold."
+            "Erlaubt: request_budget, fuzzy_threshold, tournaments."
         )
     budget = section.get("request_budget")
     if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
@@ -130,6 +132,40 @@ def validate_match_stats_config(domain: dict[str, Any]) -> dict[str, Any]:
         or not 0 <= threshold <= 1
     ):
         raise _fail("match_stats.fuzzy_threshold muss eine Zahl zwischen 0 und 1 sein.")
+    # Kuratierte Sofascore-Turnier-IDs (Datenparitaet 2026-07-13): Mapping
+    # Wettbewerbs-Code -> uniqueTournament-ID. Codes muessen im Register-
+    # Scope liegen (Tippfehler-Schutz wie competitions.display_order),
+    # IDs sind positive Ganzzahlen.
+    tournaments = section.get("tournaments")
+    if not isinstance(tournaments, dict) or not tournaments:
+        raise _fail(
+            "match_stats.tournaments muss ein nicht-leeres Mapping "
+            "Wettbewerbs-Code -> Sofascore-Turnier-ID sein."
+        )
+    for code, tournament_id in tournaments.items():
+        if not isinstance(code, str) or not code.strip():
+            raise _fail(
+                f"match_stats.tournaments: Schluessel {code!r} ist kein "
+                "Wettbewerbs-Code (String)."
+            )
+        if (
+            not isinstance(tournament_id, int)
+            or isinstance(tournament_id, bool)
+            or tournament_id < 1
+        ):
+            raise _fail(
+                f"match_stats.tournaments.{code} muss eine positive "
+                "Ganzzahl (Sofascore-uniqueTournament-ID) sein."
+            )
+    register = domain.get("mapping", {}).get("register", {})
+    register_codes = {str(c) for c in register.get("competitions", [])}
+    if register_codes:
+        outside = sorted(set(tournaments) - register_codes)
+        if outside:
+            raise _fail(
+                f"match_stats.tournaments enthaelt Codes ausserhalb von "
+                f"mapping.register.competitions: {', '.join(outside)}."
+            )
     return section
 
 
@@ -392,6 +428,62 @@ def match_event(
     return candidates[0][2]
 
 
+def event_start_timestamp(event: dict[str, Any]) -> int | None:
+    """Validierter ``startTimestamp`` eines gematchten Events, sonst None.
+
+    Derselbe Plausibilitaets-Guard wie in ``match_event`` (Epoch-Sekunden
+    1990..2100): Unfug-Werte liefern None statt eine falsche Anstosszeit.
+    """
+    start = event.get("startTimestamp")
+    if isinstance(start, bool) or not isinstance(start, (int, float)):
+        return None
+    if not EPOCH_MIN <= start <= EPOCH_MAX:
+        return None
+    return int(start)
+
+
+def apply_kickoff_backfill(
+    con: "duckdb.DuckDBPyConnection",
+    backfills: dict[int, tuple[str, int]],
+    label: str,
+) -> int:
+    """Traegt Sofascore-Anstosszeiten fuer Spiele OHNE kickoff_utc nach.
+
+    ``backfills``: game_id -> (competition_id, startTimestamp). Design-
+    Entscheidung (Datenparitaet 2026-07-13): ESPN bleibt die Primaerquelle
+    der Anstosszeit — der Backfill greift nur fuer Spiele, deren
+    kickoff_utc NULL ist, und das WHERE haertet das zusaetzlich ab (nie
+    einen vorhandenen Wert ueberschreiben). Bewusst KEINE eigene
+    kickoff_quelle-Spalte: der Anwendungsfall braucht nur die Zeit, die
+    Herkunft steht als Zaehler je Liga im Log.
+    """
+    if not backfills:
+        return 0
+    rows = [
+        [
+            datetime.fromtimestamp(start, tz=timezone.utc).replace(tzinfo=None),
+            game_id,
+        ]
+        for game_id, (_, start) in sorted(backfills.items())
+    ]
+    con.executemany(
+        "UPDATE core.game SET kickoff_utc = ? "
+        "WHERE game_id = ? AND kickoff_utc IS NULL",
+        rows,
+    )
+    je_liga: dict[str, int] = {}
+    for comp, _ in backfills.values():
+        je_liga[comp] = je_liga.get(comp, 0) + 1
+    log.info(
+        "%s: kickoff_utc fuer %d Spiel(e) aus dem Sofascore-startTimestamp "
+        "nachgetragen (%s); vorhandene ESPN-Anstosszeiten bleiben unberuehrt.",
+        label,
+        len(backfills),
+        ", ".join(f"{comp} ({n})" for comp, n in sorted(je_liga.items())),
+    )
+    return len(backfills)
+
+
 def parse_statistics_rows(payload: Any, game_id: int) -> list[list[Any]]:
     """stats.match_stats-Zeilen aus einer statistics-Antwort.
 
@@ -572,14 +664,18 @@ def run_match_stats_step(
 ) -> dict[str, int]:
     """Schreibt stats.match_stats in die Staging-DB, degradierend.
 
-    ``config`` ist die validierte match_stats-Sektion aus domain.yaml;
+    ``config`` ist die validierte match_stats-Sektion aus domain.yaml
+    (inklusive ``tournaments``, dem kuratierten Turnier-Mapping);
     ``fetch_json``/``throttle`` sind fuer Tests injizierbar (netzfrei mit
-    JSON-Fixtures). Reihenfolge: juengste beendete Kickoff-Spiele zuerst,
+    JSON-Fixtures). Reihenfolge: juengste beendete Spiele zuerst (Datum,
+    kickoff_utc ist kein Filter mehr — Datenparitaet 2026-07-13),
     Gecachtes ist gratis, bei erschoepftem Budget bleiben die restlichen
-    Spiele fuer den naechsten Lauf.
+    Spiele fuer den naechsten Lauf. Gematchte Spiele ohne kickoff_utc
+    bekommen die Anstosszeit aus dem Sofascore-startTimestamp nachgetragen.
     """
     budget = int(config["request_budget"])
     threshold = float(config["fuzzy_threshold"])
+    tournaments = {str(k): int(v) for k, v in config["tournaments"].items()}
     try:
         con = duckdb.connect(str(db_path))
     except duckdb.Error as exc:
@@ -598,12 +694,15 @@ def run_match_stats_step(
             "xg_heim DOUBLE, xg_auswaerts DOUBLE, "
             "xg_quelle VARCHAR, quelle VARCHAR)"
         )
+        # Zielmenge (Datenparitaet 2026-07-13): ALLE beendeten Spiele,
+        # juengste zuerst — kickoff_utc ist kein Filter mehr, gematchte
+        # Spiele ohne Anstosszeit bekommen sie per Backfill nachgetragen.
         raw_games = con.execute(
             "SELECT game_id, competition_id, season, round, date, "
-            "home_club_name, away_club_name "
+            "home_club_name, away_club_name, kickoff_utc "
             "FROM core.game "
-            "WHERE status = 'beendet' AND kickoff_utc IS NOT NULL "
-            "ORDER BY kickoff_utc DESC, game_id"
+            "WHERE status = 'beendet' "
+            "ORDER BY date DESC NULLS LAST, game_id"
         ).fetchall()
 
         summary = {
@@ -619,22 +718,27 @@ def run_match_stats_step(
             # blieben, und Abrufe, die der 404-Marker eingespart hat.
             "quell_fehler": 0,
             "uebersprungen_404": 0,
+            # Spiele ohne kickoff_utc, deren Anstosszeit aus dem
+            # Sofascore-startTimestamp nachgetragen wurde.
+            "kickoff_backfill": 0,
         }
         if not raw_games:
             log.info(
-                "Match-Stats: 0 beendete Spiele mit Anstosszeit im Bestand — "
-                "nichts zu holen."
+                "Match-Stats: 0 beendete Spiele im Bestand — nichts zu holen."
             )
             return summary
 
         # Zielspiele mit allem, was der Join braucht; Luecken (kein
         # Wettbewerbs-Mapping, keine Rundennummer) werden gesammelt geloggt.
         targets: list[_TargetGame] = []
+        ohne_kickoff: set[int] = set()
         ohne_wettbewerb: dict[str, int] = {}
         ohne_runde = 0
-        for game_id, comp, season, round_label, game_date, home, away in raw_games:
+        for game_id, comp, season, round_label, game_date, home, away, kickoff in (
+            raw_games
+        ):
             comp = None if comp is None else str(comp)
-            if comp not in TOURNAMENT_IDS:
+            if comp not in tournaments:
                 ohne_wettbewerb[comp or "unbekannt"] = (
                     ohne_wettbewerb.get(comp or "unbekannt", 0) + 1
                 )
@@ -658,6 +762,8 @@ def run_match_stats_step(
             ):
                 ohne_runde += 1
                 continue
+            if kickoff is None:
+                ohne_kickoff.add(int(game_id))
             targets.append(
                 _TargetGame(
                     game_id=int(game_id),
@@ -693,10 +799,11 @@ def run_match_stats_step(
         events_payloads: dict[tuple[int, int, int], Any] = {}
         gesehene_events: set[int] = set()
         gematchte_events: set[int] = set()
+        kickoff_backfills: dict[int, tuple[str, int]] = {}
         rows: list[list[Any]] = []
 
         for game in targets:
-            tournament_id = TOURNAMENT_IDS[game.competition_id]
+            tournament_id = tournaments[game.competition_id]
             # 1) Saison-ID (eine seasons-Antwort je Turnier, im Lauf memoisiert).
             if tournament_id not in season_payloads:
                 payload, status = client.get(
@@ -794,6 +901,14 @@ def run_match_stats_step(
                 continue
             gematchte_events.add(event_id)
 
+            # 3b) kickoff_utc-Backfill (Datenparitaet 2026-07-13): nur fuer
+            # Spiele OHNE Anstosszeit — ESPN bleibt Primaerquelle, vorhandene
+            # Werte werden nie ueberschrieben (apply_kickoff_backfill).
+            if game.game_id in ohne_kickoff:
+                start = event_start_timestamp(event)
+                if start is not None:
+                    kickoff_backfills[game.game_id] = (game.competition_id, start)
+
             # 4) Statistiken (immutabel fuer beendete Spiele: Cache gilt
             # immer); den 404-Marker prueft client.get generisch.
             payload, status = client.get(
@@ -829,6 +944,9 @@ def run_match_stats_step(
                 f"INSERT INTO stats.match_stats VALUES ({placeholders})", rows
             )
         summary["zeilen"] = len(rows)
+        summary["kickoff_backfill"] = apply_kickoff_backfill(
+            con, kickoff_backfills, "Match-Stats"
+        )
 
         if summary["budget_offen"]:
             log.info(
@@ -841,8 +959,8 @@ def run_match_stats_step(
         if nicht_gematcht:
             log.info(
                 "Match-Stats: %d Sofascore-Event(s) der geladenen Runden ohne "
-                "Zuordnung zu einem kanonischen Spiel (z. B. Spiele ohne "
-                "Anstosszeit im Bestand).",
+                "Zuordnung zu einem kanonischen Spiel (z. B. Spiele "
+                "ausserhalb des kanonischen Bestands).",
                 nicht_gematcht,
             )
         if summary["requests"] and client.netz_ok == 0:
@@ -853,7 +971,7 @@ def run_match_stats_step(
                 summary["requests"],
             )
         log.info(
-            "Match-Stats: %d von %d beendeten Kickoff-Spielen mit Statistik "
+            "Match-Stats: %d von %d beendeten Spielen mit Statistik "
             "(%d Zeile(n); %d Request(s), %d Cache-Treffer, %d unzuordenbar, "
             "%d ohne Quell-Statistik, %d wegen Budget offen, %d an "
             "Quell-Fehlern haengen geblieben).",
@@ -875,9 +993,10 @@ def run_match_stats_step(
 
 
 # Oeffentliche Namen fuer den Events-Schritt (Story 2.4, game_events.py):
-# dieselbe Discovery (seasons/events/match_event) und derselbe cache-first-
-# Client — keine _privaten Importe ueber Modulgrenzen (Muster aus
-# mapping/ingest.py).
+# dieselbe Discovery (seasons/events/match_event), derselbe cache-first-
+# Client und derselbe kickoff-Backfill (event_start_timestamp,
+# apply_kickoff_backfill) — keine _privaten Importe ueber Modulgrenzen
+# (Muster aus mapping/ingest.py).
 SofascoreClient = _SofascoreClient
 TargetGame = _TargetGame
 default_fetch_json = _fetch_json

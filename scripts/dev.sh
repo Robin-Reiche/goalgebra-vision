@@ -75,6 +75,22 @@ if [ "$POINTER_OK" -eq 0 ]; then
   fi
 fi
 
+# Nach Strg-C gibt der uvicorn-Reloader Port 8000 manchmal erst 1-2 Sekunden
+# spaeter frei: bei sofortigem Neustart kurz warten statt mit "Address
+# already in use" abzubrechen. Haelt nach 10 Sekunden ein fremder Prozess
+# den Port, bricht der Start mit klarer Meldung ab.
+if command -v ss >/dev/null 2>&1; then
+  for _ in $(seq 1 20); do
+    ss -ltn 2>/dev/null | grep -q ':8000 ' || break
+    sleep 0.5
+  done
+  if ss -ltn 2>/dev/null | grep -q ':8000 '; then
+    echo "Fehler: Port 8000 ist weiterhin belegt (alter Dev-Prozess?)." >&2
+    echo "Belegenden Prozess finden: ss -ltnp | grep :8000" >&2
+    exit 1
+  fi
+fi
+
 # Beide Dev-Prozesse starten, sauberes Beenden über trap.
 # kill_tree beendet den ganzen Prozessbaum (npm spawnt sh spawnt next).
 API_PID=""

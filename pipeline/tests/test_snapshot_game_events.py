@@ -192,6 +192,9 @@ def _run(db_path, data_dir, fetcher, config=CONFIG):
         {},
         config=config,
         momentum_config=MOMENTUM_CONFIG,
+        # Kuratiertes Turnier-Mapping (Datenparitaet 2026-07-13): der Build
+        # reicht match_stats.tournaments durch.
+        tournaments={"L1": 35},
         fetch_json=fetcher,
         throttle=Throttle(0),
     )
@@ -208,6 +211,7 @@ def test_tm_events_werden_kanonisiert(tmp_path):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -243,6 +247,7 @@ def test_core_player_nachtrag_mit_logzeile(tmp_path, caplog):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -311,6 +316,7 @@ def test_sofascore_gewinnt_je_spiel_komplett(tmp_path):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: INCIDENTS_PAYLOAD,
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -345,6 +351,7 @@ def test_strukturbruch_der_incidents_degradiert_auf_tm(tmp_path, caplog):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: kaputt,
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -367,6 +374,7 @@ def test_leere_incidents_behalten_tm_zeilen(tmp_path):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: {"incidents": [{"incidentType": "period", "text": "FT"}]},
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -374,11 +382,11 @@ def test_leere_incidents_behalten_tm_zeilen(tmp_path):
     assert {r[12] for r in _rows(db, "stats.game_event", "event_id")} == {QUELLE_TM}
 
 
-def test_momentum_eigene_berechnung_normalisiert(tmp_path):
-    """Spiel mit Events: eigene Reihe ueber die volle Spielzeit, Werte in
-    -100..100, fest gegen das Tor-Gewicht normalisiert (ein Tor im Fenster
-    = Ausschlag 80, spieluebergreifend vergleichbar), Herkunft
-    eigene-berechnung."""
+def test_momentum_eigene_berechnung_als_fallback_ohne_graph(tmp_path):
+    """Spiel mit Events, aber ohne Quell-Graph (404): die eigene Reihe ist
+    der Fallback — volle Spielzeit, Werte in -100..100, fest gegen das
+    Tor-Gewicht normalisiert (ein Tor im Fenster = Ausschlag 80,
+    spieluebergreifend vergleichbar), Herkunft eigene-berechnung."""
     data_dir = tmp_path / "data"
     _write_fixtures(data_dir)
     db = _staging_db(tmp_path)
@@ -387,10 +395,12 @@ def test_momentum_eigene_berechnung_normalisiert(tmp_path):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
     assert summary["momentum_reihen_eigen"] == 1
+    assert summary["momentum_reihen_graph"] == 0
     rows = _rows(db, "stats.game_momentum", "minute")
     assert len(rows) == 90  # volle Spielzeit, keine Event-Minute > 90
     assert {r[3] for r in rows} == {QUELLE_EIGEN}
@@ -402,9 +412,9 @@ def test_momentum_eigene_berechnung_normalisiert(tmp_path):
     assert dict((r[1], r[2]) for r in rows)[24.0] > 0
 
 
-def test_graph_fallback_fuer_spiel_ohne_events(tmp_path):
-    """Beendetes Spiel ohne TM-Events: Momentum kommt aus event/{id}/graph,
-    Herkunft sofascore; eine Timeline entsteht nicht."""
+def test_graph_ist_primaerquelle_fuer_spiel_ohne_events(tmp_path):
+    """Beendetes Spiel ohne TM-Events: Momentum kommt aus event/{id}/graph
+    (Primaerquelle), Herkunft sofascore; eine Timeline entsteht nicht."""
     data_dir = tmp_path / "data"
     _write_fixtures(data_dir, tm_rows=[])
     db = _staging_db(tmp_path)
@@ -414,6 +424,7 @@ def test_graph_fallback_fuer_spiel_ohne_events(tmp_path):
     )
     summary = _run(db, data_dir, fetcher)
     assert summary["momentum_reihen_graph"] == 1
+    assert summary["graph_geladen"] == 1
     assert summary["spiele_mit_events"] == 0
     rows = _rows(db, "stats.game_momentum", "minute")
     assert [(r[1], r[2], r[3]) for r in rows] == [
@@ -421,6 +432,34 @@ def test_graph_fallback_fuer_spiel_ohne_events(tmp_path):
         (90.5, -35.0, QUELLE_SOFASCORE),
     ]
     assert _rows(db, "stats.game_event", "event_id") == []
+
+
+def test_graph_gewinnt_vor_der_eigenen_berechnung(tmp_path):
+    """Prioritaets-Inversion (Produktentscheidung 2026-07-12): ein Spiel
+    MIT TM-Events und verfuegbarem Quell-Graph bekommt die Momentum-Reihe
+    aus dem Graph (quelle sofascore), die eigene Berechnung entfaellt —
+    die Timeline bleibt davon unberuehrt."""
+    data_dir = tmp_path / "data"
+    _write_fixtures(data_dir)
+    db = _staging_db(tmp_path)
+    graph = {"graphPoints": [{"minute": 1, "value": 12}, {"minute": 90, "value": -8}]}
+    fetcher = _Fetcher(
+        {
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: graph,
+        }
+    )
+    summary = _run(db, data_dir, fetcher)
+    assert summary["momentum_reihen_graph"] == 1
+    assert summary["momentum_reihen_eigen"] == 0
+    assert summary["graph_geladen"] == 1
+    rows = _rows(db, "stats.game_momentum", "minute")
+    assert {r[3] for r in rows} == {QUELLE_SOFASCORE}
+    # Die Timeline kommt weiter aus den TM-Zeilen.
+    assert summary["spiele_mit_events"] == 1
+    assert {r[12] for r in _rows(db, "stats.game_event", "event_id")} == {QUELLE_TM}
 
 
 def test_plausibilitaet_tor_marker_liegen_im_reihen_zeitbereich(tmp_path):
@@ -442,6 +481,7 @@ def test_plausibilitaet_tor_marker_liegen_im_reihen_zeitbereich(tmp_path):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     _run(db, data_dir, fetcher)
@@ -780,6 +820,7 @@ def test_tm_duplikate_werden_verworfen(tmp_path, caplog):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -798,7 +839,13 @@ def test_ohne_spieler_register_entfaellt_die_anreicherung(tmp_path, caplog):
     kaputt = data_dir / "raw" / "transfermarkt" / "players.csv.gz"
     kaputt.write_bytes(b"kein gzip")
     db = _staging_db(tmp_path)
-    fetcher = _Fetcher({SEASONS_URL: SEASONS_PAYLOAD, EVENTS_URL: EVENTS_PAYLOAD})
+    fetcher = _Fetcher(
+        {
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
+        }
+    )
     summary = _run(db, data_dir, fetcher)
     assert INCIDENTS_URL not in fetcher.calls
     assert summary["sofascore_spiele"] == 0
@@ -825,6 +872,7 @@ def test_anreicherung_mit_weniger_spieler_links_wird_verworfen(tmp_path, caplog)
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: fremd,
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
         }
     )
     summary = _run(db, data_dir, fetcher)
@@ -834,10 +882,10 @@ def test_anreicherung_mit_weniger_spieler_links_wird_verworfen(tmp_path, caplog)
     assert {r[12] for r in _rows(db, "stats.game_event", "event_id")} == {QUELLE_TM}
 
 
-def test_graph_fallback_wenn_eigene_reihe_leer_bleibt(tmp_path):
+def test_graph_greift_auch_bei_leerer_eigener_reihe(tmp_path):
     """Spiel MIT Events, aber ohne Heim/Auswaerts-Zuordnung (fremde
-    club_ids): die eigene Reihe bleibt leer — der graph-Fallback haengt an
-    der Reihe, nicht an der Existenz von TM-Zeilen."""
+    club_ids): die eigene Reihe waere leer — der Graph liefert als
+    Primaerquelle trotzdem eine Momentum-Reihe."""
     data_dir = tmp_path / "data"
     _write_fixtures(
         data_dir,
@@ -863,9 +911,45 @@ def test_graph_fallback_wenn_eigene_reihe_leer_bleibt(tmp_path):
     assert len(_rows(db, "stats.game_event", "event_id")) == 1
 
 
+def test_spiel_ohne_kickoff_wird_gezielt_und_backfillt(tmp_path):
+    """Datenparitaet 2026-07-13: kickoff_utc ist kein Filter mehr — auch ein
+    beendetes Spiel ohne Anstosszeit wird gemappt (Graph/incidents) und
+    bekommt kickoff_utc aus dem Sofascore-startTimestamp; ESPN-Werte
+    wuerden nie ueberschrieben (WHERE kickoff_utc IS NULL)."""
+    data_dir = tmp_path / "data"
+    _write_fixtures(data_dir)
+    db = _staging_db(
+        tmp_path,
+        games=[
+            [1001, "L1", 2025, "33. Matchday", "2026-05-09", 27, 15,
+             "FC Bayern München", "Bayer 04 Leverkusen", None, "beendet"],
+        ],
+    )
+    graph = {"graphPoints": [{"minute": 1, "value": 10}]}
+    fetcher = _Fetcher(
+        {
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: graph,
+        }
+    )
+    summary = _run(db, data_dir, fetcher)
+    assert summary["momentum_reihen_graph"] == 1
+    assert summary["kickoff_backfill"] == 1
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        kickoff = con.execute(
+            "SELECT kickoff_utc FROM core.game WHERE game_id = 1001"
+        ).fetchone()[0]
+    finally:
+        con.close()
+    assert kickoff == datetime(2026, 5, 9, 13, 30)
+
+
 def test_zweiter_lauf_nutzt_cache_ohne_requests(tmp_path):
     """Cache-first: der zweite Lauf (neue Staging-DB, gleiches DATA_DIR)
-    kommt komplett ohne Netz-Requests aus, incidents inklusive."""
+    kommt komplett ohne Netz-Requests aus, graph und incidents inklusive."""
     data_dir = tmp_path / "data"
     _write_fixtures(data_dir)
     fetcher = _Fetcher(
@@ -873,6 +957,7 @@ def test_zweiter_lauf_nutzt_cache_ohne_requests(tmp_path):
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
             INCIDENTS_URL: INCIDENTS_PAYLOAD,
+            GRAPH_URL: {"graphPoints": [{"minute": 1, "value": 10}]},
         }
     )
     _run(_staging_db(tmp_path / "lauf1"), data_dir, fetcher)
@@ -881,3 +966,6 @@ def test_zweiter_lauf_nutzt_cache_ohne_requests(tmp_path):
     assert zweiter.calls == []
     assert summary["requests"] == 0
     assert summary["sofascore_spiele"] == 1
+    # Der Graph kommt im zweiten Lauf aus dem Cache und bleibt primaer.
+    assert summary["graph_cache"] == 1
+    assert summary["momentum_reihen_graph"] == 1

@@ -39,7 +39,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 from zoneinfo import ZoneInfo
 
 import duckdb
@@ -49,6 +49,7 @@ from squadvector_core.text import normalize_name
 
 from ..inventory.throttle import Throttle
 from . import SnapshotError
+from .zuordnung import EventResolver
 
 log = logging.getLogger("squadvector.snapshot")
 
@@ -101,6 +102,266 @@ class FetchFehler(Exception):
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+
+
+class QuellenSperre(Exception):
+    """Die Quelle sperrt (403/429) oder blockt in Serie: die Phase stoppt.
+
+    Bewusst ein eigener Kontrollfluss und kein Rueckgabewert (Story 10.1):
+    die Exception propagiert aus ``_SofascoreClient.get`` bis zur
+    Phasengrenze, wird dort gefangen und in eine Bilanz uebersetzt. Ein
+    Rueckgabewert koennte von einem Aufrufer versehentlich wie ein normales
+    ``fehler`` behandelt werden — der Lauf liefe dann weiter und wuerde das
+    Budget gegen eine Wand fahren. Der Stopp betrifft NUR diese Quelle,
+    andere Phasen laufen weiter, es gibt keinen Gesamtabbruch (NFR-3).
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        endpunkt: str | None = None,
+        status: int | None = None,
+        quelle: str = "sofascore",
+    ) -> None:
+        super().__init__(message)
+        self.endpunkt = endpunkt
+        self.status = status
+        self.quelle = quelle
+
+
+def strip_felder(payload: Any, felder: frozenset[str]) -> tuple[Any, int]:
+    """Entfernt die genannten Schluessel rekursiv; liefert (Payload, Anzahl).
+
+    Gesundheitsbezogene Felder liegen in Sofascore-Payloads verschachtelt
+    (``lineups``: ``home.missingPlayers``): der Strip greift auf JEDER Ebene,
+    nie nur auf der obersten. Konfiguriert wird er ueber ``cache.strip_fields``
+    in configs/domain.yaml, verankert ist er im Quell-Client — nicht am
+    Aufrufer, der ihn vergessen koennte (Art. 9 DSGVO).
+    """
+    if isinstance(payload, dict):
+        entfernt = 0
+        sauber: dict[str, Any] = {}
+        for key, value in payload.items():
+            if key in felder:
+                entfernt += 1
+                continue
+            bereinigt, anzahl = strip_felder(value, felder)
+            entfernt += anzahl
+            sauber[key] = bereinigt
+        return sauber, entfernt
+    if isinstance(payload, list):
+        entfernt = 0
+        elemente: list[Any] = []
+        for element in payload:
+            bereinigt, anzahl = strip_felder(element, felder)
+            entfernt += anzahl
+            elemente.append(bereinigt)
+        return elemente, entfernt
+    return payload, 0
+
+
+# Allow-List der bekannten Cache-Endpunkte (Praefix der Cache-Datei). Sie ist
+# die einzige Quelle dafuer, was im Rohbestand eine Endpunkt-Antwort ist: eine
+# reine Praefix-Heuristik machte aus ``event_map.json`` (die Zuordnung, die die
+# Pipeline SELBST schreibt) den "Endpunkt" event — und damit einen Datenstand,
+# den keine Quelle je geliefert hat. ``lineups`` gehoert dazu, weil der
+# Art.-9-Strip (cache.strip_fields) darauf zeigt, auch wenn der Abruf erst
+# Story 10.2 bringt.
+SOFASCORE_ENDPUNKTE = frozenset(
+    {"seasons", "events", "statistics", "graph", "incidents", "lineups"}
+)
+
+# Pflichtfeld je Endpunkt (Vertrag der Validatoren unten): ein Strip-Feld, das
+# hier steht, wuerde jede Cache-Datei beim Lesen ungueltig machen — der Cache
+# traefe nie mehr, jeder Lauf holte dieselbe Datei erneut (siehe
+# validate_cache_config).
+ENDPUNKT_PFLICHTFELD = {
+    "seasons": "seasons",
+    "events": "events",
+    "statistics": "statistics",
+    "graph": "graphPoints",
+    "incidents": "incidents",
+}
+
+
+def endpunkt_name(cache_name: str) -> str | None:
+    """Endpunkt aus dem Cache-Dateinamen: 'statistics_111.json' -> 'statistics'.
+
+    None fuer alles, was kein bekannter Endpunkt ist (``event_map.json``,
+    fremde Dateien): so zaehlt nichts als Endpunkt, das keiner ist.
+    """
+    praefix = cache_name.split("_", 1)[0].split(".", 1)[0]
+    return praefix if praefix in SOFASCORE_ENDPUNKTE else None
+
+
+def validate_sofascore_config(domain: dict[str, Any]) -> dict[str, Any]:
+    """Validiert die sofascore-Sektion (Backfill, Sperren, Fenster; AR-13).
+
+    Die Fenster-Ligen werden gegen ``match_stats.tournaments`` geprueft, NICHT
+    gegen ``mapping.register.competitions``: nur die Ligen mit Sofascore-
+    Turnier-ID haben ueberhaupt eine Quelle. Eine L2-Stufe im Fenster wuerde
+    das Vollstaendigkeits-Gate sonst dauerhaft rot faerben.
+    """
+
+    def _fail(message: str) -> SnapshotError:
+        return SnapshotError(f"configs/domain.yaml: {message}")
+
+    section = domain.get("sofascore")
+    if not isinstance(section, dict):
+        raise _fail("Abschnitt 'sofascore' fehlt oder ist kein Mapping.")
+    unknown = sorted(str(k) for k in section if k != "backfill")
+    if unknown:
+        raise _fail(f"sofascore.{unknown[0]} ist unbekannt. Erlaubt: backfill.")
+    backfill = section.get("backfill")
+    if not isinstance(backfill, dict):
+        raise _fail("sofascore.backfill fehlt oder ist kein Mapping.")
+    allowed = {
+        "request_budget",
+        "throttle_seconds",
+        "abort_on_status",
+        "max_fehler_serie",
+        "fenster",
+    }
+    unknown = sorted(str(k) for k in backfill if k not in allowed)
+    if unknown:
+        raise _fail(
+            f"sofascore.backfill.{unknown[0]} ist unbekannt. "
+            f"Erlaubt: {', '.join(sorted(allowed))}."
+        )
+    budget = backfill.get("request_budget")
+    if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
+        raise _fail("sofascore.backfill.request_budget muss eine Ganzzahl >= 0 sein.")
+    throttle = backfill.get("throttle_seconds")
+    if (
+        not isinstance(throttle, (int, float))
+        or isinstance(throttle, bool)
+        or throttle < MIN_INTERVAL_S
+    ):
+        raise _fail(
+            "sofascore.backfill.throttle_seconds muss eine Zahl >= "
+            f"{MIN_INTERVAL_S} sein (Fair-Use-Untergrenze, NFR-2)."
+        )
+    abort = backfill.get("abort_on_status")
+    if (
+        not isinstance(abort, list)
+        or not abort
+        or not all(
+            isinstance(code, int) and not isinstance(code, bool) and 100 <= code <= 599
+            for code in abort
+        )
+    ):
+        raise _fail(
+            "sofascore.backfill.abort_on_status muss eine nicht-leere Liste von "
+            "HTTP-Statuscodes sein (z. B. [403, 429])."
+        )
+    serie = backfill.get("max_fehler_serie")
+    if not isinstance(serie, int) or isinstance(serie, bool) or serie < 1:
+        raise _fail("sofascore.backfill.max_fehler_serie muss eine Ganzzahl >= 1 sein.")
+    fenster = backfill.get("fenster")
+    if not isinstance(fenster, list):
+        raise _fail(
+            "sofascore.backfill.fenster muss eine (moeglicherweise leere) Liste "
+            "von Stufen sein (je Stufe: ligen, saisons)."
+        )
+    tournaments = {str(c) for c in (domain.get("match_stats") or {}).get("tournaments", {})}
+    if fenster and not tournaments:
+        # Der leere Fall gehoert zum Fehler, nicht zum Uebersprung: ohne
+        # Turnier-Mapping ist KEINE Fenster-Liga pruefbar, und eine Liga ohne
+        # Quelle im Fenster faerbt das Vollstaendigkeits-Gate dauerhaft rot.
+        raise _fail(
+            "sofascore.backfill.fenster ist gesetzt, aber match_stats.tournaments "
+            "ist leer oder fehlt — die Fenster-Ligen sind gegen nichts pruefbar."
+        )
+    for index, stufe in enumerate(fenster):
+        context = f"sofascore.backfill.fenster[{index}]"
+        if not isinstance(stufe, dict):
+            raise _fail(f"{context}: erwartet ein Mapping mit ligen und saisons.")
+        unknown = sorted(str(k) for k in stufe if k not in ("ligen", "saisons"))
+        if unknown:
+            raise _fail(f"{context}.{unknown[0]} ist unbekannt. Erlaubt: ligen, saisons.")
+        ligen = stufe.get("ligen")
+        if (
+            not isinstance(ligen, list)
+            or not ligen
+            or not all(isinstance(c, str) and c.strip() for c in ligen)
+        ):
+            raise _fail(f"{context}.ligen muss eine nicht-leere Liste von Codes sein.")
+        ohne_quelle = sorted(set(ligen) - tournaments)
+        if ohne_quelle:
+            raise _fail(
+                f"{context}.ligen enthaelt Ligen ohne Sofascore-Turnier-ID "
+                f"(match_stats.tournaments): {', '.join(ohne_quelle)}. "
+                "Fuer sie gibt es keine Quelle, der Backfill kann sie nicht "
+                "fuellen und der Vollstaendigkeits-Check bliebe dauerhaft rot."
+            )
+        saisons = stufe.get("saisons")
+        if (
+            not isinstance(saisons, list)
+            or not saisons
+            or not all(
+                isinstance(s, int) and not isinstance(s, bool) and 1990 <= s <= 2100
+                for s in saisons
+            )
+        ):
+            raise _fail(
+                f"{context}.saisons muss eine nicht-leere Liste von Startjahren "
+                "sein (z. B. [2023, 2024])."
+            )
+    return section
+
+
+def fenster_kombinationen(fenster: list[Any]) -> set[tuple[str, int]]:
+    """Alle (Liga, Saison)-Kombinationen der Fenster-Stufen."""
+    kombis: set[tuple[str, int]] = set()
+    for stufe in fenster or []:
+        for liga in stufe.get("ligen", []):
+            for saison in stufe.get("saisons", []):
+                kombis.add((str(liga), int(saison)))
+    return kombis
+
+
+def validate_cache_config(domain: dict[str, Any]) -> dict[str, list[str]]:
+    """Validiert cache.strip_fields (Endpunkt -> Feldliste, Art. 9 DSGVO)."""
+
+    def _fail(message: str) -> SnapshotError:
+        return SnapshotError(f"configs/domain.yaml: {message}")
+
+    section = domain.get("cache")
+    if not isinstance(section, dict):
+        raise _fail("Abschnitt 'cache' fehlt oder ist kein Mapping.")
+    unknown = sorted(str(k) for k in section if k != "strip_fields")
+    if unknown:
+        raise _fail(f"cache.{unknown[0]} ist unbekannt. Erlaubt: strip_fields.")
+    strip = section.get("strip_fields")
+    if not isinstance(strip, dict):
+        raise _fail(
+            "cache.strip_fields muss ein Mapping Endpunkt -> Feldliste sein "
+            "(z. B. lineups: [missingPlayers])."
+        )
+    for endpunkt, felder in strip.items():
+        if not isinstance(endpunkt, str) or not endpunkt.strip():
+            raise _fail(f"cache.strip_fields: {endpunkt!r} ist kein Endpunkt-Name.")
+        if (
+            not isinstance(felder, list)
+            or not felder
+            or not all(isinstance(f, str) and f.strip() for f in felder)
+        ):
+            raise _fail(
+                f"cache.strip_fields.{endpunkt} muss eine nicht-leere Liste von "
+                "Feldnamen sein."
+            )
+        # Ein Strip-Feld, das der Endpunkt-Validator als Pflichtfeld prueft,
+        # machte jede Cache-Datei beim Lesen ungueltig: der Cache traefe nie
+        # mehr, jeder Lauf holte dieselbe Datei erneut (Budget-Leck).
+        pflicht = ENDPUNKT_PFLICHTFELD.get(endpunkt)
+        if pflicht is not None and pflicht in {str(f) for f in felder}:
+            raise _fail(
+                f"cache.strip_fields.{endpunkt} enthaelt das Pflichtfeld "
+                f"'{pflicht}' des Endpunkt-Validators: der Strip machte jede "
+                "Cache-Datei ungueltig, der Cache traefe nie mehr."
+            )
+    return {str(k): [str(f) for f in v] for k, v in strip.items()}
 
 
 def validate_match_stats_config(domain: dict[str, Any]) -> dict[str, Any]:
@@ -372,17 +633,17 @@ def _event_dates(start_timestamp: int) -> tuple[date, date]:
     return moment.date(), moment.astimezone(BERLIN_TZ).date()
 
 
-def match_event(
+def match_event_scored(
     game: _TargetGame,
     events: list[Any],
     threshold: float,
     replacements: dict[str, str],
-) -> dict[str, Any] | None:
-    """Das Sofascore-Event zum Spiel: Datum plus beidseitiger Namens-Match.
+) -> tuple[dict[str, Any], float] | None:
+    """Wie ``match_event``, liefert zusaetzlich den erreichten Score.
 
-    Konservativ: der Score ist das Minimum beider Team-Aehnlichkeiten,
-    unter der Schwelle oder bei Gleichstand zweier Kandidaten bleibt das
-    Spiel unzugeordnet — nie eine falsche game_id.
+    Der Score wird bis in ``core.source_map_game`` durchgereicht und nie auf
+    NULL gesetzt: sonst waere eine Grenzwert-Zuordnung im Bericht nicht mehr
+    von einem exakten Treffer zu unterscheiden.
     """
     candidates: list[tuple[float, int, dict[str, Any]]] = []
     for event in events:
@@ -425,7 +686,67 @@ def match_event(
     # Gleichstand: mehrdeutig, kein stiller Zuschlag an den ID-kleineren.
     if len(candidates) > 1 and candidates[0][0] - candidates[1][0] <= 1e-6:
         return None
-    return candidates[0][2]
+    return candidates[0][2], candidates[0][0]
+
+
+def match_event(
+    game: _TargetGame,
+    events: list[Any],
+    threshold: float,
+    replacements: dict[str, str],
+) -> dict[str, Any] | None:
+    """Das Sofascore-Event zum Spiel: Datum plus beidseitiger Namens-Match.
+
+    Konservativ: der Score ist das Minimum beider Team-Aehnlichkeiten,
+    unter der Schwelle oder bei Gleichstand zweier Kandidaten bleibt das
+    Spiel unzugeordnet — nie eine falsche game_id.
+    """
+    treffer = match_event_scored(game, events, threshold, replacements)
+    return None if treffer is None else treffer[0]
+
+
+def _event_by_id(events: list[Any], event_id: int) -> dict[str, Any] | None:
+    for event in events:
+        if isinstance(event, dict) and event.get("id") == event_id:
+            return event
+    return None
+
+
+def resolve_event(
+    resolver: EventResolver,
+    game: _TargetGame,
+    events: list[Any],
+    threshold: float,
+    replacements: dict[str, str],
+) -> tuple[int | None, dict[str, Any] | None]:
+    """(event_id, Event-Payload) — persistierte Zuordnung zuerst, sonst Fuzzy.
+
+    Der Resolver ist zwischen Match-Stats-, Events- und Backfill-Phase geteilt:
+    es gibt genau eine Fuzzy-Runde je Spiel und Lauf, und ein Folge-Lauf mit
+    vollstaendiger Zuordnung fuzzt gar nicht mehr. Das Event-Payload kann None
+    sein, wenn die persistierte Zuordnung im Runden-Payload nicht auffindbar
+    ist — die event_id reicht fuer die Payload-Endpunkte, nur der
+    kickoff-Backfill entfaellt dann.
+    """
+    if resolver.kollidiert(game.game_id):
+        return None, None
+    bekannt = resolver.zugeordnet(game.game_id)
+    if bekannt is not None:
+        return bekannt.event_id, _event_by_id(events, bekannt.event_id)
+    resolver.zaehle_fuzzy()
+    treffer = match_event_scored(game, events, threshold, replacements)
+    if treffer is None:
+        return None, None
+    event, score = treffer
+    try:
+        event_id = int(event["id"])
+    except (KeyError, TypeError, ValueError):
+        # Gematchtes Event ohne numerische id: Spiel ueberspringen, nie den
+        # Build abbrechen.
+        return None, None
+    if not resolver.merke_zuordnung(game.game_id, event_id, score):
+        return None, None  # Kollision: beide Spiele bleiben unmatched
+    return event_id, event
 
 
 def event_start_timestamp(event: dict[str, Any]) -> int | None:
@@ -550,13 +871,30 @@ def parse_statistics_rows(payload: Any, game_id: int) -> list[list[Any]]:
     return rows
 
 
-class _SofascoreClient:
-    """Cache-first-Zugriff mit Budget- und Ausfall-Buchhaltung.
+# Vertragliche Vorgaben, falls ein Aufrufer die sofascore-Sektion nicht
+# durchreicht (direkte Step-Aufrufe in Tests). Der Build reicht immer die
+# validierten Werte aus configs/domain.yaml durch (AR-13).
+ABORT_STATUS_DEFAULT = (403, 429)
+MAX_FEHLER_SERIE_DEFAULT = 10
 
-    ``get`` liefert (payload, status): 'cache', 'netz', 'kein_budget'
-    oder 'fehler'. Nur echte Netz-Requests zaehlen gegen das Budget,
-    Gecachtes ist gratis; jede Antwort wird vor dem Cache-Write gegen den
-    dokumentierten Vertrag validiert (kein Garbage im Cache).
+# Zaehler der Request-Bilanz je Endpunkt (Story 10.1, AR-18).
+BILANZ_KEYS = ("angefordert", "cache", "netz", "budget_abgeschnitten", "fehler", "leer")
+
+
+class _SofascoreClient:
+    """Cache-first-Zugriff mit Budget-, Bilanz- und Sperr-Buchhaltung.
+
+    ``get`` liefert (payload, status): 'cache', 'netz', 'kein_budget',
+    'kein_inhalt' oder 'fehler'. Nur echte Netz-Requests zaehlen gegen das
+    Budget, Gecachtes ist gratis; jede Antwort wird vor dem Cache-Write gegen
+    den dokumentierten Vertrag validiert (kein Garbage im Cache) und um die
+    konfigurierten Strip-Felder erleichtert (Art. 9 DSGVO).
+
+    Zweistufiger Fehlerpfad (Story 10.1): 404 bleibt der Einzelfall mit
+    Negativ-Cache und Skip. Ein Statuscode aus ``abort_status`` (403, 429) und
+    eine Serie von ``max_fehler_serie`` Fehlern ohne einen einzigen Erfolg
+    sind Sperren und werfen ``QuellenSperre`` — die Phase stoppt sofort, ohne
+    weiteren Request.
     """
 
     def __init__(
@@ -565,8 +903,12 @@ class _SofascoreClient:
         budget: int,
         fetch_json: Callable[[str], Any],
         throttle: Throttle,
-        summary: dict[str, int],
+        summary: dict[str, Any],
         label: str = "Match-Stats",
+        *,
+        abort_status: Iterable[int] = ABORT_STATUS_DEFAULT,
+        max_fehler_serie: int = MAX_FEHLER_SERIE_DEFAULT,
+        strip_fields: dict[str, list[str]] | None = None,
     ) -> None:
         self.data_dir = data_dir
         self.budget = budget
@@ -578,10 +920,40 @@ class _SofascoreClient:
         self.label = label
         self.netz_ok = 0
         self.netz_fehler = 0
+        self.abort_status = frozenset(abort_status)
+        self.max_fehler_serie = int(max_fehler_serie)
+        self.fehler_serie = 0
+        self.strip_fields = {
+            str(endpunkt): frozenset(felder)
+            for endpunkt, felder in (strip_fields or {}).items()
+        }
+        # Request-Bilanz je Endpunkt: angefordert, aus Cache bedient, real
+        # uebers Netz, durch Budget abgeschnitten (AR-18).
+        self.endpunkte: dict[str, dict[str, int]] = {}
 
     @property
     def budget_erschoepft(self) -> bool:
         return self.summary["requests"] >= self.budget
+
+    def _bilanz(self, endpunkt: str) -> dict[str, int]:
+        return self.endpunkte.setdefault(endpunkt, {key: 0 for key in BILANZ_KEYS})
+
+    def _strip(self, endpunkt: str, payload: Any) -> tuple[Any, int]:
+        felder = self.strip_fields.get(endpunkt)
+        if not felder:
+            return payload, 0
+        return strip_felder(payload, felder)
+
+    def _pruefe_fehler_serie(self, endpunkt: str) -> None:
+        if self.fehler_serie < self.max_fehler_serie:
+            return
+        raise QuellenSperre(
+            f"Sofascore blockt in Serie: {self.fehler_serie} Abruf(e) hintereinander "
+            f"fehlgeschlagen, ohne einen einzigen Erfolg dazwischen (zuletzt "
+            f"Endpunkt {endpunkt}). Die Phase stoppt, statt das Budget gegen eine "
+            f"Wand zu fahren. Erfolgreiche Requests in diesem Lauf: {self.netz_ok}.",
+            endpunkt=endpunkt,
+        )
 
     def get(
         self,
@@ -589,15 +961,38 @@ class _SofascoreClient:
         cache_name: str,
         validator: Callable[[Any], bool],
     ) -> tuple[Any | None, str]:
+        endpunkt = endpunkt_name(cache_name)
+        bilanz = self._bilanz(endpunkt)
+        bilanz["angefordert"] += 1
         path = _cache_path(self.data_dir, cache_name)
         cached = _read_cache(path)
-        if cached is not None and validator(cached):
-            self.summary["cache_treffer"] += 1
-            return cached, "cache"
+        if cached is not None:
+            cached, entfernt = self._strip(endpunkt, cached)
+            if entfernt:
+                # Alt-Cache mit Gesundheitsdaten: beim Zugriff nachtraeglich
+                # bereinigen. Den ganzen Bestand raeumt "cache-sweep" — auf
+                # den Zufallszugriff allein darf man sich nicht verlassen.
+                _write_cache(path, cached)
+                log.info(
+                    "%s: %d Feld(er) nachtraeglich aus der Cache-Datei %s "
+                    "entfernt (cache.strip_fields, Art. 9 DSGVO).",
+                    self.label,
+                    entfernt,
+                    path.name,
+                )
+            if validator(cached):
+                self.summary["cache_treffer"] += 1
+                bilanz["cache"] += 1
+                # Ein Cache-Treffer ist ein Erfolg dazwischen: er bricht die
+                # Fehler-Serie, sonst behauptet die Sperr-Meldung "ohne einen
+                # einzigen Erfolg dazwischen", obwohl gerade einer war.
+                self.fehler_serie = 0
+                return cached, "cache"
         # Genereller 404-Negativ-Cache: jeder Endpoint mit .leer.json-Marker
         # ist ein bekannter Leer-Fall — kein Budget, kein erneuter Abruf.
         if self.known_empty(cache_name):
             self.summary["uebersprungen_404"] += 1
+            bilanz["leer"] += 1
             log.info(
                 "%s: %s ist als 404 (keine Daten) vorgemerkt — "
                 "Abruf uebersprungen.",
@@ -606,9 +1001,11 @@ class _SofascoreClient:
             )
             return None, "kein_inhalt"
         if self.budget_erschoepft:
+            bilanz["budget_abgeschnitten"] += 1
             return None, "kein_budget"
         self.throttle.wait()
         self.summary["requests"] += 1
+        bilanz["netz"] += 1
         log.info(
             "%s: GET %s (Request %d von %d)",
             self.label,
@@ -623,9 +1020,23 @@ class _SofascoreClient:
             if exc.status == 404:
                 # Definitives "keine Daten" (z. B. Event ohne Statistik-
                 # Coverage): Marker-Datei, damit kein spaeterer Lauf das
-                # Budget erneut dafuer ausgibt.
+                # Budget erneut dafuer ausgibt. Ein 404 ist ein definierter
+                # Einzelfall und bricht die Fehler-Serie nicht.
                 _write_cache(path.with_suffix(".leer.json"), {"http_status": 404})
+                bilanz["leer"] += 1
                 return None, "kein_inhalt"
+            bilanz["fehler"] += 1
+            if exc.status in self.abort_status:
+                # Sperre: kein Retry, keine Drossel-Absenkung, kein weiterer
+                # Request dieser Quelle in diesem Lauf.
+                raise QuellenSperre(
+                    f"Sofascore hat den Zugriff gesperrt (HTTP {exc.status} auf "
+                    f"Endpunkt {endpunkt}): die Phase stoppt sofort, ohne weiteren "
+                    f"Request. Erfolgreiche Requests in diesem Lauf: {self.netz_ok}.",
+                    endpunkt=endpunkt,
+                    status=exc.status,
+                ) from exc
+            self.fehler_serie += 1
             log.warning(
                 "%s: Abruf fehlgeschlagen (%s) fuer %s — "
                 "betroffenes Spiel wird uebersprungen.",
@@ -633,17 +1044,23 @@ class _SofascoreClient:
                 exc,
                 url,
             )
+            self._pruefe_fehler_serie(endpunkt)
             return None, "fehler"
         if not validator(payload):
             self.netz_fehler += 1
+            self.fehler_serie += 1
+            bilanz["fehler"] += 1
             log.warning(
                 "%s: Antwort von %s weicht strukturell vom "
                 "Datenkatalog ab — betroffenes Spiel wird uebersprungen.",
                 self.label,
                 url,
             )
+            self._pruefe_fehler_serie(endpunkt)
             return None, "fehler"
         self.netz_ok += 1
+        self.fehler_serie = 0
+        payload, _ = self._strip(endpunkt, payload)
         _write_cache(path, payload)
         return payload, "netz"
 
@@ -653,29 +1070,69 @@ class _SofascoreClient:
         return _read_cache(marker) is not None
 
 
+def sperre_bilanz(
+    exc: QuellenSperre, client: _SofascoreClient, letztes_spiel: int | None
+) -> dict[str, Any]:
+    """Phasen-Bilanz einer Sperre fuers Job-Log und fuers Manifest.
+
+    Deutscher Klartext plus die Zahlen, die den Lauf nachvollziehbar machen:
+    Quelle, Endpunkt, Statuscode, erfolgreiche Requests bis dahin und das
+    letzte VOLLSTAENDIG geschriebene Spiel (nie ein halb geschriebenes).
+    """
+    return {
+        "quelle": exc.quelle,
+        "endpunkt": exc.endpunkt,
+        "status": exc.status,
+        "erfolgreiche_requests": client.netz_ok,
+        "requests_gesamt": int(client.summary.get("requests", 0)),
+        "letztes_spiel": letztes_spiel,
+        "meldung": str(exc),
+    }
+
+
 def run_match_stats_step(
     db_path: Path,
     data_dir: Path,
     replacements: dict[str, str],
     *,
     config: dict[str, Any],
+    sofascore: dict[str, Any] | None = None,
+    strip_fields: dict[str, list[str]] | None = None,
+    resolver: EventResolver | None = None,
     fetch_json: Callable[[str], Any] = _fetch_json,
     throttle: Throttle | None = None,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Schreibt stats.match_stats in die Staging-DB, degradierend.
 
     ``config`` ist die validierte match_stats-Sektion aus domain.yaml
     (inklusive ``tournaments``, dem kuratierten Turnier-Mapping);
-    ``fetch_json``/``throttle`` sind fuer Tests injizierbar (netzfrei mit
-    JSON-Fixtures). Reihenfolge: juengste beendete Spiele zuerst (Datum,
-    kickoff_utc ist kein Filter mehr — Datenparitaet 2026-07-13),
+    ``sofascore``/``strip_fields`` sind die validierten Quellen- und
+    Cache-Sektionen (Sperr-Codes, Fehler-Serie, Art.-9-Strip); ``resolver``
+    ist die geteilte, persistierte Zuordnung (Story 10.1) und wird mit der
+    Events-Phase geteilt; ``fetch_json``/``throttle`` sind fuer Tests
+    injizierbar (netzfrei mit JSON-Fixtures).
+
+    Reihenfolge: juengste beendete Spiele zuerst (``ORDER BY date DESC``).
+    Das bleibt bewusst so und wird NICHT auf die Round-Robin-Reihenfolge des
+    Backfills umgestellt: die App zeigt Tagesspiele, ein gestern beendetes
+    Spiel muss seine Statistik vor einem Spiel aus 2015 bekommen. Round-Robin
+    loest ein Problem, das nur der Backfill hat (siehe snapshot/backfill.py).
+
     Gecachtes ist gratis, bei erschoepftem Budget bleiben die restlichen
-    Spiele fuer den naechsten Lauf. Gematchte Spiele ohne kickoff_utc
-    bekommen die Anstosszeit aus dem Sofascore-startTimestamp nachgetragen.
+    Spiele fuer den naechsten Lauf. Eine Quellen-Sperre (403/429, Fehler-
+    Serie) stoppt die Phase sofort mit Bilanz; der Build laeuft weiter.
+    Gematchte Spiele ohne kickoff_utc bekommen die Anstosszeit aus dem
+    Sofascore-startTimestamp nachgetragen.
     """
     budget = int(config["request_budget"])
     threshold = float(config["fuzzy_threshold"])
     tournaments = {str(k): int(v) for k, v in config["tournaments"].items()}
+    backfill_cfg = (sofascore or {}).get("backfill", {})
+    abort_status = backfill_cfg.get("abort_on_status", ABORT_STATUS_DEFAULT)
+    max_fehler_serie = int(
+        backfill_cfg.get("max_fehler_serie", MAX_FEHLER_SERIE_DEFAULT)
+    )
+    resolver = resolver if resolver is not None else EventResolver(data_dir)
     try:
         con = duckdb.connect(str(db_path))
     except duckdb.Error as exc:
@@ -705,7 +1162,7 @@ def run_match_stats_step(
             "ORDER BY date DESC NULLS LAST, game_id"
         ).fetchall()
 
-        summary = {
+        summary: dict[str, Any] = {
             "spiele_kandidaten": len(raw_games),
             "spiele_mit_statistik": 0,
             "zeilen": 0,
@@ -721,6 +1178,12 @@ def run_match_stats_step(
             # Spiele ohne kickoff_utc, deren Anstosszeit aus dem
             # Sofascore-startTimestamp nachgetragen wurde.
             "kickoff_backfill": 0,
+            # Zuordnungs-Kollisionen (zwei Spiele auf eine event-id): beide
+            # Spiele verlieren ihre Statistik, nichts wird persistiert.
+            "kollisionen": 0,
+            # Request-Bilanz je Endpunkt und Sperr-Bilanz (Story 10.1, AR-18).
+            "endpunkte": {},
+            "sperre": None,
         }
         if not raw_games:
             log.info(
@@ -793,151 +1256,174 @@ def run_match_stats_step(
             return summary
 
         client = _SofascoreClient(
-            data_dir, budget, fetch_json, throttle or Throttle(MIN_INTERVAL_S), summary
+            data_dir,
+            budget,
+            fetch_json,
+            throttle or Throttle(MIN_INTERVAL_S),
+            summary,
+            abort_status=abort_status,
+            max_fehler_serie=max_fehler_serie,
+            strip_fields=strip_fields,
         )
         season_payloads: dict[int, Any] = {}
         events_payloads: dict[tuple[int, int, int], Any] = {}
-        gesehene_events: set[int] = set()
-        gematchte_events: set[int] = set()
         kickoff_backfills: dict[int, tuple[str, int]] = {}
         rows: list[list[Any]] = []
+        geschriebene_spiele: set[int] = set()
+        letztes_spiel: int | None = None
 
-        for game in targets:
-            tournament_id = tournaments[game.competition_id]
-            # 1) Saison-ID (eine seasons-Antwort je Turnier, im Lauf memoisiert).
-            if tournament_id not in season_payloads:
+        try:
+            for game in targets:
+                tournament_id = tournaments[game.competition_id]
+                # 1) Saison-ID (eine seasons-Antwort je Turnier, memoisiert).
+                if tournament_id not in season_payloads:
+                    payload, status = client.get(
+                        f"{SOFASCORE_API}/unique-tournament/{tournament_id}/seasons",
+                        f"seasons_{tournament_id}.json",
+                        _valid_seasons,
+                    )
+                    if status == "kein_budget":
+                        summary["budget_offen"] += 1
+                        continue
+                    season_payloads[tournament_id] = payload  # auch None (Fehler)
+                seasons = season_payloads[tournament_id]
+                if seasons is None:
+                    # Quell-Ausfall: Spiel uebersprungen; die Logzeile stand beim
+                    # ersten fehlgeschlagenen Abruf dieses Turniers.
+                    summary["quell_fehler"] += 1
+                    continue
+                season_id = _resolve_season_id(seasons, game.season)
+                if season_id is None:
+                    summary["unzuordenbar"] += 1
+                    log.info(
+                        "Match-Stats: Saison %s (%s) nicht in der Sofascore-"
+                        "seasons-Liste von Turnier %d — Spiel %d bleibt ohne "
+                        "Statistik.",
+                        game.season,
+                        _season_year_code(game.season),
+                        tournament_id,
+                        game.game_id,
+                    )
+                    continue
+
+                # 2) Events der Runde (dokumentierter Discovery-Endpoint).
+                events_key = (tournament_id, season_id, game.round_number)
+                if events_key not in events_payloads:
+                    payload, status = client.get(
+                        f"{SOFASCORE_API}/unique-tournament/{tournament_id}"
+                        f"/season/{season_id}/events/round/{game.round_number}",
+                        f"events_{tournament_id}_{season_id}_r{game.round_number}.json",
+                        _valid_events,
+                    )
+                    if status == "kein_budget":
+                        summary["budget_offen"] += 1
+                        continue
+                    events_payloads[events_key] = payload
+                    if payload is not None:
+                        if payload.get("hasNextPage"):
+                            # Der Datenkatalog dokumentiert fuer events/round/{r}
+                            # keinen Seiten-Parameter: weitere Seiten sind nicht
+                            # abrufbar — sichtbar machen statt still verlieren.
+                            log.warning(
+                                "Match-Stats: Runden-Events von Turnier %d, "
+                                "Saison %d, Runde %d melden hasNextPage — der "
+                                "Katalog dokumentiert keinen Seiten-Parameter, "
+                                "weitere Seiten bleiben ungeholt (Events dieser "
+                                "Runde koennten fehlen).",
+                                tournament_id,
+                                season_id,
+                                game.round_number,
+                            )
+                        resolver.merke_events(payload["events"])
+                events = events_payloads[events_key]
+                if events is None:
+                    summary["quell_fehler"] += 1
+                    continue
+
+                # 3) Zuordnung: persistierte Zuordnung zuerst, sonst Fuzzy
+                # (Datum plus beidseitiger Namens-Match, nie falsch zuordnen).
+                event_id, event = resolve_event(
+                    resolver, game, events["events"], threshold, replacements
+                )
+                if event_id is None:
+                    summary["unzuordenbar"] += 1
+                    log.info(
+                        "Match-Stats: kein Sofascore-Event fuer Spiel %d "
+                        "(%s — %s, %s) unter Schwelle %.2f — bleibt ohne Statistik.",
+                        game.game_id,
+                        game.home_name,
+                        game.away_name,
+                        game.date.isoformat(),
+                        threshold,
+                    )
+                    continue
+
+                # 3b) kickoff_utc-Backfill (Datenparitaet 2026-07-13): nur fuer
+                # Spiele OHNE Anstosszeit — ESPN bleibt Primaerquelle, vorhandene
+                # Werte werden nie ueberschrieben (apply_kickoff_backfill).
+                if event is not None and game.game_id in ohne_kickoff:
+                    start = event_start_timestamp(event)
+                    if start is not None:
+                        kickoff_backfills[game.game_id] = (game.competition_id, start)
+
+                # 4) Statistiken (immutabel fuer beendete Spiele: Cache gilt
+                # immer); den 404-Marker prueft client.get generisch.
                 payload, status = client.get(
-                    f"{SOFASCORE_API}/unique-tournament/{tournament_id}/seasons",
-                    f"seasons_{tournament_id}.json",
-                    _valid_seasons,
+                    f"{SOFASCORE_API}/event/{event_id}/statistics",
+                    f"statistics_{event_id}.json",
+                    _valid_statistics,
                 )
                 if status == "kein_budget":
                     summary["budget_offen"] += 1
                     continue
-                season_payloads[tournament_id] = payload  # auch None (Fehler)
-            seasons = season_payloads[tournament_id]
-            if seasons is None:
-                # Quell-Ausfall: Spiel uebersprungen; die Logzeile stand beim
-                # ersten fehlgeschlagenen Abruf dieses Turniers.
-                summary["quell_fehler"] += 1
-                continue
-            season_id = _resolve_season_id(seasons, game.season)
-            if season_id is None:
-                summary["unzuordenbar"] += 1
-                log.info(
-                    "Match-Stats: Saison %s (%s) nicht in der Sofascore-"
-                    "seasons-Liste von Turnier %d — Spiel %d bleibt ohne "
-                    "Statistik.",
-                    game.season,
-                    _season_year_code(game.season),
-                    tournament_id,
-                    game.game_id,
-                )
-                continue
-
-            # 2) Events der Runde (dokumentierter Discovery-Endpoint).
-            events_key = (tournament_id, season_id, game.round_number)
-            if events_key not in events_payloads:
-                payload, status = client.get(
-                    f"{SOFASCORE_API}/unique-tournament/{tournament_id}"
-                    f"/season/{season_id}/events/round/{game.round_number}",
-                    f"events_{tournament_id}_{season_id}_r{game.round_number}.json",
-                    _valid_events,
-                )
-                if status == "kein_budget":
-                    summary["budget_offen"] += 1
+                if status == "kein_inhalt":
+                    summary["ohne_statistik"] += 1
+                    log.info(
+                        "Match-Stats: Sofascore hat keine Statistik fuer Event %d "
+                        "(Spiel %d) — bleibt ohne Zeile.",
+                        event_id,
+                        game.game_id,
+                    )
                     continue
-                events_payloads[events_key] = payload
-                if payload is not None:
-                    if payload.get("hasNextPage"):
-                        # Der Datenkatalog dokumentiert fuer events/round/{r}
-                        # keinen Seiten-Parameter: weitere Seiten sind nicht
-                        # abrufbar — sichtbar machen statt still verlieren.
-                        log.warning(
-                            "Match-Stats: Runden-Events von Turnier %d, "
-                            "Saison %d, Runde %d melden hasNextPage — der "
-                            "Katalog dokumentiert keinen Seiten-Parameter, "
-                            "weitere Seiten bleiben ungeholt (Events dieser "
-                            "Runde koennten fehlen).",
-                            tournament_id,
-                            season_id,
-                            game.round_number,
-                        )
-                    for event in payload["events"]:
-                        if isinstance(event, dict) and isinstance(
-                            event.get("id"), int
-                        ):
-                            gesehene_events.add(event["id"])
-            events = events_payloads[events_key]
-            if events is None:
-                summary["quell_fehler"] += 1
-                continue
+                if payload is None:
+                    summary["quell_fehler"] += 1
+                    continue
+                game_rows = parse_statistics_rows(payload, game.game_id)
+                if game_rows:
+                    rows.extend(game_rows)
+                    geschriebene_spiele.add(game.game_id)
+                    summary["spiele_mit_statistik"] += 1
+                    letztes_spiel = game.game_id
+                else:
+                    summary["ohne_statistik"] += 1
+        except QuellenSperre as exc:
+            # Phasengrenze: die Sperre endet NUR diese Phase. Die bis hierhin
+            # geholten Zeilen bleiben gueltig und werden geschrieben, der Build
+            # laeuft mit den uebrigen Phasen weiter (NFR-3).
+            summary["sperre"] = sperre_bilanz(exc, client, letztes_spiel)
+            log.warning("Match-Stats: %s", exc)
 
-            # 3) Join Datum + Team-Namens-Match (nie falsch zuordnen).
-            event = match_event(game, events["events"], threshold, replacements)
-            if event is None:
-                summary["unzuordenbar"] += 1
-                log.info(
-                    "Match-Stats: kein Sofascore-Event fuer Spiel %d "
-                    "(%s — %s, %s) unter Schwelle %.2f — bleibt ohne Statistik.",
-                    game.game_id,
-                    game.home_name,
-                    game.away_name,
-                    game.date.isoformat(),
-                    threshold,
+        # Zuordnungs-Kollisionen (Story 10.1): zwei Spiele auf einer event-id.
+        # Keine der beiden Zuordnungen wird persistiert UND keines der beiden
+        # Spiele behaelt eine Statistik, die aus dem Event des anderen stammen
+        # koennte — lieber keine Zeile als die eines fremden Spiels (AR-5).
+        if resolver.kollidierte_spiele:
+            summary["kollisionen"] = len(resolver.kollidierte_spiele)
+            entwertet = geschriebene_spiele & resolver.kollidierte_spiele
+            if entwertet:
+                rows = [row for row in rows if row[0] not in entwertet]
+                summary["spiele_mit_statistik"] -= len(entwertet)
+                log.warning(
+                    "Match-Stats: %d Spiel(e) verlieren ihre Statistik wieder, "
+                    "weil ihre Sofascore-Zuordnung mit einem anderen Spiel "
+                    "kollidiert: %s.",
+                    len(entwertet),
+                    ", ".join(str(gid) for gid in sorted(entwertet)),
                 )
-                continue
-            try:
-                event_id = int(event["id"])
-            except (KeyError, TypeError, ValueError):
-                # Gematchtes Event ohne numerische id: Spiel ueberspringen,
-                # nie den Build abbrechen.
-                summary["unzuordenbar"] += 1
-                log.info(
-                    "Match-Stats: Sofascore-Event ohne numerische id fuer "
-                    "Spiel %d — bleibt ohne Statistik.",
-                    game.game_id,
-                )
-                continue
-            gematchte_events.add(event_id)
+            for game_id in resolver.kollidierte_spiele:
+                kickoff_backfills.pop(game_id, None)
 
-            # 3b) kickoff_utc-Backfill (Datenparitaet 2026-07-13): nur fuer
-            # Spiele OHNE Anstosszeit — ESPN bleibt Primaerquelle, vorhandene
-            # Werte werden nie ueberschrieben (apply_kickoff_backfill).
-            if game.game_id in ohne_kickoff:
-                start = event_start_timestamp(event)
-                if start is not None:
-                    kickoff_backfills[game.game_id] = (game.competition_id, start)
-
-            # 4) Statistiken (immutabel fuer beendete Spiele: Cache gilt
-            # immer); den 404-Marker prueft client.get generisch.
-            payload, status = client.get(
-                f"{SOFASCORE_API}/event/{event_id}/statistics",
-                f"statistics_{event_id}.json",
-                _valid_statistics,
-            )
-            if status == "kein_budget":
-                summary["budget_offen"] += 1
-                continue
-            if status == "kein_inhalt":
-                summary["ohne_statistik"] += 1
-                log.info(
-                    "Match-Stats: Sofascore hat keine Statistik fuer Event %d "
-                    "(Spiel %d) — bleibt ohne Zeile.",
-                    event_id,
-                    game.game_id,
-                )
-                continue
-            if payload is None:
-                summary["quell_fehler"] += 1
-                continue
-            game_rows = parse_statistics_rows(payload, game.game_id)
-            if game_rows:
-                rows.extend(game_rows)
-                summary["spiele_mit_statistik"] += 1
-            else:
-                summary["ohne_statistik"] += 1
-
+        summary["endpunkte"] = client.endpunkte
         if rows:
             placeholders = ", ".join("?" for _ in range(16))
             con.executemany(
@@ -954,14 +1440,6 @@ def run_match_stats_step(
                 "bleiben fuer den naechsten Lauf.",
                 budget,
                 summary["budget_offen"],
-            )
-        nicht_gematcht = len(gesehene_events - gematchte_events)
-        if nicht_gematcht:
-            log.info(
-                "Match-Stats: %d Sofascore-Event(s) der geladenen Runden ohne "
-                "Zuordnung zu einem kanonischen Spiel (z. B. Spiele "
-                "ausserhalb des kanonischen Bestands).",
-                nicht_gematcht,
             )
         if summary["requests"] and client.netz_ok == 0:
             log.warning(
@@ -985,6 +1463,10 @@ def run_match_stats_step(
             summary["budget_offen"],
             summary["quell_fehler"],
         )
+        # Zuordnung persistieren: der naechste Lauf liest sie und fuzzt nur
+        # noch, was fehlt. Der Build teilt den Resolver mit der Events-Phase
+        # und speichert danach erneut (idempotent ueber die dirty-Marke).
+        resolver.save()
         return summary
     except duckdb.Error as exc:
         raise SnapshotError(f"Match-Stats: Staging-DB-Fehler: {exc}") from exc
@@ -992,11 +1474,12 @@ def run_match_stats_step(
         con.close()
 
 
-# Oeffentliche Namen fuer den Events-Schritt (Story 2.4, game_events.py):
-# dieselbe Discovery (seasons/events/match_event), derselbe cache-first-
-# Client und derselbe kickoff-Backfill (event_start_timestamp,
-# apply_kickoff_backfill) — keine _privaten Importe ueber Modulgrenzen
-# (Muster aus mapping/ingest.py).
+# Oeffentliche Namen fuer den Events-Schritt (Story 2.4, game_events.py) und
+# den Backfill (Story 10.1, backfill.py): dieselbe Discovery (seasons/events/
+# resolve_event), derselbe cache-first-Client, derselbe kickoff-Backfill
+# (event_start_timestamp, apply_kickoff_backfill) und derselbe Sperr-Vertrag
+# (QuellenSperre) — keine _privaten Importe ueber Modulgrenzen (Muster aus
+# mapping/ingest.py).
 SofascoreClient = _SofascoreClient
 TargetGame = _TargetGame
 default_fetch_json = _fetch_json
@@ -1005,3 +1488,7 @@ parse_round_number = _round_number
 season_year_code = _season_year_code
 is_valid_seasons = _valid_seasons
 is_valid_events = _valid_events
+is_valid_statistics = _valid_statistics
+cache_path = _cache_path
+read_cache = _read_cache
+write_cache = _write_cache

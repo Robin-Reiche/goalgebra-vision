@@ -38,7 +38,13 @@ STATUS_FEHLGESCHLAGEN = "fehlgeschlagen"
 GATE_BESTANDEN = "bestanden"
 GATE_BLOCKIERT = "blockiert"
 
-CHECK_TYPES = ("duplicates", "minutes_sum", "null_semantics", "outliers")
+CHECK_TYPES = (
+    "duplicates",
+    "minutes_sum",
+    "null_semantics",
+    "outliers",
+    "completeness",
+)
 
 # Erlaubte Keys je Target: unbekannte Keys (Tippfehler, verrutschte
 # Einrueckung) lehnt die Validierung ab, statt sie still zu ignorieren.
@@ -57,7 +63,22 @@ _TARGET_KEYS: dict[str, frozenset[str]] = {
     ),
     "null_semantics": frozenset({"table", "severity", "column", "max_zero_share"}),
     "outliers": frozenset({"table", "severity", "column", "min", "max"}),
+    "completeness": frozenset({"table", "severity", "game_column", "min_coverage"}),
 }
+
+# Nenner-Definition des Vollstaendigkeits-Checks (Story 10.1): nur
+# strukturell erreichbare Spiele — beendet, mit Datum und mit numerischer
+# Spieltags-Runde. Benannte Sonderrunden ("Relegation 1st leg", "Final")
+# haben keinen Quell-Discovery-Pfad (siehe snapshot/match_stats.py,
+# _ROUND_LABEL) und wuerden die Abdeckung dauerhaft unter 1 druecken: das
+# Gate stuende rot, ohne dass irgendein Backfill das je beheben koennte.
+_SPIELTAGS_RUNDE = r"\s*\d+(\.\s*(Matchday|Spieltag))?\s*"
+_NENNER_WHERE = (
+    "g.status = 'beendet' AND g.date IS NOT NULL AND g.round IS NOT NULL "
+    "AND g.home_club_name IS NOT NULL AND g.away_club_name IS NOT NULL "
+    "AND g.competition_id = ? AND g.season = ? "
+    f"AND regexp_full_match(CAST(g.round AS VARCHAR), '{_SPIELTAGS_RUNDE}')"
+)
 
 # Tabellen kommen als "<schema>.<tabelle>" aus der Config und werden nur
 # als validierte, gequotete Identifier in SQL eingesetzt.
@@ -265,7 +286,7 @@ def validate_dq_config(domain: dict[str, Any]) -> dict[str, Any]:
                 share = _require_number(target, "max_zero_share", context=context)
                 if not 0 <= share <= 1:
                     raise _fail(f"{context}: max_zero_share muss zwischen 0 und 1 liegen.")
-        else:  # outliers
+        elif check == "outliers":
             for index, target in enumerate(targets):
                 context = f"dq.outliers.targets[{index}]"
                 _require_column(target, "column", context=context)
@@ -273,6 +294,13 @@ def validate_dq_config(domain: dict[str, Any]) -> dict[str, Any]:
                 hi = _require_number(target, "max", context=context)
                 if lo > hi:
                     raise _fail(f"{context}: min darf nicht ueber max liegen.")
+        else:  # completeness
+            for index, target in enumerate(targets):
+                context = f"dq.completeness.targets[{index}]"
+                _require_column(target, "game_column", context=context)
+                anteil = _require_number(target, "min_coverage", context=context)
+                if not 0 <= anteil <= 1:
+                    raise _fail(f"{context}: min_coverage muss zwischen 0 und 1 liegen.")
         # Doppelte Targets (gleiches Label) waeren im Bericht nicht
         # unterscheidbar und deuten auf einen Config-Fehler.
         labels = [_target_label(check, target) for target in targets]
@@ -518,6 +546,135 @@ def _check_outliers(
     return findings
 
 
+def _check_completeness(
+    con: duckdb.DuckDBPyConnection,
+    section: dict[str, Any],
+    target: dict[str, Any],
+    *,
+    fenster: set[tuple[str, int]],
+    tournaments: set[str],
+    quellseitig_leer: set[int] | None = None,
+) -> tuple[list[DqFinding], list[DqScopeEntry]]:
+    """Mindest-Abdeckung je Ziel-Tabelle, Liga und Saison (Story 10.1).
+
+    Eigener Scope-Pfad: der Check meldet je (Liga, Saison) des Backfill-
+    Fensters, nicht je Tabelle — nur so ist "nicht anwendbar" von "geprueft"
+    unterscheidbar. Drei Faelle sind nicht anwendbar und faerben nie rot:
+    ein leeres Fenster, eine Liga ohne Sofascore-Turnier-ID (L2, L3 haben
+    keine Quelle) und eine Kombination ohne strukturell erreichbare Spiele.
+    Alles ausserhalb des Fensters wird gar nicht erst geprueft — sonst stuende
+    das Gate fuer jede Altsaison dauerhaft rot.
+
+    ``quellseitig_leer`` sind Spiele, fuer die die Quelle strukturell nichts
+    hat (404-Marker): sie koennen NIE eine Zeile bekommen und fallen aus dem
+    Nenner, sonst stuende ein Fenster mit ueber 10 % solcher Spiele dauerhaft
+    rot, ohne dass ein Backfill das je heben koennte (M3). Spiele ohne
+    Teamnamen sind nie Backfill-Ziel und stehen ueber ``_NENNER_WHERE``
+    ebenfalls nicht im Nenner.
+    """
+    table = target["table"]
+    game_column = target["game_column"]
+    min_coverage = float(target["min_coverage"])
+    severity = _target_severity(section, target)
+    label = _target_label("completeness", target)
+    findings: list[DqFinding] = []
+    scope: list[DqScopeEntry] = []
+
+    # Quellseitig leere Spiele aus dem Nenner nehmen (dieselbe Klausel in
+    # Zaehler und Nenner, sonst verschoebe sich das Verhaeltnis).
+    leer_ids = sorted(quellseitig_leer or ())
+    leer_klausel = ""
+    leer_params: list[Any] = []
+    if leer_ids:
+        platzhalter = ", ".join("?" for _ in leer_ids)
+        leer_klausel = f" AND g.game_id NOT IN ({platzhalter})"
+        leer_params = list(leer_ids)
+
+    if not fenster:
+        return findings, [
+            DqScopeEntry(
+                check_type="completeness",
+                target=label,
+                status=STATUS_NICHT_ANWENDBAR,
+                reason=(
+                    "Kein Backfill-Fenster konfiguriert "
+                    "(sofascore.backfill.fenster ist leer): ohne Zielmenge gibt "
+                    "es keine Vollstaendigkeit zu pruefen."
+                ),
+            )
+        ]
+
+    for liga, saison in sorted(fenster):
+        ziel = f"{label} [{liga} {saison}]"
+        if liga not in tournaments:
+            scope.append(
+                DqScopeEntry(
+                    check_type="completeness",
+                    target=ziel,
+                    status=STATUS_NICHT_ANWENDBAR,
+                    reason=(
+                        f"Liga {liga} hat keine Sofascore-Turnier-ID "
+                        "(match_stats.tournaments): fuer sie gibt es keine Quelle."
+                    ),
+                )
+            )
+            continue
+        nenner = con.execute(
+            f"SELECT count(*) FROM core.game g WHERE {_NENNER_WHERE}{leer_klausel}",
+            [liga, saison, *leer_params],
+        ).fetchone()[0]
+        if not nenner:
+            scope.append(
+                DqScopeEntry(
+                    check_type="completeness",
+                    target=ziel,
+                    status=STATUS_NICHT_ANWENDBAR,
+                    reason=(
+                        f"Keine strukturell erreichbaren Spiele fuer {liga} {saison} "
+                        "(beendet, mit Datum, mit Spieltags-Runde, mit Teamnamen, "
+                        "quellseitig nicht leer) im Bestand."
+                    ),
+                )
+            )
+            continue
+        zaehler = con.execute(
+            f"SELECT count(DISTINCT g.game_id) FROM core.game g "
+            f"JOIN {_quote_table(table)} t "
+            f"ON t.{_quote_column(game_column)} = g.game_id "
+            f"WHERE {_NENNER_WHERE}{leer_klausel}",
+            [liga, saison, *leer_params],
+        ).fetchone()[0]
+        abdeckung = zaehler / nenner
+        scope.append(
+            DqScopeEntry(
+                check_type="completeness",
+                target=ziel,
+                status=STATUS_GEPRUEFT,
+                reason=None,
+            )
+        )
+        if abdeckung >= min_coverage:
+            continue
+        measured_text, threshold_text = _fmt_pair(abdeckung, min_coverage)
+        findings.append(
+            DqFinding(
+                check_type="completeness",
+                severity=severity,
+                table_name=table,
+                column_name=None,
+                measured=abdeckung,
+                threshold=min_coverage,
+                description=(
+                    f"{_fmt(zaehler)} von {_fmt(nenner)} erreichbaren Spielen in "
+                    f"{liga} {saison} haben Zeilen in {table} (Abdeckung "
+                    f"{measured_text}, gefordert ab {threshold_text}): die "
+                    f"Kombination liegt im Backfill-Fenster und ist unterdeckt."
+                ),
+            )
+        )
+    return findings, scope
+
+
 def _target_label(check_type: str, target: dict[str, Any]) -> str:
     column = target.get("column") or (
         target.get("minutes_column") if check_type == "minutes_sum" else None
@@ -545,12 +702,37 @@ _CHECK_RUNNERS: list[
 ]
 
 
-def run_dq_checks(con: duckdb.DuckDBPyConnection, dq_config: dict[str, Any]) -> DqResult:
-    """Fuehrt alle konfigurierten Checks gegen die Staging-DB aus."""
+def _section(dq_config: dict[str, Any], check_type: str) -> dict[str, Any]:
+    """Defensiver Config-Zugriff: eine dq-Config ohne den Abschnitt liefert
+    die deutsche SnapshotError, nie einen nackten KeyError."""
+    section = dq_config.get(check_type)
+    if not isinstance(section, dict):
+        raise _fail(
+            f"dq.{check_type} fehlt oder ist kein Mapping — der Check-Typ ist "
+            "konfiguriert, seine Schwellen fehlen aber."
+        )
+    return section
+
+
+def run_dq_checks(
+    con: duckdb.DuckDBPyConnection,
+    dq_config: dict[str, Any],
+    *,
+    fenster: set[tuple[str, int]] | None = None,
+    tournaments: set[str] | None = None,
+    quellseitig_leer: set[int] | None = None,
+) -> DqResult:
+    """Fuehrt alle konfigurierten Checks gegen die Staging-DB aus.
+
+    ``fenster`` (Liga, Saison) und ``tournaments`` (Ligen mit Sofascore-
+    Turnier-ID) speisen den Vollstaendigkeits-Check; ohne sie meldet er
+    "nicht anwendbar" statt eines Befunds. ``quellseitig_leer`` nimmt Spiele,
+    fuer die die Quelle strukturell nichts hat (404-Marker), aus dem Nenner.
+    """
     findings: list[DqFinding] = []
     scope: list[DqScopeEntry] = []
     for check_type, runner in _CHECK_RUNNERS:
-        section = dq_config[check_type]
+        section = _section(dq_config, check_type)
         for target in section["targets"]:
             label = _target_label(check_type, target)
             try:
@@ -611,6 +793,61 @@ def run_dq_checks(con: duckdb.DuckDBPyConnection, dq_config: dict[str, Any]) -> 
                     check_type=check_type, target=label, status=STATUS_GEPRUEFT, reason=None
                 )
             )
+
+    # Vollstaendigkeit (Story 10.1): eigener Scope-Pfad je (Liga, Saison) —
+    # die generische Ziel-Schleife oben kennt nur ein Ergebnis je Tabelle und
+    # wuerde eine LEERE Ziel-Tabelle als "nicht anwendbar" durchwinken. Genau
+    # das waere hier der schwerste Befund (Abdeckung 0 im Fenster).
+    completeness = _section(dq_config, "completeness")
+    for target in completeness["targets"]:
+        label = _target_label("completeness", target)
+        try:
+            if _table_row_count(con, target["table"]) is None:
+                scope.append(
+                    DqScopeEntry(
+                        check_type="completeness",
+                        target=label,
+                        status=STATUS_NICHT_ANWENDBAR,
+                        reason=(
+                            f"Tabelle {target['table']} existiert im Snapshot nicht."
+                        ),
+                    )
+                )
+                continue
+            target_findings, target_scope = _check_completeness(
+                con,
+                completeness,
+                target,
+                fenster=fenster or set(),
+                tournaments=tournaments or set(),
+                quellseitig_leer=quellseitig_leer,
+            )
+        except Exception as exc:  # noqa: BLE001 — konservativ: nie Build-Traceback
+            findings.append(
+                DqFinding(
+                    check_type="completeness",
+                    severity=SEVERITY_KRITISCH,
+                    table_name=str(target["table"]),
+                    column_name=None,
+                    measured=None,
+                    threshold=None,
+                    description=(
+                        f"Check completeness auf {label} abgebrochen, der Befund "
+                        f"zaehlt konservativ als kritisch ({_exception_summary(exc)})."
+                    ),
+                )
+            )
+            scope.append(
+                DqScopeEntry(
+                    check_type="completeness",
+                    target=label,
+                    status=STATUS_FEHLGESCHLAGEN,
+                    reason="Check abgebrochen",
+                )
+            )
+            continue
+        findings.extend(target_findings)
+        scope.extend(target_scope)
     return DqResult(findings=findings, scope=scope)
 
 
@@ -656,7 +893,14 @@ def write_dq_tables(con: duckdb.DuckDBPyConnection, result: DqResult) -> None:
     )
 
 
-def run_dq_gate(db_path: Any, dq_config: dict[str, Any]) -> DqResult:
+def run_dq_gate(
+    db_path: Any,
+    dq_config: dict[str, Any],
+    *,
+    fenster: set[tuple[str, int]] | None = None,
+    tournaments: set[str] | None = None,
+    quellseitig_leer: set[int] | None = None,
+) -> DqResult:
     """DQ-Lauf gegen die Staging-DB: Checks ausfuehren, Bericht schreiben.
 
     Den Gate-Entscheid (kritisch blockiert) zieht der Build zwischen
@@ -669,7 +913,13 @@ def run_dq_gate(db_path: Any, dq_config: dict[str, Any]) -> DqResult:
             f"DQ-Checks: Staging-DB {db_path} laesst sich nicht oeffnen: {exc}"
         ) from exc
     try:
-        result = run_dq_checks(con, dq_config)
+        result = run_dq_checks(
+            con,
+            dq_config,
+            fenster=fenster,
+            tournaments=tournaments,
+            quellseitig_leer=quellseitig_leer,
+        )
         write_dq_tables(con, result)
     except duckdb.Error as exc:
         raise SnapshotError(f"DQ-Bericht laesst sich nicht schreiben: {exc}") from exc

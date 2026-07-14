@@ -13,7 +13,16 @@ from squadvector_pipeline.inventory.adapters.base import (
     season_code_to_start_year,
     to_polars,
 )
-from squadvector_pipeline.inventory.report import ReportStore, coverage_rows, new_run_id, utc_now
+from squadvector_pipeline.inventory.report import (
+    ReportStore,
+    coverage_rows,
+    new_run_id,
+    sofascore_cache_stand,
+    sofascore_coverage_rows,
+    transfermarkt_cache_stand,
+    transfermarkt_coverage_rows,
+    utc_now,
+)
 
 
 def test_to_polars_maps_nan_and_none_to_null():
@@ -260,3 +269,105 @@ def test_season_code_conversion():
     assert season_code_to_start_year("2425") == 2024
     assert season_code_to_start_year("9394") == 1993
     assert season_code_to_start_year("unfug") is None
+
+
+# -- Story 10.1: Coverage-Meldung (H2, H3, H4, M11, M12) --------------------
+
+import json as _json
+
+
+def _seed_sofascore(raw):
+    raw.mkdir(parents=True, exist_ok=True)
+    (raw / "seasons_35.json").write_text(
+        _json.dumps({"seasons": [{"year": "24/25", "id": 77333}]}), encoding="utf-8"
+    )
+    (raw / "events_35_77333_r1.json").write_text(
+        _json.dumps({"events": [{"id": 111}, {"id": 222}]}), encoding="utf-8"
+    )
+    (raw / "statistics_111.json").write_text(
+        _json.dumps({"statistics": [{"period": "ALL"}]}), encoding="utf-8"
+    )
+    return raw
+
+
+def test_cache_stand_ignoriert_event_map_und_leer_marker(tmp_path):
+    """H2: der Stichtag darf nicht auf die Bauzeit wandern. event_map.json
+    (die Pipeline schreibt es selbst) und .leer.json-Marker zaehlen nicht."""
+    raw = _seed_sofascore(tmp_path / "raw" / "sofascore")
+    stand_payload = sofascore_cache_stand(tmp_path)
+    assert stand_payload is not None
+    # event_map.json und ein 404-Marker sind NEUER, duerfen den Stand aber
+    # nicht nach vorne ziehen.
+    time.sleep(0.02)
+    (raw / "event_map.json").write_text(_json.dumps({"format": 1}), encoding="utf-8")
+    (raw / "statistics_999.leer.json").write_text(
+        _json.dumps({"http_status": 404}), encoding="utf-8"
+    )
+    assert sofascore_cache_stand(tmp_path) == stand_payload
+
+
+def test_sofascore_coverage_liga_vokabular_und_404(tmp_path):
+    """H4: das Liga-Vokabular ist GER-Bundesliga (nicht L1), damit
+    meta.coverage_levels die Bundesliga nicht doppelt fuehrt. M12: ein
+    404-Marker faellt aus dem Nenner statt die fill_rate zu druecken."""
+    raw = _seed_sofascore(tmp_path / "raw" / "sofascore")
+    # Event 222 hat einen 404-Marker fuer statistics: strukturell leer.
+    (raw / "statistics_222.leer.json").write_text(
+        _json.dumps({"http_status": 404}), encoding="utf-8"
+    )
+    rows = sofascore_coverage_rows(
+        tmp_path,
+        {"L1": 35},
+        {"L1": "GER-Bundesliga"},
+        run_id="r1",
+        created_at=utc_now(),
+    )
+    stats = [r for r in rows if r["reader"] == "event_statistics"][0]
+    assert stats["league"] == "GER-Bundesliga"
+    # Nur Event 111 im Nenner (222 quellseitig leer): 1/1, nicht 1/2.
+    assert (stats["row_count"], stats["non_null_count"], stats["fill_rate"]) == (1, 1, 1.0)
+
+
+def test_transfermarkt_coverage_eigener_namensraum(tmp_path, monkeypatch):
+    """H3: TM-Massendaten melden ueber denselben Inventur-Pfad. Eigener
+    Reader-Namensraum (r2_*) und Liga-Vokabular GER-Bundesliga — keine
+    Kollision mit dem TM-Inventur-Adapter (game_events/game_lineups)."""
+    import gzip
+
+    raw = tmp_path / "raw" / "transfermarkt"
+    raw.mkdir(parents=True)
+
+    def _gz(name, header, zeilen):
+        (raw / name).write_bytes(
+            gzip.compress(("\n".join([header, *zeilen]) + "\n").encode("utf-8"))
+        )
+
+    _gz(
+        "games.csv.gz",
+        "game_id,competition_id,season",
+        ["500,L1,2024", "501,ES1,2024", "502,L1,2019"],
+    )
+    _gz(
+        "game_events.csv.gz",
+        "game_event_id,date,game_id,minute,type,club_id",
+        ["e1,2024-08-24,500,23,Goals,27", "e2,2024-08-24,500,45,Cards,27"],
+    )
+    _gz(
+        "game_lineups.csv.gz",
+        "game_lineups_id,date,game_id,player_id,club_id,type",
+        ["l1,2024-08-24,500,10,27,starting"],
+    )
+    rows = transfermarkt_coverage_rows(
+        tmp_path,
+        {"L1": "GER-Bundesliga", "ES1": "ESP-La Liga"},
+        [2024],
+        run_id="r1",
+        created_at=utc_now(),
+    )
+    reader = {r["reader"] for r in rows}
+    assert reader == {"r2_game_events", "r2_game_lineups"}
+    ge = [r for r in rows if r["reader"] == "r2_game_events" and r["field"] == "game_id"][0]
+    assert ge["league"] == "GER-Bundesliga"
+    assert ge["season"] == 2024
+    assert ge["row_count"] == 2  # nur Spiel 500 (2024, L1); 502 ist 2019
+    assert transfermarkt_cache_stand(tmp_path) is not None

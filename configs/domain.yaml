@@ -105,6 +105,43 @@ match_stats:
 game_events:
   request_budget: 400
 
+# Quellen-Disziplin Sofascore (Story 10.1). Die Sperr-Codes und die
+# Fehler-Serie gelten fuer ALLE Sofascore-Phasen (Build und Backfill), nicht
+# nur fuer den Backfill — sie stehen hier, weil der Backfill die einzige
+# dokumentierte Ausnahme vom Tagesbudget ist und alles Quellen-Verhalten an
+# genau einer Stelle steht (AR-13).
+# request_budget: eigenes Budget des Backfills, getrennt vom Tagesbudget der
+#   Build-Phasen (match_stats/game_events bleiben bei 400 je Phase).
+# throttle_seconds: Fair-Use-Untergrenze (NFR-2), mindestens 1.0.
+# abort_on_status: 403/429 sind Sperren — die Phase dieser Quelle stoppt
+#   sofort, ohne weiteren Request, ohne Retry, ohne Drossel-Absenkung.
+#   Andere Phasen laufen weiter, es gibt keinen Gesamtabbruch.
+# max_fehler_serie: so viele aufeinanderfolgende Fehler ohne einen einzigen
+#   Erfolg gelten ebenfalls als Sperre — sonst verbrennt eine Quelle, die mit
+#   503 oder Nicht-JSON blockt, das volle Budget.
+# fenster: Stufenliste des Backfills (Liga mal Saison). Leer heisst kein
+#   Fenster: dann gibt es nichts zu backfillen UND der Vollstaendigkeits-Check
+#   meldet "nicht anwendbar" statt eines Befunds. Ligen brauchen eine
+#   Sofascore-Turnier-ID (match_stats.tournaments) — L2/L3 haben keine Quelle.
+sofascore:
+  backfill:
+    request_budget: 2000
+    throttle_seconds: 1.0
+    abort_on_status: [403, 429]
+    max_fehler_serie: 10
+    fenster: []
+
+# Roh-Cache (Story 10.1, Art. 9 DSGVO): Felder, die beim Cache-Write aus dem
+# Payload entfernt werden, BEVOR es auf Platte geht — je Endpunkt.
+# Gesundheitsbezogene Felder (Ausfallgruende, Verletzungsklartexte mit
+# Klarnamen) duerfen den Rohbestand nie erreichen. Der Strip haengt generisch
+# im Quell-Client, nicht am Aufrufer, und wird beim Cache-Read auf Altbestand
+# nachgeholt; "squadvector-pipeline cache-sweep" raeumt den ganzen Bestand
+# auf einmal.
+cache:
+  strip_fields:
+    lineups: [missingPlayers]
+
 # Momentum (Story 2.4): Parameter der EIGENEN Event-Berechnung. Seit der
 # Produktentscheidung 2026-07-12 ist der Sofascore-graph die Primaerquelle
 # je gemapptem Spiel — die eigene Berechnung ist nur noch der Fallback
@@ -195,6 +232,21 @@ dq:
       - table: stats.player_season_stats
         column: minutes
         max_zero_share: 0.25
+  # Vollstaendigkeit je Ziel-Tabelle, Liga und Saison (Story 10.1): eine
+  # Unterdeckung IM konfigurierten Backfill-Fenster ist ein kritischer Befund,
+  # das Gate wird rot und der Snapshot bleibt in Staging.
+  # Nenner sind nur strukturell erreichbare Spiele: beendet, mit Datum und mit
+  # numerischer Spieltags-Runde. Relegations- und Sonderspiele ohne
+  # Spieltags-Label haben keinen Quell-Discovery-Pfad und wuerden die
+  # Abdeckung dauerhaft unter 1 druecken (Gate rot ohne moegliche Abhilfe).
+  # "nicht anwendbar" statt Befund in drei Faellen: Saison ausserhalb des
+  # Fensters, Liga ohne Sofascore-Turnier-ID (L2, L3) und leeres Fenster.
+  completeness:
+    severity: kritisch
+    targets:
+      - table: stats.match_stats
+        game_column: game_id
+        min_coverage: 0.90
   # Ausreisser: numerische Spalten gegen konfigurierte Wertebereiche.
   # Fuellgrade sind Anteile: Werte ausserhalb [0, 1] heissen kaputter
   # Bestand, deshalb ueberstimmt hier severity: kritisch den Typ-Default.

@@ -14,9 +14,11 @@ import pytest
 
 from squadvector_pipeline.inventory.throttle import Throttle
 from squadvector_pipeline.snapshot import SnapshotError
+from squadvector_pipeline.snapshot.cache_sweep import sweep_cache
 from squadvector_pipeline.snapshot.match_stats import (
     SOFASCORE_API,
     FetchFehler,
+    SofascoreClient,
     _TargetGame,
     event_start_timestamp,
     load_teamname_replacements,
@@ -25,6 +27,7 @@ from squadvector_pipeline.snapshot.match_stats import (
     run_match_stats_step,
     validate_match_stats_config,
 )
+from squadvector_pipeline.snapshot.zuordnung import EventResolver
 
 pytestmark = pytest.mark.usefixtures("no_network")
 
@@ -145,12 +148,24 @@ class _Fetcher:
         return result
 
 
-def _run(db_path, data_dir, fetcher, config=CONFIG, replacements=None):
+def _run(
+    db_path,
+    data_dir,
+    fetcher,
+    config=CONFIG,
+    replacements=None,
+    sofascore=None,
+    strip_fields=None,
+    resolver=None,
+):
     return run_match_stats_step(
         db_path,
         data_dir,
         replacements or {},
         config=config,
+        sofascore=sofascore,
+        strip_fields=strip_fields,
+        resolver=resolver,
         fetch_json=fetcher,
         throttle=Throttle(0),
     )
@@ -278,22 +293,121 @@ def test_unzuordenbares_event_bekommt_nie_falsche_game_id(tmp_path, caplog):
     assert "bleibt ohne Statistik" in caplog.text
 
 
-def test_http_fehler_ueberspringt_spiel_ohne_abbruch(tmp_path, caplog):
-    """403 (z. B. Cloudflare) bei der Statistik: Spiel uebersprungen,
-    Logzeile, kein Abbruch."""
+def test_403_stoppt_die_phase_sofort_ohne_weiteren_request(tmp_path, caplog):
+    """Story 10.1, zweistufiger Fehlerpfad: 403 ist eine Sperre, keine
+    Degradation. Die Phase stoppt sofort, das zweite Spiel loest keinen
+    Request mehr aus, die Bilanz steht im Log und im Summary — der Build
+    laeuft trotzdem weiter (kein Abbruch)."""
+    gb_game = [3001, "GB1", 2025, "38. Matchday", "2026-05-24",
+               "Arsenal FC", "Chelsea FC", None]
+    db = _staging_db(tmp_path, [GAME, gb_game])
+    fetcher = _Fetcher(
+        {
+            GB_SEASONS_URL: {
+                "seasons": [{"name": "PL 25/26", "year": "25/26", "id": 88888}]
+            },
+            GB_EVENTS_URL: FetchFehler("HTTP 403", status=403),
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            STATS_URL: STATS_PAYLOAD,
+        }
+    )
+    summary = _run(db, tmp_path / "data", fetcher)
+    # Nach der Sperre kein einziger weiterer Abruf — auch nicht fuer das
+    # Bundesliga-Spiel, das ohne Sperre drangekommen waere.
+    assert fetcher.calls == [GB_SEASONS_URL, GB_EVENTS_URL]
+    assert summary["zeilen"] == 0
+    sperre = summary["sperre"]
+    assert sperre["quelle"] == "sofascore"
+    assert sperre["status"] == 403
+    assert sperre["endpunkt"] == "events"
+    assert sperre["erfolgreiche_requests"] == 1
+    assert sperre["letztes_spiel"] is None
+    assert "gesperrt" in caplog.text
+    # Der Fehler wird nicht gecacht: der naechste Lauf versucht es erneut.
+    assert not (tmp_path / "data" / "raw" / "sofascore" / "statistics_111.json").exists()
+
+
+def test_429_stoppt_die_phase_wie_403(tmp_path):
+    """Rate-Limit ist dieselbe Sperre: kein Retry, keine Drossel-Absenkung."""
     db = _staging_db(tmp_path, [GAME])
     fetcher = _Fetcher(
         {
             SEASONS_URL: SEASONS_PAYLOAD,
             EVENTS_URL: EVENTS_PAYLOAD,
-            STATS_URL: FetchFehler("HTTP 403", status=403),
+            STATS_URL: FetchFehler("HTTP 429", status=429),
         }
     )
     summary = _run(db, tmp_path / "data", fetcher)
+    assert summary["sperre"]["status"] == 429
     assert summary["zeilen"] == 0
-    assert "uebersprungen" in caplog.text
-    # Der Fehler wird nicht gecacht: der naechste Lauf versucht es erneut.
-    assert not (tmp_path / "data" / "raw" / "sofascore" / "statistics_111.json").exists()
+
+
+def test_fehler_serie_ohne_erfolg_gilt_als_sperre(tmp_path, caplog):
+    """Eine Quelle, die mit 503 blockt, verbrennt nicht das volle Budget:
+    nach max_fehler_serie Fehlern hintereinander ohne einen Erfolg stoppt die
+    Phase, obwohl 503 kein Sperr-Statuscode ist."""
+    spiele = [
+        [4000 + i, "L1", 2025, "33. Matchday", "2026-05-09",
+         f"Heimverein {i}", f"Gastverein {i}", None]
+        for i in range(4)
+    ]
+    events = {
+        "events": [
+            _event(event_id=500 + i, home=f"Heimverein {i}", away=f"Gastverein {i}")
+            for i in range(4)
+        ]
+    }
+    db = _staging_db(tmp_path, spiele)
+    fetcher = _Fetcher(
+        {
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: events,
+            **{
+                f"{SOFASCORE_API}/event/{500 + i}/statistics": FetchFehler(
+                    "HTTP 503", status=503
+                )
+                for i in range(4)
+            },
+        }
+    )
+    summary = _run(
+        db,
+        tmp_path / "data",
+        fetcher,
+        sofascore={"backfill": {"abort_on_status": [403, 429], "max_fehler_serie": 2}},
+    )
+    # Discovery (2) plus zwei fehlgeschlagene Statistik-Abrufe, dann Stopp —
+    # die beiden restlichen Spiele kosten kein Budget mehr.
+    assert len(fetcher.calls) == 4
+    assert summary["sperre"]["status"] is None
+    assert summary["sperre"]["endpunkt"] == "statistics"
+    assert summary["sperre"]["erfolgreiche_requests"] == 2
+    assert "blockt in Serie" in caplog.text
+
+
+def test_erfolg_setzt_die_fehler_serie_zurueck(tmp_path):
+    """Ein Erfolg zwischen zwei Fehlern ist keine Serie: der Lauf geht weiter."""
+    gb_game = [3001, "GB1", 2025, "38. Matchday", "2026-05-24",
+               "Arsenal FC", "Chelsea FC", None]
+    db = _staging_db(tmp_path, [GAME, gb_game])
+    fetcher = _Fetcher(
+        {
+            # Juengstes Spiel zuerst (GB1): Fehler, dann L1 erfolgreich.
+            GB_SEASONS_URL: FetchFehler("HTTP 503", status=503),
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            STATS_URL: STATS_PAYLOAD,
+        }
+    )
+    summary = _run(
+        db,
+        tmp_path / "data",
+        fetcher,
+        sofascore={"backfill": {"abort_on_status": [403, 429], "max_fehler_serie": 2}},
+    )
+    assert summary["sperre"] is None
+    assert summary["spiele_mit_statistik"] == 1
 
 
 def test_kompletter_quell_ausfall_wird_ehrlich_geloggt(tmp_path, caplog):
@@ -616,3 +730,227 @@ def test_cache_dateien_sind_rohes_json(tmp_path):
     assert json.loads((raw / "seasons_35.json").read_text(encoding="utf-8")) == SEASONS_PAYLOAD
     assert json.loads((raw / "statistics_111.json").read_text(encoding="utf-8")) == STATS_PAYLOAD
     assert not list(raw.glob("*.part"))
+
+
+# -- Story 10.1: Zuordnung, Strip, Reihenfolge, Kollision --------------------
+
+
+def test_zweiter_lauf_fuzzt_nicht_mehr(tmp_path):
+    """Persistierte Zuordnung: der Folge-Lauf liest sie und fuehrt NULL
+    Fuzzy-Vergleiche — die Zuordnung ist identisch, der Score bleibt
+    erhalten (eine Grenzwert-Zuordnung muss unterscheidbar bleiben)."""
+    data_dir = tmp_path / "data"
+    erster = EventResolver(data_dir)
+    _run(_staging_db(tmp_path / "lauf1", [GAME]), data_dir, _happy_fetcher(),
+         resolver=erster)
+    assert erster.fuzzy_vergleiche == 1
+    assert erster.zugeordnet(1001).event_id == 111
+    assert erster.zugeordnet(1001).score == 1.0
+
+    zweiter = EventResolver(data_dir)
+    summary = _run(_staging_db(tmp_path / "lauf2", [GAME]), data_dir, _Fetcher({}),
+                   resolver=zweiter)
+    assert zweiter.fuzzy_vergleiche == 0
+    assert zweiter.zugeordnet(1001) == erster.zugeordnet(1001)
+    assert summary["requests"] == 0
+    assert summary["zeilen"] == 3
+
+
+def test_unbekanntes_speicher_format_gilt_als_leer(tmp_path, caplog):
+    """Formatversion-Check: eine fremde Version wird nie stillschweigend
+    fehlinterpretiert, sie gilt als leer plus Logzeile."""
+    data_dir = tmp_path / "data"
+    path = data_dir / "raw" / "sofascore" / "event_map.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"format": 99, "zuordnungen": {"1001": {"event_id": 7}}}),
+                    encoding="utf-8")
+    resolver = EventResolver(data_dir)
+    assert resolver.zuordnungen == {}
+    assert "Formatversion" in caplog.text
+
+
+def test_kollision_zweier_spiele_persistiert_nichts(tmp_path, caplog):
+    """Eindeutigkeits-Vertrag: zeigen zwei Spiele auf dieselbe event-id, wird
+    KEINE Zuordnung persistiert, beide bleiben unmatched und BEIDE verlieren
+    ihre Statistik — sonst friert ein Fehlmatch dauerhaft ein."""
+    zwilling = [1002, "L1", 2025, "33. Matchday", "2026-05-09",
+                "FC Bayern Munchen", "Bayer 04 Leverkusen", None]
+    db = _staging_db(tmp_path, [GAME, zwilling])
+    data_dir = tmp_path / "data"
+    resolver = EventResolver(data_dir)
+    summary = _run(db, data_dir, _happy_fetcher(), resolver=resolver)
+
+    assert summary["kollisionen"] == 2
+    assert summary["spiele_mit_statistik"] == 0
+    assert summary["zeilen"] == 0
+    assert _stats_rows(db) == []
+    assert resolver.zuordnungen == {}
+    assert "kollidiert" in caplog.text or "beide bleiben" in caplog.text
+    # Nichts persistiert: die Projektion traegt nur die unmatched-Zeile.
+    rows = resolver.source_map_rows({1001, 1002})
+    assert rows == [["sofascore", "111", None, "unmatched", None, None]]
+
+
+def test_kollision_wird_persistiert_und_nicht_neu_gefuzzt(tmp_path):
+    """M10: die Kollision wird in event_map.json persistiert. Ein Folge-Lauf
+    liest sie, fuzzt das Paar nicht erneut und schreibt die strittige
+    Statistik nicht erneut (kein Dauer-Flackern)."""
+    zwilling = [1002, "L1", 2025, "33. Matchday", "2026-05-09",
+                "FC Bayern Munchen", "Bayer 04 Leverkusen", None]
+    data_dir = tmp_path / "data"
+    erster = EventResolver(data_dir)
+    _run(_staging_db(tmp_path / "lauf1", [GAME, zwilling]), data_dir,
+         _happy_fetcher(), resolver=erster)
+
+    # Frischer Resolver: laedt die persistierte Kollision, kein Neu-Fuzzen.
+    zweiter = EventResolver(data_dir)
+    assert zweiter.kollidiert(1001)
+    assert zweiter.kollidiert(1002)
+    assert 111 in zweiter.kollidierte_events
+    summary = _run(_staging_db(tmp_path / "lauf2", [GAME, zwilling]), data_dir,
+                   _Fetcher({}), resolver=zweiter)
+    assert zweiter.fuzzy_vergleiche == 0
+    assert summary["zeilen"] == 0
+
+
+def test_source_map_rows_filtert_unbekannte_spiele(tmp_path):
+    """Zeilen mit einer canonical_id, die core.game nicht mehr kennt, werden
+    beim Projizieren gefiltert (nie eine tote Referenz in der DB). Gesehene
+    Events ohne kanonisches Spiel bleiben als unmatched-Zeile stehen."""
+    data_dir = tmp_path / "data"
+    resolver = EventResolver(data_dir)
+    resolver.merke_zuordnung(1001, 111, 0.97)
+    resolver.merke_zuordnung(9999, 222, 1.0)  # Spiel nicht mehr im Register
+    resolver.merke_events([{"id": 111}, {"id": 333}])
+    rows = resolver.source_map_rows({1001})
+    assert rows == [
+        ["sofascore", "111", 1001, "auto", "fuzzy", 0.97],
+        ["sofascore", "333", None, "unmatched", None, None],
+    ]
+    # Der Schluessel des DQ-Duplikat-Checks (source, source_entity_id) bleibt
+    # eindeutig — die Zeile fuer Event 222 faellt komplett weg.
+    ids = [row[1] for row in rows]
+    assert len(ids) == len(set(ids))
+
+
+def test_build_phase_holt_juengstes_spiel_zuerst(tmp_path):
+    """Die BUILD-Reihenfolge bleibt ORDER BY date DESC (kein Round-Robin):
+    das gestern beendete Spiel bekommt seine Statistik vor dem alten."""
+    alt = [900, "L1", 2015, "33. Matchday", "2016-05-09",
+           "FC Bayern München", "Bayer 04 Leverkusen", None]
+    db = _staging_db(tmp_path, [alt, GAME])
+    fetcher = _happy_fetcher()
+    summary = _run(db, tmp_path / "data", fetcher,
+                   config={**CONFIG, "request_budget": 3})
+    # Budget 3 reicht genau fuer das juengste Spiel (seasons, events, stats).
+    assert summary["spiele_mit_statistik"] == 1
+    assert [r[0] for r in _stats_rows(db)] == [1001, 1001, 1001]
+    assert fetcher.calls[0] == SEASONS_URL
+
+
+def test_strip_greift_beim_schreiben_und_beim_lesen(tmp_path):
+    """Art. 9 DSGVO: konfigurierte Felder erreichen den Rohbestand nie, und
+    ein Alt-Cache mit dem Feld wird beim naechsten Zugriff bereinigt."""
+    data_dir = tmp_path / "data"
+    url = f"{SOFASCORE_API}/event/111/lineups"
+    payload = {
+        "confirmed": True,
+        "home": {"players": [{"player": {"name": "A"}}],
+                 "missingPlayers": [{"reason": 1, "type": "missing"}]},
+        "away": {"players": [], "missingPlayers": []},
+    }
+    summary = {"requests": 0, "cache_treffer": 0, "uebersprungen_404": 0}
+    client = SofascoreClient(
+        data_dir, 10, _Fetcher({url: payload}), Throttle(0), summary,
+        strip_fields={"lineups": ["missingPlayers"]},
+    )
+    geholt, status = client.get(url, "lineups_111.json", lambda p: "home" in p)
+    assert status == "netz"
+    assert "missingPlayers" not in geholt["home"]
+    datei = data_dir / "raw" / "sofascore" / "lineups_111.json"
+    assert "missingPlayers" not in datei.read_text(encoding="utf-8")
+
+    # Alt-Cache (vor dem Strip geschrieben): der naechste Lesezugriff raeumt.
+    datei.write_text(json.dumps(payload), encoding="utf-8")
+    gelesen, status = client.get(url, "lineups_111.json", lambda p: "home" in p)
+    assert status == "cache"
+    assert "missingPlayers" not in gelesen["home"]
+    assert "missingPlayers" not in datei.read_text(encoding="utf-8")
+
+
+def test_cache_sweep_raeumt_den_ganzen_bestand(tmp_path):
+    """Der Sweep geht ueber ALLE Dateien, nicht nur ueber die, die zufaellig
+    noch gelesen werden — "wird bereinigt, falls wir nochmal hinschauen" ist
+    kein Art.-9-Argument."""
+    raw = tmp_path / "data" / "raw" / "sofascore"
+    raw.mkdir(parents=True)
+    (raw / "lineups_111.json").write_text(
+        json.dumps({"home": {"missingPlayers": [{"reason": 1}]}}), encoding="utf-8"
+    )
+    (raw / "lineups_222.json").write_text(json.dumps({"home": {}}), encoding="utf-8")
+    (raw / "statistics_111.json").write_text(
+        json.dumps({"statistics": [], "missingPlayers": [1]}), encoding="utf-8"
+    )
+    bilanz = sweep_cache(tmp_path / "data", {"lineups": ["missingPlayers"]})
+    assert bilanz == {"geprueft": 2, "bereinigt": 1, "felder": 1, "unlesbar": 0}
+    assert "missingPlayers" not in (raw / "lineups_111.json").read_text(encoding="utf-8")
+    # Nur konfigurierte Endpunkte werden angefasst: statistics bleibt, wie es ist.
+    assert "missingPlayers" in (raw / "statistics_111.json").read_text(encoding="utf-8")
+
+
+def test_request_bilanz_je_endpunkt(tmp_path):
+    """AR-18: das Summary traegt je Endpunkt, was angefordert, aus dem Cache
+    bedient, real ueber das Netz geholt und vom Budget abgeschnitten wurde."""
+    data_dir = tmp_path / "data"
+    erster = _run(_staging_db(tmp_path / "lauf1", [GAME]), data_dir, _happy_fetcher())
+    assert erster["endpunkte"]["statistics"] == {
+        "angefordert": 1, "cache": 0, "netz": 1,
+        "budget_abgeschnitten": 0, "fehler": 0, "leer": 0,
+    }
+    zweiter = _run(_staging_db(tmp_path / "lauf2", [GAME]), data_dir, _Fetcher({}))
+    assert zweiter["endpunkte"]["statistics"]["cache"] == 1
+    assert zweiter["endpunkte"]["statistics"]["netz"] == 0
+
+
+# -- Story 10.1: Config-Haertung und Endpunkt-Allow-List (N1, N2, N7) --------
+
+
+def test_endpunkt_name_ist_allow_list():
+    """N2: bekannte Endpunkte werden erkannt, event_map.json (die Pipeline
+    schreibt es selbst) ist KEIN Endpunkt 'event'."""
+    from squadvector_pipeline.snapshot.match_stats import endpunkt_name
+
+    assert endpunkt_name("statistics_111.json") == "statistics"
+    assert endpunkt_name("graph_111.json") == "graph"
+    assert endpunkt_name("event_map.json") is None
+    assert endpunkt_name("irgendwas_1.json") is None
+
+
+def test_validate_cache_config_lehnt_pflichtfeld_ab():
+    """N7: ein Strip-Feld, das der Endpunkt-Validator als Pflichtfeld prueft,
+    machte jede Cache-Datei ungueltig — der Cache traefe nie mehr."""
+    from squadvector_pipeline.snapshot.match_stats import validate_cache_config
+
+    with pytest.raises(SnapshotError, match="Pflichtfeld"):
+        validate_cache_config({"cache": {"strip_fields": {"statistics": ["statistics"]}}})
+
+
+def test_validate_sofascore_fenster_ohne_tournaments_ist_fehler():
+    """N1: ein gesetztes Fenster bei leerem match_stats.tournaments ist ein
+    Fehler, kein stiller Uebersprung — sonst ist keine Fenster-Liga pruefbar."""
+    from squadvector_pipeline.snapshot.match_stats import validate_sofascore_config
+
+    domain = {
+        "match_stats": {"tournaments": {}},
+        "sofascore": {
+            "backfill": {
+                "request_budget": 10,
+                "throttle_seconds": 1.0,
+                "abort_on_status": [403],
+                "max_fehler_serie": 5,
+                "fenster": [{"ligen": ["L1"], "saisons": [2024]}],
+            }
+        },
+    }
+    with pytest.raises(SnapshotError, match="tournaments ist leer"):
+        validate_sofascore_config(domain)

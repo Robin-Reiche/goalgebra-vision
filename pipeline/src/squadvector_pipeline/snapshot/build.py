@@ -45,9 +45,20 @@ from squadvector_core.schema import (
     read_pointer,
 )
 
+from ..inventory.adapters.base import InventoryError
+from ..inventory.report import (
+    ReportStore,
+    inventory_league_names,
+    new_run_id,
+    sofascore_cache_stand,
+    sofascore_coverage_rows,
+    transfermarkt_cache_stand,
+    transfermarkt_coverage_rows,
+)
 from ..jobs import pipeline_lock
 from ..mapping import run_mapping_step
 from ..mapping.engine import validate_mapping_config
+from ..mapping.report import append_source_map_rows
 from . import SnapshotError
 from .activate import VERSION_PATTERN, activate, fsync_dir, snapshots_dir, staging_dir
 from .beispiel import (
@@ -64,11 +75,15 @@ from .game_events import (
 from .lineups import run_lineups_step
 from .match_stats import (
     REPLACEMENTS_FILENAME,
+    fenster_kombinationen,
     load_teamname_replacements,
     run_match_stats_step,
+    validate_cache_config,
     validate_match_stats_config,
+    validate_sofascore_config,
 )
 from .weather import GEOCODES_FILENAME, load_stadion_geocodes, run_weather_step
+from .zuordnung import EventResolver
 
 log = logging.getLogger("squadvector.snapshot")
 
@@ -157,6 +172,12 @@ def load_domain_config() -> dict[str, Any]:
     # Glaettung, gleiche Haerte.
     validate_game_events_config(data)
     validate_momentum_config(data)
+    # Quellen-Disziplin und Roh-Cache (Story 10.1): Backfill-Budget, Drossel,
+    # Sperr-Codes, Fenster-Stufen (Ligen gegen match_stats.tournaments, NICHT
+    # gegen mapping.register.competitions — L2/L3 haben keine Quelle) und die
+    # Art.-9-Strip-Felder. Gleiche Haerte.
+    validate_sofascore_config(data)
+    validate_cache_config(data)
     return data
 
 
@@ -483,10 +504,13 @@ def _write_snapshot_db(
             match_stats_json = json.dumps(domain["match_stats"], ensure_ascii=False)
             game_events_json = json.dumps(domain["game_events"], ensure_ascii=False)
             momentum_json = json.dumps(domain["momentum"], ensure_ascii=False)
+            sofascore_json = json.dumps(domain["sofascore"], ensure_ascii=False)
+            cache_json = json.dumps(domain["cache"], ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             raise SnapshotError(
                 f"configs/domain.yaml: dq-/mapping-/competitions-/match_stats-/"
-                f"game_events-/momentum-Sektion nicht JSON-serialisierbar: {exc}"
+                f"game_events-/momentum-/sofascore-/cache-Sektion nicht "
+                f"JSON-serialisierbar: {exc}"
             ) from exc
         con.executemany(
             "INSERT INTO meta.parameters (key, value_json) VALUES (?, ?)",
@@ -504,6 +528,10 @@ def _write_snapshot_db(
                 # Event-Budget und Momentum-Parameter (Story 2.4, AR-13).
                 ["game_events", game_events_json],
                 ["momentum", momentum_json],
+                # Backfill-Budget, Drossel, Sperr-Codes, Fenster und die
+                # Art.-9-Strip-Felder (Story 10.1, AR-13).
+                ["sofascore", sofascore_json],
+                ["cache", cache_json],
             ],
         )
 
@@ -541,6 +569,227 @@ def _write_snapshot_db(
 def _noop_lock() -> Iterator[None]:
     """Platzhalter, wenn der Aufrufer (Refresh-Job) das Lock schon haelt."""
     yield
+
+
+def _melde_coverage(
+    store: ReportStore,
+    source: str,
+    stand: datetime | None,
+    baue_zeilen: Callable[[str, datetime], list[dict[str, Any]]],
+) -> int:
+    """Eine Quellen-Coverage in den append-only Inventur-Report melden.
+
+    Idempotenz-Guard: ein Build, der denselben Datenstand (``stand``) meldet,
+    schreibt keine zweite Runde. ``stand`` ist der Datenstand des Rohbestands
+    (juengste Mtime), NIE die Bauzeit — sonst saehe ein Wochen altes Dataset
+    bei jedem Build frisch aus.
+    """
+    if stand is None:
+        return 0
+    bekannt = store.latest_coverage_created_at(source)
+    # Die Report-DB haelt TIMESTAMP UTC-naiv (siehe report._utc_naive).
+    if bekannt is not None and bekannt >= stand.replace(tzinfo=None):
+        return 0
+    run_id = new_run_id()
+    rows = baue_zeilen(run_id, stand)
+    if not rows:
+        return 0
+    store.record_run(
+        {
+            "run_id": run_id,
+            "source": source,
+            "status": "ok",
+            "message": (
+                "Coverage-Meldung aus dem Rohbestand (kein Abruf-Lauf, "
+                "0 Requests)."
+            ),
+            "requests": 0,
+            "started_at": stand,
+            "finished_at": stand,
+        }
+    )
+    store.record_coverage(rows)
+    log.info(
+        "Coverage: %d %s-Zeile(n) je Reader, Liga und Saison gemeldet "
+        "(Datenstand des Rohbestands: %s).",
+        len(rows),
+        source,
+        stand.isoformat(),
+    )
+    return len(rows)
+
+
+def melde_sofascore_coverage(data_dir: Path, tournaments: dict[str, int]) -> int:
+    """Sofascore- UND Transfermarkt-Coverage in den Inventur-Report melden.
+
+    Laeuft VOR ``_write_snapshot_db``: dort entstehen meta.coverage und
+    meta.sources aus ``inv.coverage``. Wer erst danach meldet, landet erst im
+    Folge-Build — der erzeugende Snapshot truege weiterhin coverage_rows 0 und
+    die Zahlen beschrieben immer den vorherigen Lauf.
+
+    Beide Quellen melden ihre Felder ueber DENSELBEN Inventur-Pfad, sodass
+    meta.coverage Zeilen je Quelle, Endpunkt, Liga und Saison traegt und
+    meta.sources echte coverage_rows fuehrt statt 0 (Intent-Contract). Das
+    Liga-Vokabular (GER-Bundesliga statt L1) kommt aus dem Inventur-Adapter,
+    damit meta.coverage_levels die Bundesliga nicht doppelt fuehrt.
+    """
+    store = ReportStore(data_dir)
+    if not store.exists():
+        return 0
+    league_names = inventory_league_names()
+    seasons = sorted({int(s) for s in _inventory_seasons(store)})
+    gesamt = _melde_coverage(
+        store,
+        "sofascore",
+        sofascore_cache_stand(data_dir),
+        lambda run_id, stand: sofascore_coverage_rows(
+            data_dir, tournaments, league_names, run_id=run_id, created_at=stand
+        ),
+    )
+    gesamt += _melde_coverage(
+        store,
+        "transfermarkt",
+        transfermarkt_cache_stand(data_dir),
+        lambda run_id, stand: transfermarkt_coverage_rows(
+            data_dir, league_names, seasons, run_id=run_id, created_at=stand
+        ),
+    )
+    return gesamt
+
+
+def _inventory_seasons(store: ReportStore) -> set[int]:
+    """Saisons des Inventur-Scopes (configs/inventory.yaml, Default-Scope).
+
+    Die TM-Coverage meldet nur die inventarisierten Saisons; ein leeres
+    Ergebnis faellt auf den bekannten Default-Scope zurueck, damit die Meldung
+    nie an einer fehlenden Config still verschwindet.
+    """
+    import yaml
+
+    from squadvector_core.config import get_configs_dir
+
+    try:
+        data = yaml.safe_load(
+            (get_configs_dir() / "inventory.yaml").read_text(encoding="utf-8")
+        )
+    except (OSError, yaml.YAMLError):
+        data = None
+    default = (((data or {}).get("seasons") or {}).get("default")) if isinstance(
+        data, dict
+    ) else None
+    if isinstance(default, list) and default:
+        return {int(s) for s in default if isinstance(s, int) and not isinstance(s, bool)}
+    return {2021, 2022, 2023, 2024, 2025}
+
+
+def _phasen_bilanz(summary: dict[str, Any]) -> dict[str, Any]:
+    """Request- und Sperr-Bilanz einer Sofascore-Phase fuers Manifest.
+
+    Eindeutige Einheiten (N4): ``spiele_offen`` zaehlt SPIELE, die wegen Budget
+    fuer den naechsten Lauf offen bleiben; die Request-Einheit steht je Endpunkt
+    unter ``endpunkte.<endpunkt>.budget_abgeschnitten``. Beide nicht mehr gleich
+    ``budget_*`` nennen, sonst mischt das Manifest Spiele und Requests.
+    """
+    return {
+        "quelle": "sofascore",
+        "requests": int(summary.get("requests", 0)),
+        "cache_treffer": int(summary.get("cache_treffer", 0)),
+        "spiele_offen": int(summary.get("budget_offen", 0)),
+        "endpunkte": summary.get("endpunkte") or {},
+        "sperre": summary.get("sperre"),
+    }
+
+
+def _append_zuordnung(db_path: Path, resolver: EventResolver) -> int:
+    """Sofascore-Zuordnung an core.source_map_game anhaengen (INSERT ohne CREATE).
+
+    Genau EINMAL je Build, nach beiden Sofascore-Phasen: liefe die Projektion
+    je Phase, schriebe jede event-id zweimal und der kritische DQ-Duplikat-
+    Check auf (source, source_entity_id) wuerde das Gate blockieren.
+    """
+    try:
+        con = duckdb.connect(str(db_path))
+    except duckdb.Error as exc:
+        raise SnapshotError(
+            f"Zuordnung: Staging-DB {db_path} laesst sich nicht oeffnen: {exc}"
+        ) from exc
+    try:
+        bekannte = {
+            int(row[0])
+            for row in con.execute("SELECT game_id FROM core.game").fetchall()
+        }
+        rows = resolver.source_map_rows(bekannte)
+        geschrieben = append_source_map_rows(con, "game", rows)
+    except duckdb.Error as exc:
+        raise SnapshotError(f"Zuordnung: Staging-DB-Fehler: {exc}") from exc
+    finally:
+        con.close()
+    if geschrieben:
+        log.info(
+            "Zuordnung: %d Sofascore-Zeile(n) an core.source_map_game angehaengt "
+            "(kanonisch bleibt die Transfermarkt-game_id).",
+            geschrieben,
+        )
+    return geschrieben
+
+
+def _entferne_kollidierte_stats(db_path: Path, resolver: EventResolver) -> int:
+    """Loescht Sofascore-Zeilen kollidierter Spiele NACH beiden Phasen.
+
+    Der geteilte Resolver akkumuliert die Kollisionen ueber beide Sofascore-
+    Phasen (Match-Stats und Events). Entdeckt erst die Events-Phase eine
+    Kollision, sind die stats.match_stats-Zeilen des betroffenen Spiels aus der
+    frueheren Match-Stats-Phase laengst geschrieben — die phasenlokale
+    Ruecknahme dort kennt sie nicht. Hier, an EINER Stelle nach beiden Phasen,
+    fallen alle Sofascore-Zeilen der kollidierten Spiele weg: lieber keine
+    Zeile als die Statistik eines fremden Spiels (AR-5). Ohne Zuordnung in
+    core.source_map_game (dort erscheint das Event als unmatched) waere eine
+    fremde Statistik sonst ohne Provenienz.
+    """
+    kollidiert = sorted(resolver.kollidierte_spiele)
+    if not kollidiert:
+        return 0
+    try:
+        con = duckdb.connect(str(db_path))
+    except duckdb.Error as exc:
+        raise SnapshotError(
+            f"Kollisions-Ruecknahme: Staging-DB {db_path} laesst sich nicht "
+            f"oeffnen: {exc}"
+        ) from exc
+    platzhalter = ", ".join("?" for _ in kollidiert)
+    entfernt = 0
+    try:
+        # stats.match_stats stammt ausschliesslich aus Sofascore (kein
+        # quelle-Filter noetig); game_event und game_momentum mischen Quellen,
+        # deshalb nur die Sofascore-Zeilen (die TM-Timeline bleibt).
+        loeschungen = (
+            (f"DELETE FROM stats.match_stats WHERE game_id IN ({platzhalter})",
+             list(kollidiert)),
+            (f"DELETE FROM stats.game_event WHERE quelle = 'sofascore' "
+             f"AND game_id IN ({platzhalter})", list(kollidiert)),
+            (f"DELETE FROM stats.game_momentum WHERE quelle = 'sofascore' "
+             f"AND game_id IN ({platzhalter})", list(kollidiert)),
+        )
+        for sql, params in loeschungen:
+            cur = con.execute(sql, params)
+            geloescht = cur.fetchone()
+            entfernt += int(geloescht[0]) if geloescht and geloescht[0] else 0
+    except duckdb.Error as exc:
+        raise SnapshotError(
+            f"Kollisions-Ruecknahme: Staging-DB-Fehler: {exc}"
+        ) from exc
+    finally:
+        con.close()
+    if entfernt:
+        log.warning(
+            "Kollisions-Ruecknahme: %d Sofascore-Zeile(n) von %d kollidierten "
+            "Spiel(en) entfernt (%s) — keines behaelt die Statistik eines "
+            "fremden Events.",
+            entfernt,
+            len(kollidiert),
+            ", ".join(str(gid) for gid in kollidiert),
+        )
+    return entfernt
 
 
 def _write_manifest(target_dir: Path, manifest_data: dict[str, Any]) -> SnapshotManifest:
@@ -626,6 +875,21 @@ def build_snapshot(
             ) from exc
 
         _phase("ingest", True)
+        # Coverage-Meldung der Quellen VOR _write_snapshot_db: die meta-
+        # Tabellen entstehen dort aus inv.coverage, eine spaetere Meldung
+        # landet erst im Folge-Build.
+        tournaments = {
+            str(k): int(v) for k, v in domain["match_stats"]["tournaments"].items()
+        }
+        try:
+            melde_sofascore_coverage(data_dir, tournaments)
+        except InventoryError as exc:
+            # Der Inventur-Report ist ein fremder Fehlertyp: in die deutsche
+            # SnapshotError uebersetzen, sonst stirbt der Build an einem
+            # Traceback statt an einer Klartext-Meldung.
+            raise SnapshotError(
+                f"Coverage-Meldung fehlgeschlagen (Inventur-Report): {exc}"
+            ) from exc
         sources, coverage_summary = _write_snapshot_db(
             build_dir / SNAPSHOT_DB_FILENAME, inventory_db, domain, failed_sources
         )
@@ -651,29 +915,50 @@ def build_snapshot(
         replacements = load_teamname_replacements(
             get_configs_dir() / REPLACEMENTS_FILENAME
         )
-        run_match_stats_step(
+        strip_fields = {
+            str(k): [str(f) for f in v]
+            for k, v in domain["cache"]["strip_fields"].items()
+        }
+        # Geteilte, persistierte Zuordnung (Story 10.1): beide Sofascore-Phasen
+        # nutzen denselben Resolver — genau eine Fuzzy-Runde je Spiel und Lauf,
+        # ein Folge-Lauf mit vollstaendiger Zuordnung fuzzt gar nicht mehr.
+        resolver = EventResolver(data_dir)
+        match_stats_summary = run_match_stats_step(
             build_dir / SNAPSHOT_DB_FILENAME,
             data_dir,
             replacements,
             config=domain["match_stats"],
+            sofascore=domain["sofascore"],
+            strip_fields=strip_fields,
+            resolver=resolver,
         )
         # Event-Timeline und Momentum (Story 2.4): nach den Match-Stats, vor
         # dem DQ-Gate — stats.game_event und stats.game_momentum werden
         # mitgeprueft. Quell-Ausfaelle (TM-Datei, Sofascore) degradieren nur
         # die Events, bricht nie den Build.
         _phase("events", True)
-        run_game_events_step(
+        events_summary = run_game_events_step(
             build_dir / SNAPSHOT_DB_FILENAME,
             data_dir,
             replacements,
             config=domain["game_events"],
             momentum_config=domain["momentum"],
-            tournaments={
-                str(k): int(v)
-                for k, v in domain["match_stats"]["tournaments"].items()
-            },
+            tournaments=tournaments,
             fuzzy_threshold=float(domain["match_stats"]["fuzzy_threshold"]),
+            sofascore=domain["sofascore"],
+            strip_fields=strip_fields,
+            resolver=resolver,
         )
+        resolver.save()
+        # Kollisions-Ruecknahme NACH beiden Sofascore-Phasen: der geteilte
+        # Resolver hat die Kollisionen beider Phasen akkumuliert. Entdeckt erst
+        # die Events-Phase eine Kollision, stehen die match_stats-Zeilen aus der
+        # frueheren Phase noch — hier fallen sie weg, bevor das DQ-Gate prueft.
+        _entferne_kollidierte_stats(build_dir / SNAPSHOT_DB_FILENAME, resolver)
+        # Zuordnung als zusaetzliche Quelle an core.source_map_game anhaengen
+        # (Anhang-Vertrag: INSERT ohne CREATE, die Mapping-Phase hat die
+        # Tabelle genau einmal angelegt).
+        _append_zuordnung(build_dir / SNAPSHOT_DB_FILENAME, resolver)
         # Wetter je Spiel (Story 2.2): seit der Datenparitaet 2026-07-13
         # NACH den Sofascore-Phasen (Match-Stats/Events tragen kickoff_utc
         # aus dem Sofascore-startTimestamp nach — das Wetter-Targeting
@@ -706,7 +991,24 @@ def build_snapshot(
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
         _phase("dq-gate", True)
-        dq_result = run_dq_gate(build_dir / SNAPSHOT_DB_FILENAME, domain["dq"])
+        # Quellseitig leere Spiele (404 auf statistics): koennen NIE eine
+        # match_stats-Zeile bekommen und gehoeren nicht in den Completeness-
+        # Nenner (M3). Ableitbar aus der Zuordnung plus dem 404-Marker im
+        # Rohbestand.
+        quellseitig_leer = {
+            game_id
+            for game_id, z in resolver.zuordnungen.items()
+            if (
+                data_dir / "raw" / "sofascore" / f"statistics_{z.event_id}.leer.json"
+            ).exists()
+        }
+        dq_result = run_dq_gate(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            domain["dq"],
+            fenster=fenster_kombinationen(domain["sofascore"]["backfill"]["fenster"]),
+            tournaments=set(tournaments),
+            quellseitig_leer=quellseitig_leer,
+        )
         manifest_data: dict[str, Any] = {
             "snapshot_id": snapshot_id,
             "schema_version": SNAPSHOT_SCHEMA_VERSION,
@@ -715,6 +1017,17 @@ def build_snapshot(
             "coverage": coverage_summary,
             "dq": dq_result.summary(),
             "mapping": mapping_summary,
+            # Request-Bilanz je Phase und Endpunkt (AR-18, Story 10.1): was
+            # angefordert, aus dem Cache bedient, real ueber das Netz geholt
+            # und durch das Budget abgeschnitten wurde — plus die Bilanz einer
+            # Quellen-Sperre (403/429, Fehler-Serie).
+            "requests": {
+                "match-stats": _phasen_bilanz(match_stats_summary),
+                "events": _phasen_bilanz(events_summary),
+            },
+            # Zuordnungs-Statistik eine Ebene DANEBEN, nicht in die Phasen-Map
+            # gemischt: sie gehoert keiner einzelnen Phase, sie ist geteilt.
+            "zuordnung": resolver.statistik(),
             "parameters": {
                 "coverage": {
                     "voll": float(domain["coverage"]["voll"]),
@@ -727,6 +1040,8 @@ def build_snapshot(
                 "match_stats": domain["match_stats"],
                 "game_events": domain["game_events"],
                 "momentum": domain["momentum"],
+                "sofascore": domain["sofascore"],
+                "cache": domain["cache"],
             },
         }
         # Manifest-Ausweis der Fixierung (Story 2.6): nur im Beispiel-Build,

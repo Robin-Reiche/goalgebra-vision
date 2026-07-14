@@ -6,7 +6,9 @@ Coverage-Reports aus DuckDB), ``build`` (versionierter Snapshot mit
 atomarer Aktivierung), ``mark-example`` (Beispiel-Version markieren),
 ``seed-import`` (Repo-Beispiel-Snapshot uebernehmen), ``refresh``
 (inkrementeller Quell-Refresh als Job mit status.json, danach Build durch
-das DQ-Gate) und ``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
+das DQ-Gate), ``backfill`` (Sofascore-Backfill ueber das konfigurierte
+Fenster, eigenes Budget, resumierbar), ``cache-sweep`` (Art.-9-Strip auf den
+ganzen Rohbestand) und ``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
 Meldungen deutsch, Code englisch.
 """
 
@@ -58,6 +60,46 @@ def build_parser() -> argparse.ArgumentParser:
             "Beispiel-Fixierung anwenden (configs/beispiel_fixierung.yaml): "
             "kuratierte Spiele werden auf live bzw. anstehend fixiert (Story 2.6)"
         ),
+    )
+
+    backfill = sub.add_parser(
+        "backfill",
+        help=(
+            "Sofascore-Backfill ueber das konfigurierte Fenster "
+            "(sofascore.backfill in configs/domain.yaml): eigenes Budget, "
+            "Round-Robin ueber Liga mal Saison, resumierbar, waermt "
+            "statistics, graph und incidents"
+        ),
+    )
+    backfill.add_argument(
+        "--job-id",
+        help="Job-ID des Aufrufers (setzt die API beim detachten Start)",
+    )
+
+    sub.add_parser(
+        "cache-sweep",
+        help=(
+            "Einmaliger Sweep ueber data/raw/sofascore/: cache.strip_fields "
+            "auf ALLE vorhandenen Dateien anwenden (Art. 9 DSGVO)"
+        ),
+    )
+
+    invalidieren = sub.add_parser(
+        "zuordnung-invalidieren",
+        help=(
+            "Persistierte Sofascore-Zuordnung (event_map.json) verwerfen, "
+            "damit ein Folge-Build neu fuzzt (Fehlmatch korrigieren). Ohne "
+            "Filter ganz, mit --liga/--saison nur die betroffenen Spiele"
+        ),
+    )
+    invalidieren.add_argument(
+        "--liga",
+        help="Nur Spiele dieses Wettbewerbs-Codes verwerfen, z. B. L1",
+    )
+    invalidieren.add_argument(
+        "--saison",
+        type=int,
+        help="Nur Spiele dieses Startjahres verwerfen, z. B. 2024",
     )
 
     mark = sub.add_parser(
@@ -399,6 +441,134 @@ def _cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_backfill(args: argparse.Namespace) -> int:
+    from squadvector_core.jobs import JobStatusError, load_jobs_config
+
+    from .snapshot.backfill import run_backfill
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        jobs_config = load_jobs_config()
+    except JobStatusError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_backfill(data_dir, jobs_config, job_id=args.job_id)
+
+
+def _cmd_cache_sweep() -> int:
+    from .jobs import PipelineLockError, pipeline_lock
+    from .snapshot import SnapshotError
+    from .snapshot.build import load_domain_config
+    from .snapshot.cache_sweep import sweep_cache
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        domain = load_domain_config()
+    except SnapshotError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    # Read-Modify-Write auf Cache-Dateien: das Pipeline-Lock verhindert, dass
+    # ein gleichzeitiger Build ins selbe Verzeichnis schreibt (der Backfill
+    # nimmt das Lock ebenfalls).
+    try:
+        with pipeline_lock(data_dir, owner="cache-sweep"):
+            bilanz = sweep_cache(
+                data_dir,
+                {
+                    str(k): [str(f) for f in v]
+                    for k, v in domain["cache"]["strip_fields"].items()
+                },
+            )
+    except PipelineLockError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(
+        f"Cache-Sweep: {bilanz['geprueft']} Datei(en) geprueft, "
+        f"{bilanz['bereinigt']} bereinigt ({bilanz['felder']} Feld(er) entfernt), "
+        f"{bilanz['unlesbar']} unlesbar."
+    )
+    return 0
+
+
+def _cmd_zuordnung_invalidieren(args: argparse.Namespace) -> int:
+    import duckdb
+
+    from squadvector_core.schema import (
+        ACTIVE_POINTER_FILENAME,
+        SNAPSHOT_DB_FILENAME,
+        read_pointer,
+    )
+
+    from .snapshot.activate import snapshots_dir
+    from .snapshot.zuordnung import EventResolver
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    resolver = EventResolver(data_dir)
+    ligen = args.liga
+    saison = args.saison
+    if not ligen and saison is None:
+        verworfen = resolver.invalidiere(None)
+        resolver.save()
+        print(
+            f"Zuordnung ganz verworfen ({verworfen} Zuordnung(en), "
+            "Kollisionen zurueckgesetzt). Der naechste Build fuzzt neu."
+        )
+        return 0
+    # Teil-Invalidierung: die Zielspiele kommen aus core.game des aktiven
+    # Snapshots (die Zuordnung selbst kennt nur game_ids, keine Liga/Saison).
+    root = snapshots_dir(data_dir)
+    version = read_pointer(root / ACTIVE_POINTER_FILENAME)
+    if not version:
+        print(
+            "Kein aktiver Snapshot: --liga/--saison brauchen core.game, um die "
+            "betroffenen Spiele aufzuloesen. Erst einen Snapshot bauen oder ohne "
+            "Filter ganz invalidieren.",
+            file=sys.stderr,
+        )
+        return 1
+    db_path = root / version / SNAPSHOT_DB_FILENAME
+    bedingungen = []
+    params: list[object] = []
+    if ligen:
+        bedingungen.append("competition_id = ?")
+        params.append(ligen)
+    if saison is not None:
+        bedingungen.append("season = ?")
+        params.append(saison)
+    try:
+        con = duckdb.connect(str(db_path), read_only=True)
+        try:
+            game_ids = {
+                int(row[0])
+                for row in con.execute(
+                    "SELECT game_id FROM core.game WHERE "
+                    + " AND ".join(bedingungen),
+                    params,
+                ).fetchall()
+            }
+        finally:
+            con.close()
+    except duckdb.Error as exc:
+        print(f"Snapshot-DB nicht lesbar: {exc}", file=sys.stderr)
+        return 1
+    verworfen = resolver.invalidiere(game_ids)
+    resolver.save()
+    filter_text = ", ".join(
+        t for t in (f"Liga {ligen}" if ligen else "", f"Saison {saison}" if saison is not None else "") if t
+    )
+    print(
+        f"Zuordnung fuer {filter_text} verworfen ({verworfen} Zuordnung(en) aus "
+        f"{len(game_ids)} Spiel(en) im Scope). Der naechste Build fuzzt sie neu."
+    )
+    return 0
+
+
 def _cmd_mark_example(args: argparse.Namespace) -> int:
     import os
 
@@ -515,6 +685,12 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_inventory_report()
     if args.command == "build":
         return _cmd_build(args)
+    if args.command == "backfill":
+        return _cmd_backfill(args)
+    if args.command == "cache-sweep":
+        return _cmd_cache_sweep()
+    if args.command == "zuordnung-invalidieren":
+        return _cmd_zuordnung_invalidieren(args)
     if args.command == "mark-example":
         return _cmd_mark_example(args)
     if args.command == "seed-import":

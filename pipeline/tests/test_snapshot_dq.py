@@ -16,6 +16,7 @@ from snapshot_fixtures import (
     GAME_EVENTS_SECTION_YAML,
     MAPPING_SECTION_YAML,
     MATCH_STATS_SECTION_YAML,
+    SOFASCORE_SECTION_YAML,
     seed_mapping_raw,
 )
 
@@ -41,14 +42,15 @@ def _default_dq() -> dict:
 
 
 def _write_domain(cfg_dir, dq) -> None:
-    # mapping-, competitions-, match_stats- und game_events-/momentum-
-    # Sektion: der Build validiert sie vor den Checks.
+    # mapping-, competitions-, match_stats-, game_events-/momentum- und
+    # sofascore-/cache-Sektion: der Build validiert sie vor den Checks.
     base = (
         "coverage:\n  voll: 0.90\n  teilweise: 0.30\nsnapshot_keep_last: 3\n"
         + MAPPING_SECTION_YAML
         + COMPETITIONS_SECTION_YAML
         + MATCH_STATS_SECTION_YAML
         + GAME_EVENTS_SECTION_YAML
+        + SOFASCORE_SECTION_YAML
     )
     if dq is not None:
         base += yaml.safe_dump({"dq": dq}, allow_unicode=True, sort_keys=False)
@@ -239,6 +241,11 @@ def test_clean_build_reports_scope_with_not_applicable_checks(data_dir, configs_
     missing = scope[("minutes_sum", "stats.player_season_stats.minutes")]
     assert missing["status"] == "nicht_anwendbar"
     assert "existiert im Snapshot nicht" in missing["reason"]
+    # Vollstaendigkeit (Story 10.1): Repo-Default ist ein leeres Fenster —
+    # nicht anwendbar, kein Befund, Gate bleibt gruen.
+    leer = scope[("completeness", "stats.match_stats")]
+    assert leer["status"] == "nicht_anwendbar"
+    assert "Kein Backfill-Fenster konfiguriert" in leer["reason"]
 
     con = _snapshot_db(data_dir, result.snapshot_id)
     try:
@@ -248,7 +255,7 @@ def test_clean_build_reports_scope_with_not_applicable_checks(data_dir, configs_
         ).fetchall()
     finally:
         con.close()
-    assert len(scope_rows) == 4
+    assert len(scope_rows) == 5
     assert {r[1] for r in scope_rows} == {"geprueft", "nicht_anwendbar"}
 
 
@@ -586,3 +593,228 @@ def test_existence_probe_covers_views():
     con.close()
     scope = {(s.check_type, s.target): s for s in result.scope}
     assert scope[("minutes_sum", "stats.player_season_stats.minutes")].status == "geprueft"
+
+
+# --- Vollstaendigkeit (Story 10.1) ---------------------------------------
+
+_FENSTER = {("L1", 2024)}
+_TOURNAMENTS = {"L1", "GB1", "ES1", "IT1", "FR1"}
+
+
+def _completeness_db(spiele, stats_game_ids):
+    """core.game plus stats.match_stats mit den gewuenschten game_ids.
+
+    core.game traegt home_club_name/away_club_name (Nenner-Bedingung des
+    Checks): _liga_spiele belegt sie, ein Spiel ohne Teamnamen setzt sie auf
+    NULL und faellt so aus dem Nenner.
+    """
+    con = duckdb.connect()
+    for schema in ("core", "stats", "meta"):
+        con.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+    con.execute(
+        "CREATE TABLE core.game (game_id BIGINT, competition_id VARCHAR, "
+        "season BIGINT, round VARCHAR, date DATE, status VARCHAR, "
+        "home_club_name VARCHAR, away_club_name VARCHAR)"
+    )
+    con.executemany(
+        "INSERT INTO core.game VALUES (?, ?, ?, ?, ?, ?, ?, ?)", spiele
+    )
+    con.execute("CREATE TABLE stats.match_stats (game_id BIGINT, periode VARCHAR)")
+    if stats_game_ids:
+        con.executemany(
+            "INSERT INTO stats.match_stats VALUES (?, 'gesamt')",
+            [[gid] for gid in stats_game_ids],
+        )
+    # Die generischen Checks brauchen ihre Ziel-Tabelle nicht: fehlende
+    # Tabellen melden 'nicht_anwendbar'.
+    con.execute(
+        "CREATE TABLE meta.coverage (source VARCHAR, league VARCHAR, season INTEGER, "
+        "reader VARCHAR, field VARCHAR, fill_rate DOUBLE)"
+    )
+    con.execute("INSERT INTO meta.coverage VALUES ('clubelo', NULL, 2024, 'r', 'elo', 1.0)")
+    return con
+
+
+def _liga_spiele(liga, saison, anzahl, *, runde="1. Matchday", status="beendet"):
+    return [
+        [1000 + i, liga, saison, runde, "2024-08-24", status, "Heim", "Gast"]
+        for i in range(anzahl)
+    ]
+
+
+def _completeness(con, *, fenster=_FENSTER, tournaments=_TOURNAMENTS):
+    result = run_dq_checks(
+        con,
+        validate_dq_config({"dq": _default_dq()}),
+        fenster=fenster,
+        tournaments=tournaments,
+    )
+    con.close()
+    return result
+
+
+def test_completeness_unterdeckung_im_fenster_ist_kritisch():
+    """Halb gefuellte stats.match_stats im Fenster: kritischer Befund, Gate rot
+    — wo es heute gruen waere."""
+    con = _completeness_db(_liga_spiele("L1", 2024, 10), [1000, 1001, 1002, 1003, 1004])
+    result = _completeness(con)
+    befund = [f for f in result.findings if f.check_type == "completeness"]
+    assert len(befund) == 1
+    assert befund[0].severity == "kritisch"
+    assert befund[0].measured == 0.5
+    assert not result.passed
+    assert result.gate == "blockiert"
+    assert "L1 2024" in befund[0].description
+
+
+def test_completeness_volle_abdeckung_ist_gruen():
+    con = _completeness_db(_liga_spiele("L1", 2024, 10), list(range(1000, 1010)))
+    result = _completeness(con)
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    assert result.passed
+    scope = {s.target: s for s in result.scope if s.check_type == "completeness"}
+    assert scope["stats.match_stats [L1 2024]"].status == "geprueft"
+
+
+def test_completeness_saison_ausserhalb_des_fensters_ist_nicht_anwendbar():
+    """2021/22 hat keine Backfill-Stufe: kein Befund, Gate gruen."""
+    con = _completeness_db(_liga_spiele("L1", 2021, 10), [])
+    result = _completeness(con)
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    scope = [s for s in result.scope if s.check_type == "completeness"]
+    # Nur die Fenster-Kombination wird geprueft, 2021 taucht gar nicht auf.
+    assert [s.target for s in scope] == ["stats.match_stats [L1 2024]"]
+    assert scope[0].status == "nicht_anwendbar"
+    assert "Keine strukturell erreichbaren Spiele" in scope[0].reason
+    assert result.passed
+
+
+def test_completeness_liga_ohne_turnier_id_ist_nicht_anwendbar():
+    """L2 hat keine Sofascore-Turnier-ID: nicht anwendbar statt Dauer-Rot.
+    Die Validierungsbasis ist match_stats.tournaments, nicht
+    mapping.register.competitions (das L2 und L3 enthaelt)."""
+    con = _completeness_db(_liga_spiele("L2", 2024, 10), [])
+    result = _completeness(con, fenster={("L2", 2024)})
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    scope = [s for s in result.scope if s.check_type == "completeness"]
+    assert scope[0].status == "nicht_anwendbar"
+    assert "keine Sofascore-Turnier-ID" in scope[0].reason
+    assert result.passed
+
+
+def test_completeness_leeres_fenster_ist_nicht_anwendbar():
+    """Repo-Default fenster: []: kein Ziel, kein Befund, Gate gruen."""
+    con = _completeness_db(_liga_spiele("L1", 2024, 10), [])
+    result = _completeness(con, fenster=set())
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    scope = [s for s in result.scope if s.check_type == "completeness"]
+    assert scope[0].status == "nicht_anwendbar"
+    assert "Kein Backfill-Fenster konfiguriert" in scope[0].reason
+    assert result.passed
+
+
+def test_completeness_relegationsspiele_nicht_im_nenner():
+    """Sonderrunden ohne Spieltags-Label haben keinen Quell-Discovery-Pfad:
+    sie gehoeren nicht in den Nenner — sonst haette die Abdeckung ein
+    Dauer-Maximum unter 1 und das Gate stuende rot ohne moegliche Abhilfe."""
+    spiele = _liga_spiele("L1", 2024, 9)
+    spiele.append(
+        [2000, "L1", 2024, "Relegation 1st leg", "2024-08-24", "beendet", "Heim", "Gast"]
+    )
+    # Nur die neun Spieltags-Spiele haben Statistik: 9/9, nicht 9/10.
+    con = _completeness_db(spiele, list(range(1000, 1009)))
+    result = _completeness(con)
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    assert result.passed
+
+
+def test_completeness_nicht_beendete_spiele_nicht_im_nenner():
+    """Nur beendete Spiele sind strukturell erreichbar."""
+    spiele = _liga_spiele("L1", 2024, 5)
+    spiele += [
+        [3000 + i, "L1", 2024, "1. Matchday", "2024-08-24", "anstehend", "Heim", "Gast"]
+        for i in range(5)
+    ]
+    con = _completeness_db(spiele, list(range(1000, 1005)))
+    result = _completeness(con)
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    assert result.passed
+
+
+def test_completeness_spiele_ohne_teamnamen_nicht_im_nenner():
+    """Spiele ohne home/away_club_name sind nie Backfill-Ziel (match_stats
+    filtert darauf) und gehoeren nicht in den Nenner (M3)."""
+    spiele = _liga_spiele("L1", 2024, 8)
+    # Zwei Spiele ohne Teamnamen: nie Ziel, nicht im Nenner -> 8/8, nicht 8/10.
+    spiele += [
+        [4000 + i, "L1", 2024, "1. Matchday", "2024-08-24", "beendet", None, None]
+        for i in range(2)
+    ]
+    con = _completeness_db(spiele, list(range(1000, 1008)))
+    result = _completeness(con)
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    assert result.passed
+
+
+def test_completeness_quellseitig_leere_spiele_nicht_im_nenner():
+    """Spiele, fuer die die Quelle strukturell nichts hat (404-Marker), koennen
+    nie eine Zeile bekommen und fallen aus dem Nenner (M3) — sonst stuende ein
+    Fenster mit solchen Spielen dauerhaft rot, ohne moegliche Abhilfe."""
+    con = _completeness_db(_liga_spiele("L1", 2024, 10), list(range(1000, 1009)))
+    # 9 von 10 haben Statistik. Das eine offene Spiel ist quellseitig leer:
+    # aus dem Nenner -> 9/9 statt 9/10, Gate gruen.
+    result = run_dq_checks(
+        con,
+        validate_dq_config({"dq": _default_dq()}),
+        fenster=_FENSTER,
+        tournaments=_TOURNAMENTS,
+        quellseitig_leer={1009},
+    )
+    con.close()
+    assert [f for f in result.findings if f.check_type == "completeness"] == []
+    assert result.passed
+
+
+def test_completeness_leere_zieltabelle_im_fenster_ist_rot():
+    """Eine LEERE Ziel-Tabelle im Fenster ist der schwerste Befund (Abdeckung
+    0), nicht 'nicht anwendbar' — das ist der eigene Scope-Pfad des Checks."""
+    con = _completeness_db(_liga_spiele("L1", 2024, 10), [])
+    result = _completeness(con)
+    befund = [f for f in result.findings if f.check_type == "completeness"]
+    assert len(befund) == 1
+    assert befund[0].measured == 0.0
+    assert not result.passed
+
+
+def test_completeness_fehlender_config_abschnitt_liefert_snapshot_error():
+    """Defensiver Config-Zugriff: eine dq-Config ohne completeness liefert die
+    deutsche SnapshotError, nie einen nackten KeyError."""
+    dq = _default_dq()
+    dq.pop("completeness")
+    con = _completeness_db(_liga_spiele("L1", 2024, 1), [])
+    try:
+        with pytest.raises(SnapshotError, match="dq.completeness fehlt"):
+            run_dq_checks(con, dq, fenster=_FENSTER, tournaments=_TOURNAMENTS)
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(
+    "target, fehler",
+    [
+        ({"table": "stats.match_stats", "min_coverage": 0.9}, "game_column"),
+        (
+            {"table": "stats.match_stats", "game_column": "game_id", "min_coverage": 1.5},
+            "zwischen 0 und 1",
+        ),
+        (
+            {"table": "stats.match_stats", "game_column": "game_id"},
+            "min_coverage",
+        ),
+    ],
+)
+def test_validate_completeness_deutsche_fehler(target, fehler):
+    dq = _default_dq()
+    dq["completeness"]["targets"] = [target]
+    with pytest.raises(SnapshotError, match=fehler):
+        validate_dq_config({"dq": dq})

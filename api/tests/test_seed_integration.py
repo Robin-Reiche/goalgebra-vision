@@ -11,6 +11,7 @@ Status beendet/live/anstehend nebeneinander. Die Fixierung ist in
 unter ``beispiel_fixierung`` ausgewiesen.
 """
 
+import json
 import socket
 import time
 
@@ -348,3 +349,52 @@ def test_latenz_endpoints_unter_schranke(seed_data_dir):
         assert dauer < LATENZ_SCHRANKE_S, (
             f"{pfad} brauchte {dauer:.2f}s (>= {LATENZ_SCHRANKE_S:.0f}s)"
         )
+
+
+# --- Alt-Snapshot-Regression (Story 10.1) ------------------------------------
+
+
+def test_vor_10_1_snapshot_bleibt_voll_bedienbar(seed_data_dir):
+    """Der reale Snapshot unter seed/0028_20260712/ stammt VOR Story 10.1: er
+    kennt weder die Request-Bilanz noch die Zuordnungs-Statistik im Manifest,
+    weder die sofascore-/cache-Parameter noch den Check-Typ completeness.
+
+    Genau das ist der Alt-Snapshot-Fall (AR-11): fehlende Felder sind eine
+    typisierte Absenz, nie 0 und nie ein 500. Der Test laeuft bewusst gegen die
+    echte Repo-Kopie und nicht gegen eine handgeschriebene Minimal-Fixture —
+    die haette genau die Felder, die hier fehlen sollen.
+    """
+    seed_dir = next(p for p in default_seed_dir().iterdir() if p.is_dir())
+    manifest = json.loads((seed_dir / "manifest.json").read_text(encoding="utf-8"))
+    # Vorbedingung des Tests: die 10.1-Felder fehlen wirklich.
+    assert "requests" not in manifest
+    assert "zuordnung" not in manifest
+    assert "sofascore" not in manifest["parameters"]
+    assert {s["source"]: s["coverage_rows"] for s in manifest["sources"]}[
+        "sofascore"
+    ] == 0
+
+    # Alle Daten-Endpunkte bleiben voll bedienbar.
+    for pfad, params in (
+        ("/api/meta", None),
+        ("/api/data/sources", None),
+        ("/api/data/coverage", None),
+        ("/api/data/dq", None),
+        ("/api/games", {"date": FIXIERUNGS_TAG}),
+        (f"/api/games/{BEENDET_GAME_ID}", None),
+        (f"/api/games/{LIVE_GAME_ID}", None),
+        (f"/api/games/{ANSTEHEND_GAME_ID}", None),
+        (f"/api/games/{NOT_COVERED_GAME_ID}", None),
+        ("/api/mapping/report", None),
+        ("/api/mapping/queue", None),
+    ):
+        response = client.get(pfad, params=params)
+        assert response.status_code == 200, f"{pfad}: {response.status_code}"
+        assert response.json()["data"] is not None
+
+    # Der Pruefumfang des Alt-Snapshots kennt den Check-Typ completeness nicht:
+    # check_type ist ein freier String, die API rendert ihn unveraendert.
+    dq = client.get("/api/data/dq").json()["data"]
+    check_typen = {eintrag["check_type"] for eintrag in dq["scope"]}
+    assert "completeness" not in check_typen
+    assert check_typen  # der Pruefumfang bleibt sichtbar, nie leer

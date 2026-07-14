@@ -335,3 +335,268 @@ def test_clean_staging_logs_removed_directories(data_dir, caplog):
         "0007_20260701" in record.getMessage() and "geraeumt" in record.getMessage()
         for record in caplog.records
     )
+
+
+# --- Beobachtbarkeit (Story 10.1) ----------------------------------------
+
+
+def _seed_sofascore_cache(data_dir, *, mit_statistik=True):
+    """Sofascore-Rohbestand: eine Runde mit zwei Events, eines mit Statistik.
+
+    Der Build laeuft mit Budget 0 (Fixture) — die Coverage-Meldung liest also
+    ausschliesslich diesen Cache, nicht das Netz.
+    """
+    raw = data_dir / "raw" / "sofascore"
+    raw.mkdir(parents=True, exist_ok=True)
+    (raw / "seasons_35.json").write_text(
+        json.dumps({"seasons": [{"year": "24/25", "id": 77333}]}), encoding="utf-8"
+    )
+    (raw / "events_35_77333_r1.json").write_text(
+        json.dumps({"events": [{"id": 111}, {"id": 222}]}), encoding="utf-8"
+    )
+    if mit_statistik:
+        (raw / "statistics_111.json").write_text(
+            json.dumps({"statistics": [{"period": "ALL"}]}), encoding="utf-8"
+        )
+    (raw / "graph_111.json").write_text(
+        json.dumps({"graphPoints": [{"minute": 1, "value": 5}]}), encoding="utf-8"
+    )
+    return raw
+
+
+def test_manifest_traegt_request_bilanz_und_zuordnung(data_dir):
+    """AR-18: das Manifest fuehrt die Request-Bilanz je Phase und Endpunkt
+    unter 'requests', die Zuordnungs-Statistik liegt eine Ebene DANEBEN."""
+    _seed_inventory(data_dir)
+    result = build_snapshot(data_dir)
+    manifest = json.loads(
+        (data_dir / "snapshots" / result.snapshot_id / "manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert set(manifest["requests"]) == {"match-stats", "events"}
+    phase = manifest["requests"]["match-stats"]
+    assert phase["quelle"] == "sofascore"
+    assert phase["requests"] == 0
+    assert phase["sperre"] is None
+    assert isinstance(phase["endpunkte"], dict)
+    # Die Zuordnung gehoert keiner einzelnen Phase: sie steht daneben.
+    assert "zuordnung" not in manifest["requests"]
+    assert manifest["zuordnung"]["quelle"] == "sofascore"
+    assert manifest["zuordnung"]["fuzzy_vergleiche"] == 0
+    assert manifest["zuordnung"]["kollisionen"] == 0
+
+
+def test_meta_parameters_traegt_backfill_budget_und_fenster(data_dir):
+    """AR-13: Budget, Drossel, Sperr-Codes, Fenster und die Strip-Felder
+    fliessen als meta.parameters aus dem Snapshot."""
+    _seed_inventory(data_dir)
+    result = build_snapshot(data_dir)
+    con = duckdb.connect(
+        str(data_dir / "snapshots" / result.snapshot_id / "squadvector.duckdb"),
+        read_only=True,
+    )
+    try:
+        params = dict(
+            con.execute("SELECT key, value_json FROM meta.parameters").fetchall()
+        )
+    finally:
+        con.close()
+    sofascore = json.loads(params["sofascore"])
+    assert sofascore["backfill"]["request_budget"] == 50
+    assert sofascore["backfill"]["abort_on_status"] == [403, 429]
+    assert sofascore["backfill"]["fenster"] == []
+    assert json.loads(params["cache"])["strip_fields"] == {
+        "lineups": ["missingPlayers"]
+    }
+    # Das Manifest traegt dieselben Werte.
+    manifest = json.loads(
+        (data_dir / "snapshots" / result.snapshot_id / "manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert manifest["parameters"]["sofascore"] == sofascore
+
+
+_INVENTORY_YAML = """\
+seasons:
+  default: [2021, 2022, 2023, 2024, 2025]
+sources:
+  transfermarkt:
+    competition_ids:
+      ENG-Premier League: GB1
+      ESP-La Liga: ES1
+      GER-Bundesliga: L1
+      ITA-Serie A: IT1
+      FRA-Ligue 1: FR1
+"""
+
+
+def test_sofascore_und_tm_coverage_im_erzeugenden_build(data_dir, configs_dir):
+    """Die Coverage-Meldung laeuft VOR _write_snapshot_db: der ERZEUGENDE
+    Snapshot traegt echte coverage_rows fuer sofascore UND transfermarkt (H3),
+    das Liga-Vokabular ist GER-Bundesliga (H4, nicht L1), und der Stichtag
+    zeigt auf den Datenstand des Rohbestands, NIE auf die Bauzeit (H2)."""
+    (configs_dir / "inventory.yaml").write_text(_INVENTORY_YAML, encoding="utf-8")
+    _seed_inventory(data_dir)
+    raw = _seed_sofascore_cache(data_dir)
+    result = build_snapshot(data_dir)
+
+    manifest = json.loads(
+        (data_dir / "snapshots" / result.snapshot_id / "manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    by_source = {s["source"]: s for s in manifest["sources"]}
+    assert by_source["sofascore"]["coverage_rows"] == 3  # drei Endpunkte, eine Liga
+    # H3: transfermarkt traegt echte coverage_rows statt 0 (game 500, L1 2024).
+    assert by_source["transfermarkt"]["coverage_rows"] > 0
+    # Stichtag = juengste Cache-Mtime, nicht die Bauzeit (H2).
+    stand = max(p.stat().st_mtime for p in raw.glob("*.json"))
+    cutoff = datetime.fromtimestamp(stand, tz=timezone.utc)
+    gemeldet = datetime.fromisoformat(by_source["sofascore"]["cutoff_utc"])
+    assert abs((gemeldet - cutoff).total_seconds()) < 1
+    assert gemeldet < datetime.fromisoformat(manifest["cutoff_utc"])
+    assert datetime.fromisoformat(
+        by_source["transfermarkt"]["cutoff_utc"]
+    ) < datetime.fromisoformat(manifest["cutoff_utc"])
+
+    con = duckdb.connect(
+        str(data_dir / "snapshots" / result.snapshot_id / "squadvector.duckdb"),
+        read_only=True,
+    )
+    try:
+        rows = con.execute(
+            "SELECT reader, league, season, row_count, non_null_count, fill_rate "
+            "FROM meta.coverage WHERE source = 'sofascore' ORDER BY reader"
+        ).fetchall()
+        tm_reader = {
+            r[0]
+            for r in con.execute(
+                "SELECT DISTINCT reader FROM meta.coverage WHERE source = 'transfermarkt'"
+            ).fetchall()
+        }
+        tm_league = {
+            r[0]
+            for r in con.execute(
+                "SELECT DISTINCT league FROM meta.coverage WHERE source = 'transfermarkt'"
+            ).fetchall()
+        }
+        # Kein Liga-Vokabular doppelt: (source, league, season) je einmal.
+        doppelt = con.execute(
+            "SELECT count(*) FROM (SELECT source, league, season "
+            "FROM meta.coverage_levels GROUP BY 1,2,3 HAVING count(*) > 1)"
+        ).fetchone()[0]
+    finally:
+        con.close()
+    # H4: das Liga-Vokabular ist GER-Bundesliga, nicht L1.
+    assert {r[1] for r in rows} == {"GER-Bundesliga"}
+    assert {r[2] for r in rows} == {2024}
+    bilanz = {r[0]: (r[3], r[4], r[5]) for r in rows}
+    assert bilanz["event_statistics"] == (2, 1, 0.5)
+    assert bilanz["event_graph"] == (2, 1, 0.5)
+    assert bilanz["event_incidents"] == (2, 0, 0.0)
+    # H3/H4: eigener Reader-Namensraum (r2_*), gleiches Liga-Vokabular.
+    assert tm_reader == {"r2_game_events", "r2_game_lineups"}
+    assert tm_league == {"GER-Bundesliga"}
+    assert doppelt == 0
+
+
+def test_entferne_kollidierte_stats_raeumt_sofascore_zeilen(tmp_path):
+    """H1: nach beiden Phasen fallen die Sofascore-Zeilen kollidierter Spiele
+    weg — auch die match_stats-Zeilen aus der frueheren Phase. Die TM-Timeline
+    (game_event mit quelle transfermarkt) und die eigene Momentum-Reihe bleiben.
+    """
+    from squadvector_pipeline.snapshot.build import _entferne_kollidierte_stats
+    from squadvector_pipeline.snapshot.zuordnung import EventResolver
+
+    db = tmp_path / "staging.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute('CREATE SCHEMA IF NOT EXISTS "stats"')
+    con.execute("CREATE TABLE stats.match_stats (game_id BIGINT, quelle VARCHAR)")
+    con.executemany(
+        "INSERT INTO stats.match_stats VALUES (?, 'sofascore')", [[500], [600]]
+    )
+    con.execute("CREATE TABLE stats.game_event (game_id BIGINT, quelle VARCHAR)")
+    con.executemany(
+        "INSERT INTO stats.game_event VALUES (?, ?)",
+        [[500, "sofascore"], [500, "transfermarkt"], [600, "sofascore"]],
+    )
+    con.execute("CREATE TABLE stats.game_momentum (game_id BIGINT, quelle VARCHAR)")
+    con.executemany(
+        "INSERT INTO stats.game_momentum VALUES (?, ?)",
+        [[500, "sofascore"], [500, "eigene-berechnung"], [600, "sofascore"]],
+    )
+    con.close()
+
+    resolver = EventResolver(tmp_path / "data")
+    resolver.kollidierte_spiele = {500}
+    entfernt = _entferne_kollidierte_stats(db, resolver)
+    assert entfernt == 3  # match_stats 1 + game_event sofascore 1 + momentum sofascore 1
+
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert con.execute(
+            "SELECT game_id FROM stats.match_stats ORDER BY game_id"
+        ).fetchall() == [(600,)]
+        # Die TM-Zeile von 500 bleibt, nur die Sofascore-Zeile faellt weg.
+        assert con.execute(
+            "SELECT quelle FROM stats.game_event WHERE game_id = 500"
+        ).fetchall() == [("transfermarkt",)]
+        assert con.execute(
+            "SELECT quelle FROM stats.game_momentum WHERE game_id = 500"
+        ).fetchall() == [("eigene-berechnung",)]
+    finally:
+        con.close()
+
+
+def test_sofascore_zuordnung_haengt_an_source_map_game(data_dir):
+    """Anhang-Vertrag: die persistierte Zuordnung wird an core.source_map_game
+    angehaengt (INSERT ohne CREATE) — die espn-Zeilen der Mapping-Phase bleiben
+    stehen, der Fuzzy-Score wird durchgereicht (nie NULL), und der kritische
+    DQ-Duplikat-Check auf (source, source_entity_id) haelt."""
+    _seed_inventory(data_dir)
+    _seed_sofascore_cache(data_dir)
+    # Persistierte Zuordnung im Rohbestand: Spiel 500 (im Register) auf Event
+    # 111, Spiel 9999 (nicht im Register) auf Event 222 — die zweite Zeile
+    # muss beim Projizieren wegfallen.
+    (data_dir / "raw" / "sofascore" / "event_map.json").write_text(
+        json.dumps(
+            {
+                "format": 1,
+                "quelle": "sofascore",
+                "zuordnungen": {
+                    "500": {"event_id": 111, "score": 0.97, "method": "fuzzy"},
+                    "9999": {"event_id": 222, "score": 1.0, "method": "fuzzy"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = build_snapshot(data_dir)
+    con = duckdb.connect(
+        str(data_dir / "snapshots" / result.snapshot_id / "squadvector.duckdb"),
+        read_only=True,
+    )
+    try:
+        quellen = dict(
+            con.execute(
+                "SELECT source, count(*) FROM core.source_map_game GROUP BY source"
+            ).fetchall()
+        )
+        sofascore_rows = con.execute(
+            "SELECT source_entity_id, canonical_id, status, method, score "
+            "FROM core.source_map_game WHERE source = 'sofascore'"
+        ).fetchall()
+        doppelt = con.execute(
+            "SELECT count(*) FROM (SELECT source, source_entity_id "
+            "FROM core.source_map_game GROUP BY 1, 2 HAVING count(*) > 1)"
+        ).fetchone()[0]
+    finally:
+        con.close()
+    assert quellen.get("espn")  # Mapping-Phase unberuehrt
+    # Nur das Spiel, das core.game kennt: die tote Referenz auf 9999 faellt weg.
+    assert sofascore_rows == [("111", 500, "auto", "fuzzy", 0.97)]
+    assert doppelt == 0
+    # Das DQ-Gate ist gruen geblieben (Duplikat-Check auf source_map_game).
+    assert result.manifest.dq["gate"] == "bestanden"

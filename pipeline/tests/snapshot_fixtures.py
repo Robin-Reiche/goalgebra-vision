@@ -61,12 +61,41 @@ momentum:
     wechsel: 0.2
 """
 
+# Quellen-Disziplin und Roh-Cache (Story 10.1): Sperr-Codes, Fehler-Serie,
+# Backfill-Budget und der Art.-9-Strip. Fenster leer (Repo-Default): kein
+# Backfill-Ziel und damit auch kein Vollstaendigkeits-Befund.
+SOFASCORE_SECTION_YAML = """\
+sofascore:
+  backfill:
+    request_budget: 50
+    throttle_seconds: 1.0
+    abort_on_status: [403, 429]
+    max_fehler_serie: 10
+    fenster: []
+cache:
+  strip_fields:
+    lineups: [missingPlayers]
+"""
+
 # Validierte match_stats-Sektion als dict (fuer direkte Step-Tests).
 MATCH_STATS_CONFIG = {
     "request_budget": 40,
     "fuzzy_threshold": 0.80,
     "tournaments": {"L1": 35, "GB1": 17},
 }
+
+# Validierte sofascore-Sektion als dict (fuer direkte Step-/Backfill-Tests).
+SOFASCORE_CONFIG = {
+    "backfill": {
+        "request_budget": 50,
+        "throttle_seconds": 1.0,
+        "abort_on_status": [403, 429],
+        "max_fehler_serie": 10,
+        "fenster": [],
+    }
+}
+
+STRIP_FIELDS = {"lineups": ["missingPlayers"]}
 
 # Validierte mapping-Sektion als dict (fuer direkte run_ingest/Engine-Tests).
 MAPPING_CONFIG = {
@@ -115,6 +144,12 @@ dq:
         min: 0.0
         max: 1.0
         severity: kritisch
+  completeness:
+    severity: kritisch
+    targets:
+      - table: stats.match_stats
+        game_column: game_id
+        min_coverage: 0.90
 """
 
 
@@ -125,12 +160,15 @@ def domain_yaml(
     competitions_section: str = COMPETITIONS_SECTION_YAML,
     match_stats_section: str = MATCH_STATS_SECTION_YAML,
     game_events_section: str = GAME_EVENTS_SECTION_YAML,
+    sofascore_section: str = SOFASCORE_SECTION_YAML,
 ) -> str:
     """domain.yaml-Inhalt fuer Test-Fixtures (Coverage-Grenzen wie im Repo).
 
     ``game_events_section`` traegt Budget 0: die Build-Fixtures halten den
     Events-Schritt netzfrei (kein Sofascore-Abruf), der TM-Download laeuft
-    ohnehin nur bei fehlender Cache-Datei.
+    ohnehin nur bei fehlender Cache-Datei. ``sofascore_section`` traegt ein
+    leeres Backfill-Fenster (Repo-Default): der Vollstaendigkeits-Check meldet
+    damit "nicht anwendbar" statt eines Befunds.
     """
     return (
         "coverage:\n  voll: 0.90\n  teilweise: 0.30\n"
@@ -140,6 +178,7 @@ def domain_yaml(
         + competitions_section
         + match_stats_section
         + game_events_section
+        + sofascore_section
     )
 
 

@@ -354,10 +354,37 @@ def build_outputs(
     )
 
 
+def append_source_map_rows(
+    con: duckdb.DuckDBPyConnection, entity_type: str, rows: list[list[Any]]
+) -> int:
+    """Anhang-Vertrag fuer core.source_map_<entity_type>: INSERT ohne CREATE.
+
+    Die Tabelle entsteht genau EINMAL, in ``write_mapping_tables`` (die
+    Mapping-Phase laeuft vor den Snapshot-Phasen). Spaetere Quellen — die
+    Sofascore-Zuordnung aus Story 10.1 — haengen ihre Zeilen nur an. Eine
+    zweite CREATE-Runde wuerde die espn-Zeilen ueberschreiben.
+
+    Der Zeilentyp ist der bestehende: (source, source_entity_id, canonical_id,
+    status, method, score). Der kritische DQ-Duplikat-Check schluesselt auf
+    (source, source_entity_id) — jede Quell-ID darf hier nur einmal
+    auftauchen, dafuer sorgt der Aufrufer (siehe snapshot/zuordnung.py,
+    Eindeutigkeits-Vertrag).
+    """
+    if not rows:
+        return 0
+    table = f"core.source_map_{entity_type}"
+    con.executemany(f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?)", rows)
+    return len(rows)
+
+
 def write_mapping_tables(
     con: duckdb.DuckDBPyConnection, entries: MappingEntries, outputs: MappingOutputs
 ) -> None:
-    """source_map-Tabellen (core) plus Report/Stichprobe/Queue (meta)."""
+    """source_map-Tabellen (core) plus Report/Stichprobe/Queue (meta).
+
+    Einziger CREATE-Ort der source_map-Tabellen: spaetere Quellen haengen
+    ueber ``append_source_map_rows`` an, sie legen nie neu an.
+    """
     for entity_type, typed in (
         ("player", entries.players),
         ("club", entries.clubs),

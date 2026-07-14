@@ -56,8 +56,11 @@ from ..inventory.throttle import Throttle
 from ..mapping.ingest import R2_BASE, download_raw_file, read_csv_gz
 from . import SnapshotError
 from .match_stats import (
+    ABORT_STATUS_DEFAULT,
+    MAX_FEHLER_SERIE_DEFAULT,
     MIN_INTERVAL_S,
     SOFASCORE_API,
+    QuellenSperre,
     SofascoreClient,
     TargetGame,
     apply_kickoff_backfill,
@@ -65,11 +68,13 @@ from .match_stats import (
     event_start_timestamp,
     is_valid_events,
     is_valid_seasons,
-    match_event,
     parse_round_number,
+    resolve_event,
     resolve_season_id,
     season_year_code,
+    sperre_bilanz,
 )
+from .zuordnung import EventResolver
 
 log = logging.getLogger("squadvector.snapshot")
 
@@ -733,9 +738,12 @@ def run_game_events_step(
     momentum_config: dict[str, Any],
     tournaments: dict[str, int],
     fuzzy_threshold: float = 0.80,
+    sofascore: dict[str, Any] | None = None,
+    strip_fields: dict[str, list[str]] | None = None,
+    resolver: EventResolver | None = None,
     fetch_json: Callable[[str], Any] = default_fetch_json,
     throttle: Throttle | None = None,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Schreibt stats.game_event und stats.game_momentum, degradierend.
 
     ``config`` ist die validierte game_events-Sektion (request_budget),
@@ -743,13 +751,18 @@ def run_game_events_step(
     ``tournaments`` (Wettbewerbs-Code -> Sofascore-Turnier-ID) und
     ``fuzzy_threshold`` kommen aus der validierten match_stats-Sektion —
     der Build reicht beides durch (dieselbe Zuordnung, genau eine Quelle,
-    AR-13). ``fetch_json``/``throttle`` sind fuer Tests injizierbar
+    AR-13). ``sofascore``/``strip_fields`` tragen Sperr-Codes, Fehler-Serie
+    und den Art.-9-Strip; ``resolver`` ist die geteilte, persistierte
+    Zuordnung aus der Match-Stats-Phase — diese Phase fuzzt NICHT ein zweites
+    Mal (Story 10.1). ``fetch_json``/``throttle`` sind fuer Tests injizierbar
     (netzfrei). Reihenfolge der Sofascore-Abrufe (Momentum-Graph primaer,
     dann incidents-Anreicherung): juengste beendete Spiele zuerst
-    (kickoff_utc ist kein Filter mehr — Datenparitaet 2026-07-13),
-    Gecachtes ist gratis, der Backfill laeuft inkrementell ueber Builds.
-    Gematchte Spiele ohne kickoff_utc bekommen die Anstosszeit aus dem
-    Sofascore-startTimestamp nachgetragen (ESPN bleibt Primaerquelle).
+    (kickoff_utc ist kein Filter mehr — Datenparitaet 2026-07-13). Auch diese
+    Reihenfolge bleibt unveraendert: Round-Robin gehoert ausschliesslich in
+    den Backfill (snapshot/backfill.py). Gecachtes ist gratis, der Backfill
+    laeuft inkrementell ueber Builds. Gematchte Spiele ohne kickoff_utc
+    bekommen die Anstosszeit aus dem Sofascore-startTimestamp nachgetragen
+    (ESPN bleibt Primaerquelle).
     """
     budget = int(config["request_budget"])
     fenster_minuten = int(momentum_config["fenster_minuten"])
@@ -757,6 +770,12 @@ def run_game_events_step(
     gewichte = {
         str(k): float(v) for k, v in momentum_config["gewichte"].items()
     }
+    backfill_cfg = (sofascore or {}).get("backfill", {})
+    abort_status = backfill_cfg.get("abort_on_status", ABORT_STATUS_DEFAULT)
+    max_fehler_serie = int(
+        backfill_cfg.get("max_fehler_serie", MAX_FEHLER_SERIE_DEFAULT)
+    )
+    resolver = resolver if resolver is not None else EventResolver(data_dir)
     try:
         con = duckdb.connect(str(db_path))
     except duckdb.Error as exc:
@@ -781,7 +800,7 @@ def run_game_events_step(
             "kickoff_utc, status FROM core.game ORDER BY game_id"
         ).fetchall()
 
-        summary = {
+        summary: dict[str, Any] = {
             "spiele_mit_events": 0,
             "tm_zeilen": 0,
             "event_zeilen": 0,
@@ -808,6 +827,10 @@ def run_game_events_step(
             # Spiele ohne kickoff_utc, deren Anstosszeit aus dem
             # Sofascore-startTimestamp nachgetragen wurde.
             "kickoff_backfill": 0,
+            # Zuordnungs-Kollisionen und Request-/Sperr-Bilanz (Story 10.1).
+            "kollisionen": 0,
+            "endpunkte": {},
+            "sperre": None,
         }
         if not games:
             log.info("Events: 0 Spiele im Bestand — nichts zu holen.")
@@ -919,6 +942,9 @@ def run_game_events_step(
             throttle or Throttle(MIN_INTERVAL_S),
             summary,
             label="Events",
+            abort_status=abort_status,
+            max_fehler_serie=max_fehler_serie,
+            strip_fields=strip_fields,
         )
         targets: list[TargetGame] = []
         ohne_kickoff: set[int] = set()
@@ -955,191 +981,215 @@ def run_game_events_step(
         events_payloads: dict[tuple[int, int, int], Any] = {}
         graph_reihen: dict[int, list[tuple[float, float]]] = {}
         kickoff_backfills: dict[int, tuple[str, int]] = {}
-        for game in targets:
-            tournament_id = tournaments[game.competition_id]
-            if tournament_id not in season_payloads:
-                payload, status = client.get(
-                    f"{SOFASCORE_API}/unique-tournament/{tournament_id}/seasons",
-                    f"seasons_{tournament_id}.json",
-                    is_valid_seasons,
-                )
-                if status == "kein_budget":
-                    summary["budget_offen"] += 1
-                    continue
-                season_payloads[tournament_id] = payload
-            seasons = season_payloads[tournament_id]
-            if seasons is None:
-                summary["quell_fehler"] += 1
-                continue
-            season_id = resolve_season_id(seasons, game.season)
-            if season_id is None:
-                summary["unzuordenbar"] += 1
-                log.debug(
-                    "Events: Saison %s (%s) nicht in der Sofascore-seasons-"
-                    "Liste von Turnier %d — Spiel %d bleibt ohne Anreicherung.",
-                    game.season,
-                    season_year_code(game.season),
-                    tournament_id,
-                    game.game_id,
-                )
-                continue
-            events_key = (tournament_id, season_id, game.round_number)
-            if events_key not in events_payloads:
-                payload, status = client.get(
-                    f"{SOFASCORE_API}/unique-tournament/{tournament_id}"
-                    f"/season/{season_id}/events/round/{game.round_number}",
-                    f"events_{tournament_id}_{season_id}_r{game.round_number}.json",
-                    is_valid_events,
-                )
-                if status == "kein_budget":
-                    summary["budget_offen"] += 1
-                    continue
-                events_payloads[events_key] = payload
-                if payload is not None and payload.get("hasNextPage"):
-                    # Der Datenkatalog dokumentiert fuer events/round/{r}
-                    # keinen Seiten-Parameter: weitere Seiten sind nicht
-                    # abrufbar — sichtbar machen statt still verlieren.
-                    log.warning(
-                        "Events: Runden-Events von Turnier %d, Saison %d, "
-                        "Runde %d melden hasNextPage — der Katalog "
-                        "dokumentiert keinen Seiten-Parameter, weitere "
-                        "Seiten bleiben ungeholt (Events dieser Runde "
-                        "koennten fehlen).",
-                        tournament_id,
-                        season_id,
-                        game.round_number,
+        # TM-Zeilen vor der Sofascore-Anreicherung: eine Zuordnungs-Kollision
+        # macht die Anreicherung rueckgaengig, ohne die TM-Timeline zu
+        # verlieren.
+        tm_vor_anreicherung: dict[int, list[EventZeile]] = {}
+        letztes_spiel: int | None = None
+        try:
+            for game in targets:
+                tournament_id = tournaments[game.competition_id]
+                if tournament_id not in season_payloads:
+                    payload, status = client.get(
+                        f"{SOFASCORE_API}/unique-tournament/{tournament_id}/seasons",
+                        f"seasons_{tournament_id}.json",
+                        is_valid_seasons,
                     )
-            round_events = events_payloads[events_key]
-            if round_events is None:
-                summary["quell_fehler"] += 1
-                continue
-            event = match_event(
-                game, round_events["events"], fuzzy_threshold, replacements
-            )
-            if event is None:
-                summary["unzuordenbar"] += 1
-                continue
-            try:
-                event_id = int(event["id"])
-            except (KeyError, TypeError, ValueError):
-                # Gematchtes Event ohne numerische id: Spiel ueberspringen,
-                # nie den Build abbrechen.
-                summary["unzuordenbar"] += 1
-                log.info(
-                    "Events: Sofascore-Event ohne numerische id fuer "
-                    "Spiel %d — bleibt ohne Anreicherung.",
-                    game.game_id,
-                )
-                continue
-
-            # kickoff_utc-Backfill (Datenparitaet 2026-07-13): nur fuer
-            # Spiele OHNE Anstosszeit — ESPN bleibt Primaerquelle, vorhandene
-            # Werte werden nie ueberschrieben (apply_kickoff_backfill). Die
-            # Match-Stats-Phase hat den Grossteil bereits nachgetragen;
-            # hier zaehlen nur Spiele, die erst diese Phase gematcht hat.
-            if game.game_id in ohne_kickoff:
-                start = event_start_timestamp(event)
-                if start is not None:
-                    kickoff_backfills[game.game_id] = (game.competition_id, start)
-
-            # Momentum-Primaerquelle: der Quell-Graph wird fuer JEDES
-            # gemappte Spiel geholt (nicht mehr nur als Fallback) — die
-            # eigene Event-Berechnung greift spaeter nur fuer Spiele, die
-            # hier ohne Graph bleiben. Budget-Blockade zaehlt je Spiel
-            # genau einmal als offen.
-            budget_gemeldet = False
-            payload, status = client.get(
-                f"{SOFASCORE_API}/event/{event_id}/graph",
-                f"graph_{event_id}.json",
-                is_valid_graph,
-            )
-            if status == "kein_budget":
-                summary["budget_offen"] += 1
-                budget_gemeldet = True
-            elif payload is None:
-                if status == "fehler":
+                    if status == "kein_budget":
+                        summary["budget_offen"] += 1
+                        continue
+                    season_payloads[tournament_id] = payload
+                seasons = season_payloads[tournament_id]
+                if seasons is None:
                     summary["quell_fehler"] += 1
-            else:
-                punkte = parse_graph_points(payload)
-                if punkte is None:
-                    summary["sofascore_strukturfehler"] += 1
-                    log.info(
-                        "Events: graph-Antwort fuer Event %d (Spiel %d) "
-                        "weicht strukturell ab — Momentum faellt auf die "
-                        "eigene Berechnung zurueck.",
-                        event_id,
+                    continue
+                season_id = resolve_season_id(seasons, game.season)
+                if season_id is None:
+                    summary["unzuordenbar"] += 1
+                    log.debug(
+                        "Events: Saison %s (%s) nicht in der Sofascore-seasons-"
+                        "Liste von Turnier %d — Spiel %d bleibt ohne Anreicherung.",
+                        game.season,
+                        season_year_code(game.season),
+                        tournament_id,
                         game.game_id,
                     )
-                else:
-                    if status == "netz":
-                        summary["graph_geladen"] += 1
-                    elif status == "cache":
-                        summary["graph_cache"] += 1
-                    graph_reihen[game.game_id] = punkte
+                    continue
+                events_key = (tournament_id, season_id, game.round_number)
+                if events_key not in events_payloads:
+                    payload, status = client.get(
+                        f"{SOFASCORE_API}/unique-tournament/{tournament_id}"
+                        f"/season/{season_id}/events/round/{game.round_number}",
+                        f"events_{tournament_id}_{season_id}_r{game.round_number}.json",
+                        is_valid_events,
+                    )
+                    if status == "kein_budget":
+                        summary["budget_offen"] += 1
+                        continue
+                    events_payloads[events_key] = payload
+                    if payload is not None:
+                        resolver.merke_events(payload["events"])
+                        if payload.get("hasNextPage"):
+                            # Der Datenkatalog dokumentiert fuer events/round/{r}
+                            # keinen Seiten-Parameter: weitere Seiten sind nicht
+                            # abrufbar — sichtbar machen statt still verlieren.
+                            log.warning(
+                                "Events: Runden-Events von Turnier %d, Saison %d, "
+                                "Runde %d melden hasNextPage — der Katalog "
+                                "dokumentiert keinen Seiten-Parameter, weitere "
+                                "Seiten bleiben ungeholt (Events dieser Runde "
+                                "koennten fehlen).",
+                                tournament_id,
+                                season_id,
+                                game.round_number,
+                            )
+                round_events = events_payloads[events_key]
+                if round_events is None:
+                    summary["quell_fehler"] += 1
+                    continue
+                # Geteilter Resolver (Story 10.1): keine zweite Fuzzy-Runde —
+                # die Match-Stats-Phase hat die Zuordnung schon gemacht, hier
+                # wird sie nur gelesen.
+                event_id, event = resolve_event(
+                    resolver, game, round_events["events"], fuzzy_threshold, replacements
+                )
+                if event_id is None:
+                    summary["unzuordenbar"] += 1
+                    continue
 
-            tm_zeilen = events.get(game.game_id)
-            if tm_zeilen and spieler_namen is None:
-                # Anreicherungs-Guard (AR-5): ohne Register-Lookup keine
-                # incidents — die Warnung stand einmalig vor der Schleife.
-                pass
-            elif tm_zeilen:
-                # Anreicherung: incidents gewinnen je Spiel komplett.
+                # kickoff_utc-Backfill (Datenparitaet 2026-07-13): nur fuer
+                # Spiele OHNE Anstosszeit — ESPN bleibt Primaerquelle, vorhandene
+                # Werte werden nie ueberschrieben (apply_kickoff_backfill). Die
+                # Match-Stats-Phase hat den Grossteil bereits nachgetragen;
+                # hier zaehlen nur Spiele, die erst diese Phase gematcht hat.
+                if event is not None and game.game_id in ohne_kickoff:
+                    start = event_start_timestamp(event)
+                    if start is not None:
+                        kickoff_backfills[game.game_id] = (game.competition_id, start)
+
+                # Momentum-Primaerquelle: der Quell-Graph wird fuer JEDES
+                # gemappte Spiel geholt (nicht mehr nur als Fallback) — die
+                # eigene Event-Berechnung greift spaeter nur fuer Spiele, die
+                # hier ohne Graph bleiben. Budget-Blockade zaehlt je Spiel
+                # genau einmal als offen.
+                budget_gemeldet = False
                 payload, status = client.get(
-                    f"{SOFASCORE_API}/event/{event_id}/incidents",
-                    f"incidents_{event_id}.json",
-                    is_valid_incidents,
+                    f"{SOFASCORE_API}/event/{event_id}/graph",
+                    f"graph_{event_id}.json",
+                    is_valid_graph,
                 )
                 if status == "kein_budget":
-                    if not budget_gemeldet:
-                        summary["budget_offen"] += 1
-                    continue
-                if payload is None:
+                    summary["budget_offen"] += 1
+                    budget_gemeldet = True
+                elif payload is None:
                     if status == "fehler":
                         summary["quell_fehler"] += 1
-                    # 404/Fehler: TM-Zeilen bleiben die Timeline-Quelle.
                 else:
-                    kandidaten = _kandidaten_lookup(tm_zeilen, spieler_namen)
-                    zeilen = parse_incidents(
-                        payload,
-                        home_club_id=spiele_clubs[game.game_id][0],
-                        away_club_id=spiele_clubs[game.game_id][1],
-                        kandidaten=kandidaten,
-                        counters=summary,
-                    )
-                    if zeilen is None:
-                        # Community-dokumentierter Endpoint: strukturelle
-                        # Ueberraschung degradiert auf TM (kein Abbruch).
+                    punkte = parse_graph_points(payload)
+                    if punkte is None:
                         summary["sofascore_strukturfehler"] += 1
                         log.info(
-                            "Events: incidents-Antwort fuer Event %d (Spiel %d) "
-                            "weicht strukturell ab — TM-Zeilen bleiben die Quelle.",
+                            "Events: graph-Antwort fuer Event %d (Spiel %d) "
+                            "weicht strukturell ab — Momentum faellt auf die "
+                            "eigene Berechnung zurueck.",
                             event_id,
                             game.game_id,
                         )
-                    elif not zeilen:
-                        log.info(
-                            "Events: incidents fuer Event %d (Spiel %d) ohne "
-                            "Timeline-Ereignisse — TM-Zeilen bleiben die Quelle.",
-                            event_id,
-                            game.game_id,
-                        )
-                    elif (
-                        _anzahl_spieler_links(zeilen)
-                        >= _anzahl_spieler_links(tm_zeilen)
-                    ):
-                        events[game.game_id] = zeilen
-                        summary["sofascore_spiele"] += 1
                     else:
-                        # Verlinkte TM-Zeilen nie gegen schlechter
-                        # aufgeloeste Sofascore-Zeilen tauschen (AR-5).
-                        summary["anreicherung_verworfen"] += 1
-                        log.info(
-                            "Events: incidents fuer Event %d (Spiel %d) "
-                            "loesen weniger Spieler-Links auf als die "
-                            "TM-Zeilen — TM bleibt die Quelle.",
-                            event_id,
-                            game.game_id,
+                        if status == "netz":
+                            summary["graph_geladen"] += 1
+                        elif status == "cache":
+                            summary["graph_cache"] += 1
+                        graph_reihen[game.game_id] = punkte
+                        letztes_spiel = game.game_id
+
+                tm_zeilen = events.get(game.game_id)
+                if tm_zeilen and spieler_namen is None:
+                    # Anreicherungs-Guard (AR-5): ohne Register-Lookup keine
+                    # incidents — die Warnung stand einmalig vor der Schleife.
+                    pass
+                elif tm_zeilen:
+                    # Anreicherung: incidents gewinnen je Spiel komplett.
+                    payload, status = client.get(
+                        f"{SOFASCORE_API}/event/{event_id}/incidents",
+                        f"incidents_{event_id}.json",
+                        is_valid_incidents,
+                    )
+                    if status == "kein_budget":
+                        if not budget_gemeldet:
+                            summary["budget_offen"] += 1
+                        continue
+                    if payload is None:
+                        if status == "fehler":
+                            summary["quell_fehler"] += 1
+                        # 404/Fehler: TM-Zeilen bleiben die Timeline-Quelle.
+                    else:
+                        kandidaten = _kandidaten_lookup(tm_zeilen, spieler_namen)
+                        zeilen = parse_incidents(
+                            payload,
+                            home_club_id=spiele_clubs[game.game_id][0],
+                            away_club_id=spiele_clubs[game.game_id][1],
+                            kandidaten=kandidaten,
+                            counters=summary,
                         )
+                        if zeilen is None:
+                            # Community-dokumentierter Endpoint: strukturelle
+                            # Ueberraschung degradiert auf TM (kein Abbruch).
+                            summary["sofascore_strukturfehler"] += 1
+                            log.info(
+                                "Events: incidents-Antwort fuer Event %d (Spiel %d) "
+                                "weicht strukturell ab — TM-Zeilen bleiben die Quelle.",
+                                event_id,
+                                game.game_id,
+                            )
+                        elif not zeilen:
+                            log.info(
+                                "Events: incidents fuer Event %d (Spiel %d) ohne "
+                                "Timeline-Ereignisse — TM-Zeilen bleiben die Quelle.",
+                                event_id,
+                                game.game_id,
+                            )
+                        elif (
+                            _anzahl_spieler_links(zeilen)
+                            >= _anzahl_spieler_links(tm_zeilen)
+                        ):
+                            tm_vor_anreicherung[game.game_id] = tm_zeilen
+                            events[game.game_id] = zeilen
+                            summary["sofascore_spiele"] += 1
+                            letztes_spiel = game.game_id
+                        else:
+                            # Verlinkte TM-Zeilen nie gegen schlechter
+                            # aufgeloeste Sofascore-Zeilen tauschen (AR-5).
+                            summary["anreicherung_verworfen"] += 1
+                            log.info(
+                                "Events: incidents fuer Event %d (Spiel %d) "
+                                "loesen weniger Spieler-Links auf als die "
+                                "TM-Zeilen — TM bleibt die Quelle.",
+                                event_id,
+                                game.game_id,
+                            )
+        except QuellenSperre as exc:
+            # Phasengrenze: nur diese Quelle stoppt. Die TM-Timeline und alles
+            # bis hierhin Geholte bleiben, der Build laeuft weiter (NFR-3).
+            summary["sperre"] = sperre_bilanz(exc, client, letztes_spiel)
+            log.warning("Events: %s", exc)
+
+        # Zuordnungs-Kollisionen (Story 10.1): betroffene Spiele verlieren
+        # Quell-Graph und Quell-Anreicherung wieder — sie koennten aus dem
+        # Event eines anderen Spiels stammen. Die TM-Zeilen bleiben.
+        if resolver.kollidierte_spiele:
+            summary["kollisionen"] = len(resolver.kollidierte_spiele)
+            for game_id in resolver.kollidierte_spiele:
+                graph_reihen.pop(game_id, None)
+                kickoff_backfills.pop(game_id, None)
+                original = tm_vor_anreicherung.pop(game_id, None)
+                if original is not None:
+                    events[game_id] = original
+                    summary["sofascore_spiele"] -= 1
+        summary["endpunkte"] = client.endpunkte
+        # Zuordnung persistieren (der Build speichert danach erneut,
+        # idempotent ueber die dirty-Marke).
+        resolver.save()
 
         # Event-Zeilen sortieren, sort-stabile event_ids vergeben, schreiben.
         event_rows: list[list[Any]] = []

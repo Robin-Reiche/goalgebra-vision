@@ -24,24 +24,31 @@ Event-Spieler ohne core.player-Eintrag bekommen einen minimalen Nachtrag
 geladene Datei des Mapping-Ingests) — kanonische IDs, unmappbare Akteure
 bleiben ohne Link statt falsch zugeordnet (AR-5); Epic 3 reichert nur an.
 
-Momentum: primaer der Sofascore-Quell-Graph ``event/{id}/graph`` je
-gemapptem Spiel (Produktentscheidung 2026-07-12: die Event-Basis ist zu
-grob, PIT-nahe Druckdaten gibt es nur aus der Quelle) — cache-first ueber
-den bestehenden Client, budgetiert (game_events.request_budget), juengste
-Spiele zuerst, 404-Negativ-Cache. Spiele OHNE Graph (nicht gemappt,
-Budget erschoepft, Abruf fehlgeschlagen) fallen auf die eigene
-Event-Berechnung zurueck (Parameter aus ``configs/domain.yaml`` Sektion
-``momentum``, AR-13): Druckdifferenz Heim minus Auswaerts je Spielminute
-ueber die gesamte Spielzeit inklusive Nachspielzeit, geglaettet, fest
-gegen das Tor-Gewicht normalisiert und auf -100..100 gekappt (positiv =
-Heim, ueber Spiele hinweg vergleichbar). Die Herkunft steht je Reihe in
-``quelle``. Quell-Ausfaelle degradieren nur die betroffenen Spiele, nie
-den Build.
+tor_art (Story 10.3): jede Tor-Zeile traegt regular, elfmeter oder
+eigentor — aus der Sofascore-incidentClass (penalty, ownGoal) oder, ohne
+Anreicherung, aus der TM-description (Muster "Penalty", "Own-goal").
+Quellen nie gemischt, Herkunft je Zeile ueber ``quelle`` (Sofascore vor
+TM). Ein Eigentor zaehlt fuers gegnerische Team, nicht als Tor des
+Schuetzen: die TM-Zeile wird auf die profitierende Seite umgehaengt (heim
+und club_id gespiegelt, der Schuetze bleibt der player_id).
+
+Momentum (Story 10.3): primaer der Sofascore-Quell-Graph
+``event/{id}/graph`` je gemapptem Spiel (Produktentscheidung 2026-07-12) —
+cache-first ueber den bestehenden Client, budgetiert
+(game_events.request_budget), juengste Spiele zuerst, 404-Negativ-Cache.
+Die Reihen tragen die Datenbasis ``sofascore_graph`` je Zeile. Die alte
+Event-Formel (Tor/Karte/Wechsel-Fenster) ist ERSATZLOS geloescht: Spiele
+OHNE Graph bekommen ihren Fallback erst in der Schuss-Phase
+(``snapshot/shotmap.py``) als schussbasiertes Gefahren-Momentum aus
+``stats.game_shot`` (Datenbasis ``schuss_xg`` oder ``schuss_zahl``). Kein
+Pfad faellt still auf die alte Formel zurueck. Quell-Ausfaelle degradieren
+nur die betroffenen Spiele, nie den Build.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,12 +89,24 @@ GAME_EVENTS_FILENAME = "game_events.csv.gz"
 
 QUELLE_TM = "transfermarkt"
 QUELLE_SOFASCORE = "sofascore"
-# Herkunft der eigenen Momentum-Berechnung (Event-basiert, AR-15).
-QUELLE_EIGEN = "eigene-berechnung"
 
 TYP_TOR = "tor"
 TYP_KARTE = "karte"
 TYP_WECHSEL = "wechsel"
+
+# Tor-Art (Story 10.3): regular vom Elfmeter- und Eigentor getrennt. Fehlend
+# heisst regular (Alt-Snapshot, AR-11), nie geraten.
+TOR_ART_REGULAR = "regular"
+TOR_ART_ELFMETER = "elfmeter"
+TOR_ART_EIGENTOR = "eigentor"
+
+# Datenbasis der Momentum-Reihe (stats.game_momentum.datenbasis, Quellwahl im
+# Build): der Quell-Graph gewinnt, sonst das schussbasierte Gefahren-Momentum
+# (schuss_xg in xG-Saisons, schuss_zahl in xG-freien). Die Herkunft (quelle)
+# ist in allen Faellen sofascore (Graph wie Shotmap).
+DATENBASIS_GRAPH = "sofascore_graph"
+DATENBASIS_SCHUSS_XG = "schuss_xg"
+DATENBASIS_SCHUSS_ZAHL = "schuss_zahl"
 
 # TM-type -> kanonischer typ (Katalog Z. 3726ff). "Shootout"-Zeilen
 # (Katalog-Kaveat Z. 4138, Issue #362: nicht von regulaeren Toren
@@ -102,12 +121,6 @@ _TYP_ORDNUNG = {TYP_TOR: 0, TYP_KARTE: 1, TYP_WECHSEL: 2}
 # Unfug-Grenze fuer Event-Minuten (I/O-Matrix): NULL, < 1 oder > 130 wird
 # mit Zaehler verworfen, nie zu 0 erfunden (AR-17).
 MAX_MINUTE = 130
-
-# Feste Referenz der Momentum-Normalisierung: der Rohwert wird durch das
-# Tor-Gewicht geteilt und mit diesem Ausschlag skaliert — ein Tor im
-# Fenster ist damit in JEDEM Spiel derselbe Ausschlag (nie das
-# Spiel-Maximum, das eine einzelne Einwechslung zu +-100 aufblasen wuerde).
-TOR_REFERENZ_AUSSCHLAG = 80.0
 
 # Spalten laut Datenkatalog (Z. 3726ff), auf denen der Parse aufbaut. Eine
 # strukturell abweichende Datei degradiert die Phase mit Logzeile.
@@ -141,6 +154,19 @@ _INCIDENT_KARTEN = {
     "yellowRed": KARTE_GELBROT,
 }
 
+# Sofascore goal-incidentClass -> tor_art (Katalog Z. 1323: regular|penalty|
+# ownGoal). Ein unbekannter/fehlender Wert faellt auf regular zurueck.
+_INCIDENT_TOR_ART = {
+    "regular": TOR_ART_REGULAR,
+    "penalty": TOR_ART_ELFMETER,
+    "ownGoal": TOR_ART_EIGENTOR,
+}
+
+# TM-description -> tor_art (englischer Freitext der Goals-Zeile): Eigentor vor
+# Elfmeter (ein Eigentor per Elfmeter gibt es nicht), sonst regular.
+_MUSTER_EIGENTOR = re.compile(r"own[-\s]?goal", re.IGNORECASE)
+_MUSTER_ELFMETER = re.compile(r"penalty", re.IGNORECASE)
+
 # incidentType -> kanonischer typ; alles andere (period, injuryTime,
 # varDecision, penaltyShootout) ist kein Timeline-Event dieser Tabelle.
 _INCIDENT_TYPEN = {
@@ -170,8 +196,23 @@ def validate_game_events_config(domain: dict[str, Any]) -> dict[str, Any]:
     return section
 
 
+_MOMENTUM_GEWICHT_KEYS = (
+    "schuss_basis",
+    "xg",
+    "tor",
+    "wechsel",
+    "rote_karte_shift",
+    "rote_karte_aktiv",
+)
+
+
 def validate_momentum_config(domain: dict[str, Any]) -> dict[str, Any]:
-    """Validiert die momentum-Sektion (Fenster, Glaettung, Gewichte, AR-13)."""
+    """Validiert die momentum-Sektion (Story 10.3, schussbasiert).
+
+    Die alte Event-Formel ist geloescht: eine domain.yaml mit dem alten Key
+    ``fenster_minuten`` (oder ``gewichte.karte``) bricht hier mit deutscher
+    Meldung ab, kein stiller Rueckfall auf die alte Formel.
+    """
 
     def _fail(message: str) -> SnapshotError:
         return SnapshotError(f"configs/domain.yaml: {message}")
@@ -179,20 +220,29 @@ def validate_momentum_config(domain: dict[str, Any]) -> dict[str, Any]:
     section = domain.get("momentum")
     if not isinstance(section, dict):
         raise _fail("Abschnitt 'momentum' fehlt oder ist kein Mapping.")
-    allowed = {"fenster_minuten", "glaettung_minuten", "gewichte"}
+    allowed = {"halbwertszeit_minuten", "glaettung_minuten", "skala", "gewichte", "kalibrierung"}
     unknown = sorted(str(k) for k in section if k not in allowed)
     if unknown:
         raise _fail(
-            f"momentum.{unknown[0]} ist unbekannt. "
-            "Erlaubt: fenster_minuten, glaettung_minuten, gewichte."
+            f"momentum.{unknown[0]} ist unbekannt. Erlaubt: "
+            "halbwertszeit_minuten, glaettung_minuten, skala, gewichte, kalibrierung. "
+            "Die alte Event-Formel (fenster_minuten, gewichte tor/karte/wechsel) "
+            "ist ersatzlos geloescht (Story 10.3)."
         )
-    for key in ("fenster_minuten", "glaettung_minuten"):
+    for key in ("halbwertszeit_minuten", "skala"):
         value = section.get(key)
-        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-            raise _fail(f"momentum.{key} muss eine Ganzzahl >= 1 sein.")
-    # Gerade Fensterbreiten wuerden das zentrierte Glaettungsfenster still
-    # auf die naechst-kleinere ungerade Breite schrumpfen: hart ablehnen.
-    if section["glaettung_minuten"] % 2 == 0:
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or value <= 0
+        ):
+            raise _fail(f"momentum.{key} muss eine Zahl > 0 sein.")
+    glaettung = section.get("glaettung_minuten")
+    if not isinstance(glaettung, int) or isinstance(glaettung, bool) or glaettung < 1:
+        raise _fail("momentum.glaettung_minuten muss eine Ganzzahl >= 1 sein.")
+    # Gerade Fensterbreiten wuerden das zentrierte Glaettungsfenster still auf
+    # die naechst-kleinere ungerade Breite schrumpfen: hart ablehnen.
+    if glaettung % 2 == 0:
         raise _fail(
             "momentum.glaettung_minuten muss ungerade sein "
             "(zentriertes Glaettungsfenster)."
@@ -200,21 +250,55 @@ def validate_momentum_config(domain: dict[str, Any]) -> dict[str, Any]:
     gewichte = section.get("gewichte")
     if not isinstance(gewichte, dict):
         raise _fail("momentum.gewichte fehlt oder ist kein Mapping.")
-    if sorted(str(k) for k in gewichte) != [TYP_KARTE, TYP_TOR, TYP_WECHSEL]:
+    if sorted(str(k) for k in gewichte) != sorted(_MOMENTUM_GEWICHT_KEYS):
         raise _fail(
-            "momentum.gewichte braucht genau die Schluessel tor, karte, wechsel."
+            "momentum.gewichte braucht genau die Schluessel "
+            "schuss_basis, xg, tor, wechsel, rote_karte_shift, rote_karte_aktiv."
         )
-    for key, value in gewichte.items():
+    for key in ("schuss_basis", "xg", "tor", "wechsel", "rote_karte_shift"):
+        value = gewichte[key]
         if (
             not isinstance(value, (int, float))
             or isinstance(value, bool)
             or value < 0
         ):
             raise _fail(f"momentum.gewichte.{key} muss eine Zahl >= 0 sein.")
-    if not any(value > 0 for value in gewichte.values()):
+    # Tore und Wechsel sind Marker, nie Impulse in der Kurve (Design Note): ein
+    # Tor-Impuls verschlechtert die Korrelation gegen den Referenzgraphen. Hart
+    # auf 0 festgenagelt, damit die "Never"-Grenze der Story nicht per Config
+    # ausgehebelt werden kann.
+    for key in ("tor", "wechsel"):
+        if float(gewichte[key]) != 0.0:
+            raise _fail(
+                f"momentum.gewichte.{key} muss 0 sein (Tore und Wechsel sind "
+                "Marker auf der Zeitachse, nie Impulse in der Momentum-Kurve)."
+            )
+    if not isinstance(gewichte["rote_karte_aktiv"], bool):
+        raise _fail("momentum.gewichte.rote_karte_aktiv muss true oder false sein.")
+    if float(gewichte["schuss_basis"]) == 0.0 and float(gewichte["xg"]) == 0.0:
         raise _fail(
-            "momentum.gewichte braucht mindestens ein Gewicht > 0 "
-            "(sonst gibt es keine Momentum-Reihe)."
+            "momentum.gewichte braucht schuss_basis > 0 oder xg > 0 "
+            "(sonst gibt es keine schussbasierte Reihe)."
+        )
+    kalibrierung = section.get("kalibrierung")
+    if not isinstance(kalibrierung, dict):
+        raise _fail("momentum.kalibrierung fehlt oder ist kein Mapping.")
+    if sorted(str(k) for k in kalibrierung) != ["holdout_anteil", "seed"]:
+        raise _fail(
+            "momentum.kalibrierung braucht genau die Schluessel seed, holdout_anteil."
+        )
+    seed = kalibrierung["seed"]
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        raise _fail("momentum.kalibrierung.seed muss eine Ganzzahl >= 0 sein.")
+    holdout = kalibrierung["holdout_anteil"]
+    if (
+        not isinstance(holdout, (int, float))
+        or isinstance(holdout, bool)
+        or not 0 < holdout < 1
+    ):
+        raise _fail(
+            "momentum.kalibrierung.holdout_anteil muss eine Zahl zwischen 0 und 1 "
+            "(ausschliesslich) sein."
         )
     return section
 
@@ -237,6 +321,16 @@ def parse_kartenfarbe(description: Any) -> str | None:
     return None
 
 
+def parse_tor_art_tm(description: Any) -> str:
+    """tor_art aus der TM-Goals-description; ohne Muster regular (nie geraten)."""
+    text = str(description or "")
+    if _MUSTER_EIGENTOR.search(text):
+        return TOR_ART_EIGENTOR
+    if _MUSTER_ELFMETER.search(text):
+        return TOR_ART_ELFMETER
+    return TOR_ART_REGULAR
+
+
 def derive_periode(minute: int) -> int:
     """Periode aus der flachen Minute per Schwelle: <= 45 -> 1, sonst 2.
 
@@ -249,7 +343,13 @@ def derive_periode(minute: int) -> int:
 
 @dataclass(frozen=True)
 class EventZeile:
-    """Eine kanonische Event-Zeile vor der Sortierung/ID-Vergabe."""
+    """Eine kanonische Event-Zeile vor der Sortierung/ID-Vergabe.
+
+    ``tor_art`` (regular/elfmeter/eigentor) traegt nur eine Tor-Zeile, sonst
+    None. Bei einem Eigentor sind ``heim`` und ``club_id`` bereits auf die
+    profitierende Seite umgehaengt (das Tor zaehlt fuers Gegenteam), der
+    ``player_id`` bleibt der tatsaechliche Schuetze.
+    """
 
     typ: str
     periode: int
@@ -262,6 +362,7 @@ class EventZeile:
     assist_player_id: int | None
     player_in_id: int | None
     quelle: str
+    tor_art: str | None = None
 
     @property
     def minute_absolut(self) -> int:
@@ -323,6 +424,17 @@ def parse_tm_events(
                 heim = True
             elif away_id is not None and club_id == away_id:
                 heim = False
+        tor_art = parse_tor_art_tm(row.get("description")) if typ == TYP_TOR else None
+        # Eigentor zaehlt fuers Gegenteam (die 751-Zeilen-Korrektur): heim und
+        # club_id auf die profitierende Seite umhaengen, der Schuetze
+        # (player_id) bleibt unveraendert. Ohne bekannte Seite ODER ohne
+        # bekannten Gegnerverein (gegner_id None) bleibt die Zuordnung
+        # unangetastet (nie auf einen unbekannten Verein kippen, nie geraten).
+        if tor_art == TOR_ART_EIGENTOR and heim is not None:
+            gegner_id = away_id if heim else home_id
+            if gegner_id is not None:
+                club_id = gegner_id
+                heim = not heim
         zeile = EventZeile(
             typ=typ,
             periode=derive_periode(minute),
@@ -343,6 +455,7 @@ def parse_tm_events(
                 _as_int(row.get("player_in_id")) if typ == TYP_WECHSEL else None
             ),
             quelle=QUELLE_TM,
+            tor_art=tor_art,
         )
         if zeile in gesehen.setdefault(game_id, set()):
             counters["duplikate"] = counters.get("duplikate", 0) + 1
@@ -456,6 +569,7 @@ def parse_incidents(
         elif heim is False:
             club_id = away_club_id
         karten_typ = None
+        tor_art = None
         if typ == TYP_KARTE:
             karten_typ = _INCIDENT_KARTEN.get(str(incident.get("incidentClass") or ""))
         if typ == TYP_WECHSEL:
@@ -470,6 +584,15 @@ def parse_incidents(
                 if typ == TYP_TOR
                 else None
             )
+            if typ == TYP_TOR:
+                # tor_art aus der incidentClass; unbekannt/fehlend -> regular.
+                # Sofascore fuehrt ein Eigentor bereits mit isHome der
+                # PROFITIERENDEN Mannschaft (die Quelle kreditiert das richtige
+                # Team) und dem Schuetzen als ``player`` — deshalb wird heim
+                # hier NICHT gespiegelt, anders als bei der TM-Zeile.
+                tor_art = _INCIDENT_TOR_ART.get(
+                    str(incident.get("incidentClass") or ""), TOR_ART_REGULAR
+                )
         zeilen.append(
             EventZeile(
                 typ=typ,
@@ -483,6 +606,7 @@ def parse_incidents(
                 assist_player_id=assist_id,
                 player_in_id=player_in_id,
                 quelle=QUELLE_SOFASCORE,
+                tor_art=tor_art,
             )
         )
     return zeilen
@@ -502,59 +626,60 @@ def sortiere_events(zeilen: list[EventZeile]) -> list[EventZeile]:
     )
 
 
-def compute_momentum(
-    zeilen: list[EventZeile],
+def compute_shot_momentum(
+    schuesse: list[tuple[float, bool, float | None]],
+    rote_karten: list[tuple[float, bool]],
     *,
-    fenster_minuten: int,
+    halbwertszeit_minuten: float,
     glaettung_minuten: int,
-    gewichte: dict[str, float],
+    skala: float,
+    schuss_basis: float,
+    xg_gewicht: float,
+    rote_karte_shift: float,
+    rote_karte_aktiv: bool,
 ) -> list[tuple[float, float]]:
-    """Eigene Momentum-Reihe aus Events: (minute, wert) mit wert -100..100.
+    """Schussbasiertes Gefahren-Momentum: (minute, wert) mit wert -100..100.
 
-    Je Spielminute die Summe der gewichteten Events beider Teams im
-    rueckblickenden Fenster (Tor stark, Karte zaehlt fuer das GEGENteam —
-    sie belastet das eigene —, Wechsel schwach), Differenz Heim minus
-    Auswaerts, zentriert gleitend geglaettet. Normalisiert wird gegen die
-    FESTE Referenz Tor-Gewicht (ein Tor im Fenster = Ausschlag
-    TOR_REFERENZ_AUSSCHLAG), dann auf -100..100 gekappt: die Werte sind
-    dadurch ueber Spiele hinweg vergleichbar — eine einzelne Einwechslung
-    sieht nie wie maximaler Druck aus (positiv = Heim). Die Reihe laeuft
-    ueber die gesamte Spielzeit inklusive Nachspielzeit (mindestens 90,
-    sonst bis zur letzten Event-Minute). Events ohne Heim/Auswaerts-
-    Zuordnung tragen nicht bei.
+    Je Schuss ein kausaler Impuls mit exponentiellem Nachhall (Halbwertszeit
+    halbwertszeit_minuten), aufsummiert je Spielminute m ueber alle Schuesse mit
+    t_e <= m: S(m) = Summe w_e * exp(-ln2 * (m - t_e) / halbwertszeit) mit
+    Vorzeichen + fuer Heim, - fuer Auswaerts. Schuss-Gewicht w_e = schuss_basis +
+    xg_gewicht * xg_e (xg None in xG-freien Saisons: nur schuss_basis). Rote
+    Karten sind ein anhaltender Versatz zum Gegenteam der karteten Mannschaft
+    (nur wenn rote_karte_aktiv). Nach zentrierter Glaettung ueber
+    glaettung_minuten: M(m) = 100 * tanh(geglaettet(S)(m) / skala), positiv =
+    Heim. Die Reihe deckt die gesamte Spielzeit inklusive Nachspielzeit ab
+    (mindestens 90, sonst bis zur letzten Schuss-/Karten-Minute). Ohne
+    beitragende Ereignisse gibt es keine Reihe (leere Liste).
     """
-    beitraege: list[tuple[int, float, float]] = []
-    for zeile in zeilen:
-        if zeile.heim is None:
-            continue
-        gewicht = float(gewichte[zeile.typ])
-        if gewicht == 0.0:
-            continue
-        # Karte belastet das eigene Team: der Druck geht ans Gegenteam.
-        seite_heim = (not zeile.heim) if zeile.typ == TYP_KARTE else zeile.heim
-        beitraege.append(
-            (
-                zeile.minute_absolut,
-                gewicht if seite_heim else 0.0,
-                0.0 if seite_heim else gewicht,
-            )
-        )
-    if not beitraege:
+    schuesse = [(t, heim, xg) for t, heim, xg in schuesse if t is not None]
+    karten = rote_karten if rote_karte_aktiv else []
+    if not schuesse and not karten:
         return []
-    ende = max(90, max(minute for minute, _, _ in beitraege))
+    letzte = max(
+        [t for t, _, _ in schuesse] + [t for t, _ in karten] + [90.0]
+    )
+    ende = max(90, int(math.ceil(letzte)))
+    ln2 = math.log(2.0)
     roh: list[float] = []
     for minute in range(1, ende + 1):
-        heim = sum(
-            wert_heim
-            for event_minute, wert_heim, _ in beitraege
-            if minute - fenster_minuten < event_minute <= minute
-        )
-        auswaerts = sum(
-            wert_auswaerts
-            for event_minute, _, wert_auswaerts in beitraege
-            if minute - fenster_minuten < event_minute <= minute
-        )
-        roh.append(heim - auswaerts)
+        s = 0.0
+        for t, heim, xg in schuesse:
+            if t > minute:
+                continue
+            # xg auf >= 0 klemmen (H4): ein negativer xg (malformter Payload)
+            # wuerde sonst das Impuls-Vorzeichen kippen (Heim-Schuss zaehlte als
+            # Auswaerts-Druck). Das Gewicht bleibt so immer >= 0.
+            gewicht = schuss_basis + xg_gewicht * max(0.0, xg if xg is not None else 0.0)
+            impuls = gewicht * math.exp(-ln2 * (minute - t) / halbwertszeit_minuten)
+            s += impuls if heim else -impuls
+        for t, heim_kartiert in karten:
+            if t > minute:
+                continue
+            # Die kartierte Mannschaft verliert Momentum -> das Gegenteam
+            # gewinnt (anhaltender Versatz, kein Nachhall).
+            s += -rote_karte_shift if heim_kartiert else rote_karte_shift
+        roh.append(s)
     # Zentrierter gleitender Mittelwert ueber glaettung_minuten.
     halb = max(0, (glaettung_minuten - 1) // 2)
     geglaettet = [
@@ -562,26 +687,8 @@ def compute_momentum(
         / len(roh[max(0, i - halb) : i + halb + 1])
         for i in range(len(roh))
     ]
-    # Feste Referenz statt Spiel-Maximum: faellt das Tor-Gewicht auf 0,
-    # dient das groesste Gewicht als Referenz (beitraege existieren nur,
-    # wenn mindestens ein Gewicht > 0 ist).
-    referenz = float(gewichte[TYP_TOR]) or max(
-        float(wert) for wert in gewichte.values()
-    )
     return [
-        (
-            float(minute),
-            round(
-                max(
-                    -100.0,
-                    min(
-                        100.0,
-                        TOR_REFERENZ_AUSSCHLAG * geglaettet[minute - 1] / referenz,
-                    ),
-                ),
-                2,
-            ),
-        )
+        (float(minute), round(100.0 * math.tanh(geglaettet[minute - 1] / skala), 2))
         for minute in range(1, ende + 1)
     ]
 
@@ -735,7 +842,6 @@ def run_game_events_step(
     replacements: dict[str, str],
     *,
     config: dict[str, Any],
-    momentum_config: dict[str, Any],
     tournaments: dict[str, int],
     fuzzy_threshold: float = 0.80,
     sofascore: dict[str, Any] | None = None,
@@ -746,8 +852,7 @@ def run_game_events_step(
 ) -> dict[str, Any]:
     """Schreibt stats.game_event und stats.game_momentum, degradierend.
 
-    ``config`` ist die validierte game_events-Sektion (request_budget),
-    ``momentum_config`` die momentum-Sektion aus domain.yaml;
+    ``config`` ist die validierte game_events-Sektion (request_budget);
     ``tournaments`` (Wettbewerbs-Code -> Sofascore-Turnier-ID) und
     ``fuzzy_threshold`` kommen aus der validierten match_stats-Sektion —
     der Build reicht beides durch (dieselbe Zuordnung, genau eine Quelle,
@@ -762,14 +867,11 @@ def run_game_events_step(
     den Backfill (snapshot/backfill.py). Gecachtes ist gratis, der Backfill
     laeuft inkrementell ueber Builds. Gematchte Spiele ohne kickoff_utc
     bekommen die Anstosszeit aus dem Sofascore-startTimestamp nachgetragen
-    (ESPN bleibt Primaerquelle).
+    (ESPN bleibt Primaerquelle). Die Momentum-Reihe traegt hier NUR den
+    Quell-Graph (Datenbasis sofascore_graph); der schussbasierte Fallback fuer
+    Spiele ohne Graph entsteht spaeter in der Schuss-Phase (snapshot/shotmap.py).
     """
     budget = int(config["request_budget"])
-    fenster_minuten = int(momentum_config["fenster_minuten"])
-    glaettung_minuten = int(momentum_config["glaettung_minuten"])
-    gewichte = {
-        str(k): float(v) for k, v in momentum_config["gewichte"].items()
-    }
     backfill_cfg = (sofascore or {}).get("backfill", {})
     abort_status = backfill_cfg.get("abort_on_status", ABORT_STATUS_DEFAULT)
     max_fehler_serie = int(
@@ -788,11 +890,18 @@ def run_game_events_step(
             "game_id BIGINT, event_id VARCHAR, typ VARCHAR, periode BIGINT, "
             "minute BIGINT, minute_added BIGINT, karten_typ VARCHAR, "
             "heim BOOLEAN, club_id BIGINT, player_id BIGINT, "
-            "assist_player_id BIGINT, player_in_id BIGINT, quelle VARCHAR)"
+            "assist_player_id BIGINT, player_in_id BIGINT, quelle VARCHAR, "
+            "tor_art VARCHAR)"
         )
+        # datenbasis (Story 10.3): sofascore_graph hier, schuss_xg/schuss_zahl
+        # traegt der Fallback der Schuss-Phase; quelle bleibt die Herkunft. Das
+        # ist ein ANDERES Vokabular als stats.game_shot.datenbasis
+        # (mit-xg/ohne-xg): zwei Bedeutungen unter demselben Spaltennamen, je
+        # Tabelle getrennt — nie tabellenuebergreifend joinen.
         con.execute(
             "CREATE TABLE stats.game_momentum ("
-            "game_id BIGINT, minute DOUBLE, wert DOUBLE, quelle VARCHAR)"
+            "game_id BIGINT, minute DOUBLE, wert DOUBLE, datenbasis VARCHAR, "
+            "quelle VARCHAR)"
         )
         games = con.execute(
             "SELECT game_id, competition_id, season, round, date, "
@@ -814,7 +923,6 @@ def run_game_events_step(
             "sofascore_spiele": 0,
             "sofascore_strukturfehler": 0,
             "anreicherung_verworfen": 0,
-            "momentum_reihen_eigen": 0,
             "momentum_reihen_graph": 0,
             "graph_geladen": 0,
             "graph_cache": 0,
@@ -1212,6 +1320,7 @@ def run_game_events_step(
                         zeile.assist_player_id,
                         zeile.player_in_id,
                         zeile.quelle,
+                        zeile.tor_art,
                     ]
                 )
         if event_rows:
@@ -1233,6 +1342,7 @@ def run_game_events_step(
                     "assist_player_id": pl.Int64,
                     "player_in_id": pl.Int64,
                     "quelle": pl.Utf8,
+                    "tor_art": pl.Utf8,
                 },
                 orient="row",
             )
@@ -1241,31 +1351,18 @@ def run_game_events_step(
         summary["spiele_mit_events"] = len(events)
         summary["event_zeilen"] = len(event_rows)
 
-        # Momentum: der Quell-Graph (Sofascore) ist die Primaerquelle je
-        # Spiel, die eigene Event-Berechnung nur noch der Fallback fuer
-        # Spiele ohne Graph (nicht gemappt, Budget erschoepft, Abruf
-        # fehlgeschlagen) — Herkunft je Reihe (AR-15).
+        # Momentum: NUR der Quell-Graph (Sofascore) — die Primaerquelle je
+        # Spiel (Datenbasis sofascore_graph, Herkunft sofascore je Reihe,
+        # AR-15). Der Fallback fuer Spiele ohne Graph ist schussbasiert und
+        # entsteht spaeter in der Schuss-Phase (snapshot/shotmap.py): kein
+        # stiller Rueckfall auf die geloeschte Event-Formel.
         momentum_rows: list[list[Any]] = []
         for game_id in sorted(graph_reihen):
             summary["momentum_reihen_graph"] += 1
             momentum_rows.extend(
-                [game_id, minute, wert, QUELLE_SOFASCORE]
+                [game_id, minute, wert, DATENBASIS_GRAPH, QUELLE_SOFASCORE]
                 for minute, wert in graph_reihen[game_id]
             )
-        for game_id in sorted(events):
-            if game_id in graph_reihen:
-                continue
-            reihe = compute_momentum(
-                events[game_id],
-                fenster_minuten=fenster_minuten,
-                glaettung_minuten=glaettung_minuten,
-                gewichte=gewichte,
-            )
-            if reihe:
-                summary["momentum_reihen_eigen"] += 1
-                momentum_rows.extend(
-                    [game_id, minute, wert, QUELLE_EIGEN] for minute, wert in reihe
-                )
         if momentum_rows:
             momentum_frame = pl.DataFrame(
                 momentum_rows,
@@ -1273,6 +1370,7 @@ def run_game_events_step(
                     "game_id": pl.Int64,
                     "minute": pl.Float64,
                     "wert": pl.Float64,
+                    "datenbasis": pl.Utf8,
                     "quelle": pl.Utf8,
                 },
                 orient="row",
@@ -1310,8 +1408,9 @@ def run_game_events_step(
             "Events: %d Spiel(e) mit Timeline (%d Zeile(n) aus %d TM-Zeilen, "
             "%d davon Sofascore-angereichert, %d Struktur-Degradation(en)); "
             "Momentum: %d Quell-Graph(en) (primaer; %d frisch geladen, "
-            "%d aus dem Cache), %d eigene Reihe(n) als Fallback; "
-            "%d Request(s), %d Cache-Treffer, %d wegen Budget offen.",
+            "%d aus dem Cache; der schussbasierte Fallback folgt in der "
+            "Schuss-Phase); %d Request(s), %d Cache-Treffer, %d wegen Budget "
+            "offen.",
             summary["spiele_mit_events"],
             summary["event_zeilen"],
             summary["tm_zeilen"],
@@ -1320,7 +1419,6 @@ def run_game_events_step(
             summary["momentum_reihen_graph"],
             summary["graph_geladen"],
             summary["graph_cache"],
-            summary["momentum_reihen_eigen"],
             summary["requests"],
             summary["cache_treffer"],
             summary["budget_offen"],

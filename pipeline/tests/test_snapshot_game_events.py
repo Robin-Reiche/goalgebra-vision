@@ -18,19 +18,24 @@ import pytest
 from squadvector_pipeline.inventory.throttle import Throttle
 from squadvector_pipeline.snapshot import SnapshotError
 from squadvector_pipeline.snapshot.game_events import (
-    QUELLE_EIGEN,
+    DATENBASIS_GRAPH,
     QUELLE_SOFASCORE,
     QUELLE_TM,
+    TOR_ART_EIGENTOR,
+    TOR_ART_ELFMETER,
+    TOR_ART_REGULAR,
     EventZeile,
-    compute_momentum,
+    compute_shot_momentum,
     parse_graph_points,
     parse_incidents,
     parse_kartenfarbe,
+    parse_tor_art_tm,
     run_game_events_step,
     validate_game_events_config,
     validate_momentum_config,
 )
 from squadvector_pipeline.snapshot.match_stats import SOFASCORE_API, FetchFehler
+from squadvector_core.text import normalize_name
 
 pytestmark = pytest.mark.usefixtures("no_network")
 
@@ -58,11 +63,6 @@ EVENTS_PAYLOAD = {
 }
 
 CONFIG = {"request_budget": 40}
-MOMENTUM_CONFIG = {
-    "fenster_minuten": 10,
-    "glaettung_minuten": 3,
-    "gewichte": {"tor": 1.0, "karte": 0.5, "wechsel": 0.2},
-}
 
 # TM-Fixture: Spiel 1001 (Bayern 27 vs. Leverkusen 15, beendet) mit Tor,
 # Karte, Wechsel plus Unfug-Zeilen (Minute -1, Shootout-Typ).
@@ -191,7 +191,6 @@ def _run(db_path, data_dir, fetcher, config=CONFIG):
         data_dir,
         {},
         config=config,
-        momentum_config=MOMENTUM_CONFIG,
         # Kuratiertes Turnier-Mapping (Datenparitaet 2026-07-13): der Build
         # reicht match_stats.tournaments durch.
         tournaments={"L1": 35},
@@ -382,11 +381,10 @@ def test_leere_incidents_behalten_tm_zeilen(tmp_path):
     assert {r[12] for r in _rows(db, "stats.game_event", "event_id")} == {QUELLE_TM}
 
 
-def test_momentum_eigene_berechnung_als_fallback_ohne_graph(tmp_path):
-    """Spiel mit Events, aber ohne Quell-Graph (404): die eigene Reihe ist
-    der Fallback — volle Spielzeit, Werte in -100..100, fest gegen das
-    Tor-Gewicht normalisiert (ein Tor im Fenster = Ausschlag 80,
-    spieluebergreifend vergleichbar), Herkunft eigene-berechnung."""
+def test_ohne_graph_keine_momentum_reihe_aus_game_events(tmp_path):
+    """Story 10.3: die alte Event-Formel ist geloescht — ein Spiel mit Events,
+    aber ohne Quell-Graph (404) bekommt in DIESER Phase KEINE Momentum-Reihe.
+    Der schussbasierte Fallback entsteht erst in der Schuss-Phase."""
     data_dir = tmp_path / "data"
     _write_fixtures(data_dir)
     db = _staging_db(tmp_path)
@@ -399,22 +397,17 @@ def test_momentum_eigene_berechnung_als_fallback_ohne_graph(tmp_path):
         }
     )
     summary = _run(db, data_dir, fetcher)
-    assert summary["momentum_reihen_eigen"] == 1
     assert summary["momentum_reihen_graph"] == 0
-    rows = _rows(db, "stats.game_momentum", "minute")
-    assert len(rows) == 90  # volle Spielzeit, keine Event-Minute > 90
-    assert {r[3] for r in rows} == {QUELLE_EIGEN}
-    werte = [r[2] for r in rows]
-    assert all(-100 <= w <= 100 for w in werte)
-    # Feste Referenz: das eine Tor im Fenster ist Ausschlag 80, nie 100.
-    assert max(abs(w) for w in werte) == 80.0
-    # Minute 24 liegt im Fenster nach dem Bayern-Tor (Minute 23): Heim-Druck.
-    assert dict((r[1], r[2]) for r in rows)[24.0] > 0
+    assert "momentum_reihen_eigen" not in summary  # kein Rueckfallpfad mehr
+    assert _rows(db, "stats.game_momentum", "minute") == []
+    # Die Timeline bleibt aus den TM-Zeilen erhalten.
+    assert summary["spiele_mit_events"] == 1
 
 
 def test_graph_ist_primaerquelle_fuer_spiel_ohne_events(tmp_path):
     """Beendetes Spiel ohne TM-Events: Momentum kommt aus event/{id}/graph
-    (Primaerquelle), Herkunft sofascore; eine Timeline entsteht nicht."""
+    (Primaerquelle), Datenbasis sofascore_graph, Herkunft sofascore; eine
+    Timeline entsteht nicht."""
     data_dir = tmp_path / "data"
     _write_fixtures(data_dir, tm_rows=[])
     db = _staging_db(tmp_path)
@@ -427,18 +420,18 @@ def test_graph_ist_primaerquelle_fuer_spiel_ohne_events(tmp_path):
     assert summary["graph_geladen"] == 1
     assert summary["spiele_mit_events"] == 0
     rows = _rows(db, "stats.game_momentum", "minute")
-    assert [(r[1], r[2], r[3]) for r in rows] == [
-        (1.0, 10.0, QUELLE_SOFASCORE),
-        (90.5, -35.0, QUELLE_SOFASCORE),
+    # (game_id, minute, wert, datenbasis, quelle)
+    assert [(r[1], r[2], r[3], r[4]) for r in rows] == [
+        (1.0, 10.0, DATENBASIS_GRAPH, QUELLE_SOFASCORE),
+        (90.5, -35.0, DATENBASIS_GRAPH, QUELLE_SOFASCORE),
     ]
     assert _rows(db, "stats.game_event", "event_id") == []
 
 
-def test_graph_gewinnt_vor_der_eigenen_berechnung(tmp_path):
-    """Prioritaets-Inversion (Produktentscheidung 2026-07-12): ein Spiel
-    MIT TM-Events und verfuegbarem Quell-Graph bekommt die Momentum-Reihe
-    aus dem Graph (quelle sofascore), die eigene Berechnung entfaellt —
-    die Timeline bleibt davon unberuehrt."""
+def test_graph_ist_die_einzige_momentum_quelle_der_events_phase(tmp_path):
+    """Ein Spiel MIT TM-Events und verfuegbarem Quell-Graph bekommt die
+    Momentum-Reihe aus dem Graph (Datenbasis sofascore_graph) — die Timeline
+    bleibt davon unberuehrt (weiter TM-Zeilen)."""
     data_dir = tmp_path / "data"
     _write_fixtures(data_dir)
     db = _staging_db(tmp_path)
@@ -453,26 +446,31 @@ def test_graph_gewinnt_vor_der_eigenen_berechnung(tmp_path):
     )
     summary = _run(db, data_dir, fetcher)
     assert summary["momentum_reihen_graph"] == 1
-    assert summary["momentum_reihen_eigen"] == 0
     assert summary["graph_geladen"] == 1
     rows = _rows(db, "stats.game_momentum", "minute")
-    assert {r[3] for r in rows} == {QUELLE_SOFASCORE}
-    # Die Timeline kommt weiter aus den TM-Zeilen.
+    assert {r[3] for r in rows} == {DATENBASIS_GRAPH}
+    assert {r[4] for r in rows} == {QUELLE_SOFASCORE}
+    # Die Timeline kommt weiter aus den TM-Zeilen (Index 12 = quelle).
     assert summary["spiele_mit_events"] == 1
     assert {r[12] for r in _rows(db, "stats.game_event", "event_id")} == {QUELLE_TM}
 
 
-def test_plausibilitaet_tor_marker_liegen_im_reihen_zeitbereich(tmp_path):
-    """Plausibilitaets-Test (AC): jede Tor-Minute (inkl. Zusatz) liegt
-    innerhalb des Zeitbereichs der Momentum-Reihe desselben Spiels."""
+def test_tor_art_und_eigentor_zaehlt_fuers_gegenteam(tmp_path):
+    """Story 10.3 (751-Zeilen-Korrektur): ein TM-Eigentor traegt tor_art
+    eigentor und wird auf die profitierende Seite umgehaengt (heim/club_id
+    gespiegelt), der Schuetze bleibt der player_id. Elfmeter und regulaeres
+    Tor werden korrekt getrennt."""
     data_dir = tmp_path / "data"
-    # Tor in der Nachspielzeit (flache TM-Minute 94): die Reihe muss bis
-    # mindestens 94 laufen.
     _write_fixtures(
         data_dir,
         tm_rows=[
-            (1001, 23, "Goals", 27, 501, ", shot, 1:0", None, None),
-            (1001, 94, "Goals", 15, 601, ", header, 1:1", None, None),
+            # regulaeres Heim-Tor (Bayern, club 27)
+            (1001, 20, "Goals", 27, 501, ", Right-footed shot, 1:0", None, None),
+            # Elfmeter Heim
+            (1001, 40, "Goals", 27, 501, ", Penalty, 2:0", None, None),
+            # Eigentor: Schuetze 601 spielt fuer Leverkusen (club 15), das
+            # Tor zaehlt fuer Bayern (Heim).
+            (1001, 70, "Goals", 15, 601, ", Own-goal, 3:0", None, None),
         ],
     )
     db = _staging_db(tmp_path)
@@ -487,25 +485,65 @@ def test_plausibilitaet_tor_marker_liegen_im_reihen_zeitbereich(tmp_path):
     _run(db, data_dir, fetcher)
     con = duckdb.connect(str(db), read_only=True)
     try:
-        tore = con.execute(
-            "SELECT game_id, minute + coalesce(minute_added, 0) "
-            "FROM stats.game_event WHERE typ = 'tor'"
+        zeilen = con.execute(
+            "SELECT minute, tor_art, heim, club_id, player_id "
+            "FROM stats.game_event WHERE typ = 'tor' ORDER BY minute"
         ).fetchall()
-        bereiche = dict(
-            con.execute(
-                "SELECT game_id, max(minute) FROM stats.game_momentum GROUP BY game_id"
-            ).fetchall()
-        )
-        minima = dict(
-            con.execute(
-                "SELECT game_id, min(minute) FROM stats.game_momentum GROUP BY game_id"
-            ).fetchall()
-        )
     finally:
         con.close()
-    assert tore, "Fixture ohne Tore prueft nichts"
-    for game_id, marker_minute in tore:
-        assert minima[game_id] <= marker_minute <= bereiche[game_id]
+    minute, art, heim, club_id, player_id = zeilen[0]
+    assert (art, heim) == (TOR_ART_REGULAR, True)
+    minute, art, heim, club_id, player_id = zeilen[1]
+    assert (art, heim) == (TOR_ART_ELFMETER, True)
+    # Eigentor: Schuetze 601 (Leverkusen), aber das Tor zaehlt fuer Bayern
+    # (Heim, club 27) — heim True, club_id 27, player_id bleibt 601.
+    minute, art, heim, club_id, player_id = zeilen[2]
+    assert art == TOR_ART_EIGENTOR
+    assert heim is True
+    assert club_id == 27
+    assert player_id == 601
+
+
+def test_eigentor_ohne_bekannten_gegnerverein_bleibt_unangetastet(tmp_path):
+    """H3: fehlt der profitierende Verein (gegner_id None, hier away_club_id
+    unbekannt), bleibt die Eigentor-Zuordnung UNANGETASTET — heim und club_id
+    kippen nie auf einen unbekannten Verein (nie geraten). tor_art bleibt
+    trotzdem eigentor."""
+    data_dir = tmp_path / "data"
+    _write_fixtures(
+        data_dir,
+        tm_rows=[(1001, 70, "Goals", 27, 501, ", Own-goal, 1:0", None, None)],
+    )
+    db = _staging_db(
+        tmp_path,
+        games=[
+            [1001, "L1", 2025, "33. Matchday", "2026-05-09", 27, None,
+             "FC Bayern München", "Bayer 04 Leverkusen",
+             "2026-05-09 13:30:00", "beendet"],
+        ],
+    )
+    fetcher = _Fetcher(
+        {
+            SEASONS_URL: SEASONS_PAYLOAD,
+            EVENTS_URL: EVENTS_PAYLOAD,
+            INCIDENTS_URL: FetchFehler("HTTP 404", status=404),
+            GRAPH_URL: FetchFehler("HTTP 404", status=404),
+        }
+    )
+    _run(db, data_dir, fetcher)
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        zeile = con.execute(
+            "SELECT tor_art, heim, club_id, player_id FROM stats.game_event "
+            "WHERE typ = 'tor'"
+        ).fetchone()
+    finally:
+        con.close()
+    art, heim, club_id, player_id = zeile
+    assert art == TOR_ART_EIGENTOR
+    assert heim is True  # unangetastet (Schuetzen-Seite, nicht gekippt)
+    assert club_id == 27  # nicht auf None (unbekannter Gegner) gekippt
+    assert player_id == 501
 
 
 def test_fehlende_tm_datei_degradiert_statt_abzubrechen(tmp_path, caplog, monkeypatch):
@@ -596,75 +634,76 @@ def test_parse_kartenfarbe_nur_bei_eindeutigem_muster():
     assert parse_kartenfarbe(", Unsporting behaviour") is None
 
 
-def test_compute_momentum_karte_zaehlt_fuers_gegenteam():
-    """Eine Karte gegen Auswaerts drueckt das Momentum Richtung Heim."""
-    zeilen = [
-        EventZeile(
-            typ="karte", periode=2, minute=60, minute_added=None,
-            karten_typ="gelb", heim=False, club_id=15, player_id=None,
-            assist_player_id=None, player_in_id=None, quelle=QUELLE_TM,
-        )
-    ]
-    reihe = compute_momentum(
-        zeilen, fenster_minuten=10, glaettung_minuten=1,
-        gewichte={"tor": 1.0, "karte": 0.5, "wechsel": 0.2},
+_MOM_PARAMS = dict(
+    halbwertszeit_minuten=8.0,
+    glaettung_minuten=3,
+    skala=3.0,
+    schuss_basis=0.3,
+    xg_gewicht=1.0,
+    rote_karte_shift=0.8,
+    rote_karte_aktiv=False,
+)
+
+
+def test_compute_shot_momentum_heim_schuss_positiv():
+    """Ein Heim-Schuss mit xG drueckt das Momentum positiv (Richtung Heim),
+    ein Auswaerts-Schuss negativ; die Reihe deckt mindestens 90 Minuten ab
+    und bleibt in -100..100."""
+    reihe = compute_shot_momentum(
+        [(10.0, True, 0.5)], [], **_MOM_PARAMS
     )
     werte = dict(reihe)
-    # Karte gegen Auswaerts = Heim-Druck; feste Referenz: Gewicht 0.5
-    # relativ zum Tor-Gewicht 1.0 ist Ausschlag 40 (0.5 * 80), nie 100.
-    assert werte[60.0] == 40.0
-    assert werte[45.0] == 0.0
     assert len(reihe) == 90
+    assert all(-100.0 <= w <= 100.0 for _, w in reihe)
+    assert werte[10.0] > 0  # Heim-Schuss = Heim-Druck
+    # Auswaerts-Schuss spiegelt das Vorzeichen.
+    reihe2 = compute_shot_momentum([(10.0, False, 0.5)], [], **_MOM_PARAMS)
+    assert dict(reihe2)[10.0] < 0
 
 
-def test_compute_momentum_feste_referenz_und_kappung():
-    """Ein Tor im Fenster ist in JEDEM Spiel Ausschlag 80 (vergleichbar),
-    mehr Druck als ein Tor plus Rest wird bei 100 gekappt."""
-    tor = dict(
-        typ="tor", periode=1, minute=10, minute_added=None, karten_typ=None,
-        heim=True, club_id=1, player_id=None, assist_player_id=None,
-        player_in_id=None, quelle=QUELLE_TM,
+def test_compute_shot_momentum_nachhall_klingt_ab():
+    """Der Impuls klingt exponentiell ab: der Wert eine Halbwertszeit spaeter
+    ist kleiner als direkt am Schuss."""
+    reihe = dict(compute_shot_momentum([(10.0, True, 1.0)], [], **_MOM_PARAMS))
+    assert reihe[10.0] > reihe[18.0] > 0  # 8 Minuten = eine Halbwertszeit
+
+
+def test_compute_shot_momentum_nachspielzeit_verlaengert_die_reihe():
+    """Ein Schuss in der Nachspielzeit (Minute 94) verlaengert die Reihe."""
+    reihe = compute_shot_momentum([(94.0, True, 0.5)], [], **_MOM_PARAMS)
+    assert reihe[-1][0] == 94.0
+
+
+def test_compute_shot_momentum_ohne_schuesse_leer():
+    """Ohne Schuesse (und ohne aktive rote Karte) gibt es keine Reihe."""
+    assert compute_shot_momentum([], [], **_MOM_PARAMS) == []
+
+
+def test_compute_shot_momentum_rote_karte_nur_wenn_aktiv():
+    """Rote Karten tragen nur bei rote_karte_aktiv True bei; abgeschaltet
+    (Default) ergibt eine leere Reihe ohne Schuss."""
+    aus = compute_shot_momentum([], [(30.0, True)], **_MOM_PARAMS)
+    assert aus == []
+    an = compute_shot_momentum(
+        [], [(30.0, True)], **{**_MOM_PARAMS, "rote_karte_aktiv": True}
     )
-    gewichte = {"tor": 1.0, "karte": 0.5, "wechsel": 0.2}
-    reihe = compute_momentum(
-        [EventZeile(**tor)],
-        fenster_minuten=10, glaettung_minuten=1, gewichte=gewichte,
-    )
-    assert dict(reihe)[10.0] == 80.0
-    reihe = compute_momentum(
-        [EventZeile(**tor), EventZeile(**{**tor, "minute": 11})],
-        fenster_minuten=10, glaettung_minuten=1, gewichte=gewichte,
-    )
-    assert dict(reihe)[11.0] == 100.0  # zwei Tore im Fenster: 160 gekappt
+    # Heim kartiert -> Momentum kippt zum Gegenteam (Auswaerts, negativ).
+    assert an and dict(an)[30.0] < 0
 
 
-def test_compute_momentum_nachspielzeit_verlaengert_die_reihe():
-    zeilen = [
-        EventZeile(
-            typ="tor", periode=2, minute=90, minute_added=4, karten_typ=None,
-            heim=True, club_id=27, player_id=None, assist_player_id=None,
-            player_in_id=None, quelle=QUELLE_SOFASCORE,
-        )
-    ]
-    reihe = compute_momentum(
-        zeilen, fenster_minuten=10, glaettung_minuten=1,
-        gewichte={"tor": 1.0, "karte": 0.5, "wechsel": 0.2},
-    )
-    assert reihe[-1][0] == 94.0  # bis zur letzten Event-Minute inkl. Zusatz
+def test_compute_shot_momentum_klemmt_negatives_xg():
+    """H4: ein negativer xg (malformter Payload) kehrt das Impuls-Vorzeichen
+    NICHT um — ein Heim-Schuss bleibt Heim-Druck (xg auf >= 0 geklemmt)."""
+    reihe = dict(compute_shot_momentum([(10.0, True, -5.0)], [], **_MOM_PARAMS))
+    assert reihe[10.0] > 0  # kein Vorzeichen-Flip (sonst waere der Wert negativ)
 
 
-def test_compute_momentum_ohne_zuordenbare_events_liefert_keine_reihe():
-    zeilen = [
-        EventZeile(
-            typ="tor", periode=1, minute=10, minute_added=None, karten_typ=None,
-            heim=None, club_id=None, player_id=None, assist_player_id=None,
-            player_in_id=None, quelle=QUELLE_TM,
-        )
-    ]
-    assert compute_momentum(
-        zeilen, fenster_minuten=10, glaettung_minuten=3,
-        gewichte={"tor": 1.0, "karte": 0.5, "wechsel": 0.2},
-    ) == []
+def test_parse_tor_art_tm():
+    assert parse_tor_art_tm(", Right-footed shot, 1:0") == TOR_ART_REGULAR
+    assert parse_tor_art_tm(", Penalty, 2:0") == TOR_ART_ELFMETER
+    assert parse_tor_art_tm(", Own-goal, 3:0") == TOR_ART_EIGENTOR
+    assert parse_tor_art_tm("own goal") == TOR_ART_EIGENTOR
+    assert parse_tor_art_tm(None) == TOR_ART_REGULAR
 
 
 def test_parse_incidents_defensiv():
@@ -708,6 +747,43 @@ def test_parse_incidents_defensiv():
         kandidaten={},
     )
     assert zeilen is not None and zeilen[0].karten_typ is None  # unbekannt, nie geraten
+
+
+def test_parse_incidents_eigentor_und_elfmeter():
+    """H2: Sofascore fuehrt ein ownGoal-Incident mit isHome der PROFITIERENDEN
+    Mannschaft und dem Schuetzen als ``player`` — tor_art eigentor, das Tor
+    zaehlt fuer die profitierende Seite (heim/club_id NICHT gespiegelt, die
+    Quelle kreditiert schon richtig), der player bleibt der Schuetze. Ein
+    penalty-Incident ergibt tor_art elfmeter."""
+    zeilen = parse_incidents(
+        {
+            "incidents": [
+                {"incidentType": "goal", "incidentClass": "ownGoal",
+                 "time": 33, "isHome": True, "player": {"name": "Eigen Tor"}},
+                {"incidentType": "goal", "incidentClass": "penalty",
+                 "time": 66, "isHome": False, "player": {"name": "Elf Meter"}},
+            ]
+        },
+        home_club_id=27,
+        away_club_id=15,
+        kandidaten={
+            normalize_name("Eigen Tor"): 601,
+            normalize_name("Elf Meter"): 701,
+        },
+    )
+    assert zeilen is not None
+    eigentor, elfmeter = zeilen
+    # Eigentor: isHome True = profitierende Seite Heim (club 27); der player
+    # bleibt der Schuetze (601), heim/club_id werden NICHT gespiegelt.
+    assert eigentor.tor_art == TOR_ART_EIGENTOR
+    assert eigentor.heim is True
+    assert eigentor.club_id == 27
+    assert eigentor.player_id == 601
+    # Elfmeter fuer die Auswaertsseite (club 15).
+    assert elfmeter.tor_art == TOR_ART_ELFMETER
+    assert elfmeter.heim is False
+    assert elfmeter.club_id == 15
+    assert elfmeter.player_id == 701
 
 
 def test_parse_graph_points_defensiv():
@@ -774,31 +850,52 @@ def test_validate_game_events_config_deutsche_fehler(domain, fehler):
         validate_game_events_config(domain)
 
 
+def _mom(**overrides):
+    """Gueltige momentum-Sektion (Story 10.3) mit optionalen Overrides."""
+    section = {
+        "halbwertszeit_minuten": 8.0,
+        "glaettung_minuten": 3,
+        "skala": 3.0,
+        "gewichte": {
+            "schuss_basis": 0.3,
+            "xg": 1.0,
+            "tor": 0.0,
+            "wechsel": 0.0,
+            "rote_karte_shift": 0.8,
+            "rote_karte_aktiv": False,
+        },
+        "kalibrierung": {"seed": 1, "holdout_anteil": 0.3},
+    }
+    section.update(overrides)
+    return {"momentum": section}
+
+
 @pytest.mark.parametrize(
     "section, fehler",
     [
         ({}, "Abschnitt 'momentum'"),
-        ({"momentum": {"fenster_minuten": 0, "glaettung_minuten": 3,
+        # Die alte Event-Formel wird abgelehnt (kein stiller Rueckfall).
+        ({"momentum": {"fenster_minuten": 10, "glaettung_minuten": 3,
                        "gewichte": {"tor": 1, "karte": 1, "wechsel": 1}}},
-         "Ganzzahl >= 1"),
-        ({"momentum": {"fenster_minuten": 10, "glaettung_minuten": 3,
-                       "gewichte": {"tor": 1, "karte": 1}}},
-         "genau die Schluessel"),
-        ({"momentum": {"fenster_minuten": 10, "glaettung_minuten": 3,
-                       "gewichte": {"tor": -1, "karte": 1, "wechsel": 1}}},
-         "Zahl >= 0"),
-        ({"momentum": {"fenster_minuten": 10, "glaettung_minuten": 3,
-                       "gewichte": {"tor": 1, "karte": 1, "wechsel": 1},
-                       "extra": 1}},
          "unbekannt"),
-        # Gerade Glaettung wuerde das zentrierte Fenster still schrumpfen.
-        ({"momentum": {"fenster_minuten": 10, "glaettung_minuten": 4,
-                       "gewichte": {"tor": 1, "karte": 1, "wechsel": 1}}},
-         "ungerade"),
-        # Alle Gewichte 0 hiesse: nie eine Momentum-Reihe.
-        ({"momentum": {"fenster_minuten": 10, "glaettung_minuten": 3,
-                       "gewichte": {"tor": 0, "karte": 0, "wechsel": 0}}},
-         "mindestens ein Gewicht"),
+        (_mom(halbwertszeit_minuten=0), "Zahl > 0"),
+        (_mom(skala=0), "Zahl > 0"),
+        (_mom(glaettung_minuten=4), "ungerade"),
+        (_mom(gewichte={"schuss_basis": 0.3, "xg": 1.0, "tor": 0.0,
+                        "wechsel": 0.0, "rote_karte_shift": 0.8}),
+         "genau die Schluessel"),
+        # Tor-Gewicht ungleich 0: Tore gehoeren nie in die Kurve.
+        (_mom(gewichte={"schuss_basis": 0.3, "xg": 1.0, "tor": 1.0,
+                        "wechsel": 0.0, "rote_karte_shift": 0.8,
+                        "rote_karte_aktiv": False}),
+         "gewichte.tor muss 0 sein"),
+        # Weder schuss_basis noch xg > 0: keine Reihe moeglich.
+        (_mom(gewichte={"schuss_basis": 0.0, "xg": 0.0, "tor": 0.0,
+                        "wechsel": 0.0, "rote_karte_shift": 0.8,
+                        "rote_karte_aktiv": False}),
+         "schuss_basis > 0 oder xg > 0"),
+        (_mom(kalibrierung={"seed": 1}), "genau die Schluessel seed, holdout_anteil"),
+        (_mom(kalibrierung={"seed": 1, "holdout_anteil": 1.5}), "zwischen 0 und 1"),
     ],
 )
 def test_validate_momentum_config_deutsche_fehler(section, fehler):
@@ -903,10 +1000,11 @@ def test_graph_greift_auch_bei_leerer_eigener_reihe(tmp_path):
     )
     summary = _run(db, data_dir, fetcher)
     assert summary["spiele_mit_events"] == 1
-    assert summary["momentum_reihen_eigen"] == 0
     assert summary["momentum_reihen_graph"] == 1
     rows = _rows(db, "stats.game_momentum", "minute")
-    assert [(r[1], r[2], r[3]) for r in rows] == [(1.0, 10.0, QUELLE_SOFASCORE)]
+    assert [(r[1], r[2], r[3], r[4]) for r in rows] == [
+        (1.0, 10.0, DATENBASIS_GRAPH, QUELLE_SOFASCORE)
+    ]
     # Die Timeline (heim NULL) bleibt trotzdem erhalten.
     assert len(_rows(db, "stats.game_event", "event_id")) == 1
 

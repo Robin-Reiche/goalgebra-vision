@@ -522,6 +522,10 @@ class TimelineEvent(BaseModel):
     minute: int | None
     minute_added: int | None
     karten_typ: Literal["gelb", "rot", "gelbrot"] | None
+    # tor_art (Story 10.3): nur bei typ=tor gesetzt. Fehlend heisst regular
+    # (Alt-Snapshot, AR-11); Eigentor zaehlt fuers Team in ``heim``, der
+    # Schuetze bleibt ``spieler``.
+    tor_art: Literal["regular", "elfmeter", "eigentor"] | None = None
     heim: bool | None
     spieler: SpielerRef | None
     assist: SpielerRef | None
@@ -556,19 +560,35 @@ class MomentumPunkt(BaseModel):
 
 
 class MomentumTor(BaseModel):
-    """Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz."""
+    """Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz.
+    ``tor_art`` unterscheidet regular/elfmeter/eigentor (Story 10.3)."""
 
     minute: float
     heim: bool | None
     spieler_name: str | None
+    tor_art: Literal["regular", "elfmeter", "eigentor"] | None = None
+
+
+class MomentumKarte(BaseModel):
+    """Karten-Marker auf der Momentum-Achse (Story 10.3): flache Minute inklusive
+    Zusatz, Kartenfarbe als eigener Kanal."""
+
+    minute: float
+    heim: bool | None
+    karten_typ: Literal["gelb", "rot", "gelbrot"] | None
+    spieler_name: str | None
 
 
 class MomentumData(BaseModel):
-    """Momentum-Reihe mit Tor-Markern und Herkunft (AR-15). Kein Slot:
-    momentum null heisst laut FR-8 Sektion ausblenden, keine Absence."""
+    """Momentum-Reihe mit Tor- und Karten-Markern (Story 10.3). ``datenbasis``
+    weist die tatsaechliche Quellwahl je Spiel aus (sofascore_graph, schuss_xg,
+    schuss_zahl), ``quelle`` die Herkunft (AR-15). Kein Slot: momentum null
+    heisst laut FR-8 Sektion ausblenden, keine Absence."""
 
     punkte: list[MomentumPunkt]
     tore: list[MomentumTor]
+    karten: list[MomentumKarte]
+    datenbasis: str
     quelle: str
 
 
@@ -1522,6 +1542,7 @@ def _statistiken_slot(
 
 _TIMELINE_TYPEN = ("tor", "karte", "wechsel")
 _KARTEN_TYPEN = ("gelb", "rot", "gelbrot")
+_TOR_ARTEN = ("regular", "elfmeter", "eigentor")
 
 
 def _spieler_ref(player_id: Any, name: Any) -> SpielerRef | None:
@@ -1545,7 +1566,7 @@ def _timeline_events(rows: list[tuple]) -> list[TimelineEvent]:
     for row in rows:
         (
             event_id, typ, periode, minute, minute_added, karten_typ, heim,
-            quelle, player_id, player_name, assist_id, assist_name,
+            quelle, tor_art, player_id, player_name, assist_id, assist_name,
             in_id, in_name,
         ) = row
         if typ not in _TIMELINE_TYPEN:
@@ -1554,6 +1575,11 @@ def _timeline_events(rows: list[tuple]) -> list[TimelineEvent]:
             raise ValueError(f"unbekannter Karten-Typ {karten_typ!r}")
         if quelle is None:
             raise ValueError("Event ohne Herkunfts-Angabe")
+        # tor_art nur bei typ=tor; Alt-Snapshot (NULL) rendert als regular
+        # (AR-11), Unfug-Werte werden ebenfalls zu regular verworfen, nie 500.
+        art = None
+        if typ == "tor":
+            art = str(tor_art) if tor_art in _TOR_ARTEN else "regular"
         events.append(
             TimelineEvent(
                 event_id=str(event_id),
@@ -1562,6 +1588,7 @@ def _timeline_events(rows: list[tuple]) -> list[TimelineEvent]:
                 minute=None if minute is None else int(minute),
                 minute_added=None if minute_added is None else int(minute_added),
                 karten_typ=karten_typ,
+                tor_art=art,
                 heim=None if heim is None else bool(heim),
                 spieler=_spieler_ref(player_id, player_name),
                 assist=_spieler_ref(assist_id, assist_name),
@@ -1786,60 +1813,74 @@ def _lineups_verfuegbar(
     return zeile
 
 
+def _momentum_marker_minute(
+    event: TimelineEvent, min_minute: float, max_minute: float
+) -> float:
+    """Flache Marker-Minute inklusive Zusatz, in die Reihen-Domain geklemmt.
+
+    Periode 1 bleibt bei 45 gedeckelt (45+2 waechst nie ueber die
+    Halbzeit-Basis); die Sofascore-graph-Reihe traegt Nachspielzeit als
+    Dezimalschritte (45.5, 90.5, ...), deshalb wird in [min, max] geklemmt,
+    damit kein Marker neben der Achse haengt.
+    """
+    basis = (min(event.minute, 45) if event.periode == 1 else event.minute)
+    return max(min_minute, min(max_minute, float(basis + (event.minute_added or 0))))
+
+
 def _momentum_data(
     rows: list[tuple], events: list[TimelineEvent]
 ) -> MomentumData | None:
-    """Momentum-Reihe aus stats.game_momentum plus Tor-Marker aus den
-    Timeline-Events. Kaputte Zellen (NaN, falsche Typen, fehlende, leere
-    oder ueber die Reihe gemischte Herkunft) liefern None: die Sektion
-    wird ausgeblendet (FR-8), nie ein 500er.
+    """Momentum-Reihe aus stats.game_momentum plus Tor- und Karten-Marker aus
+    den Timeline-Events. Kaputte Zellen (NaN, falsche Typen, fehlende, leere
+    oder ueber die Reihe gemischte Datenbasis/Herkunft) liefern None: die
+    Sektion wird ausgeblendet (FR-8), nie ein 500er.
     """
     if not rows:
         return None
     punkte: list[MomentumPunkt] = []
+    datenbasis: str | None = None
     quelle: str | None = None
-    for minute, wert, row_quelle in rows:
+    for minute, wert, row_datenbasis, row_quelle in rows:
         minute_f = _finite_or_none(minute)
         wert_f = _finite_or_none(wert)
-        # Leere Herkunft ("") ist wie fehlende Herkunft kaputter Bestand.
-        if minute_f is None or wert_f is None or not row_quelle:
+        # Leere Datenbasis/Herkunft ("") ist wie fehlende kaputter Bestand.
+        if minute_f is None or wert_f is None or not row_datenbasis or not row_quelle:
             return None
-        # Gemischte Herkunft innerhalb eines Spiels ist kaputter Bestand
-        # (der Build schreibt je Spiel genau eine Quelle): Sektion
-        # ausblenden (None), nie eine Herkunft erfinden.
-        if quelle is None:
+        # Gemischte Datenbasis innerhalb eines Spiels ist kaputter Bestand
+        # (der Build schreibt je Spiel genau eine): Sektion ausblenden (None),
+        # nie eine Datenbasis erfinden.
+        if datenbasis is None:
+            datenbasis = str(row_datenbasis)
             quelle = str(row_quelle)
-        elif quelle != str(row_quelle):
+        elif datenbasis != str(row_datenbasis) or quelle != str(row_quelle):
             return None
         punkte.append(MomentumPunkt(minute=minute_f, wert=wert_f))
-    # Tor-Marker fuer BEIDE Herkuenfte: Marker auf der flachen Minute
-    # inklusive Zusatz (Periode 1 bleibt bei 45 gedeckelt, damit 45+2 nie
-    # ueber die Halbzeit-Basis hinauswaechst). Die Sofascore-graph-Reihe
-    # traegt Nachspielzeit als Dezimalschritte (45.5, 90.5, ...) — die
-    # flache Minute ist dort eine bewusste Naeherung (Sofascore selbst
-    # zeigt Tor-Icons genauso) und wird in die Minuten-Domain der Reihe
-    # geklemmt, damit kein Marker neben der Achse haengt.
     min_minute = min(p.minute for p in punkte)
     max_minute = max(p.minute for p in punkte)
     tore = [
         MomentumTor(
-            minute=max(
-                min_minute,
-                min(
-                    max_minute,
-                    float(
-                        (min(event.minute, 45) if event.periode == 1 else event.minute)
-                        + (event.minute_added or 0)
-                    ),
-                ),
-            ),
+            minute=_momentum_marker_minute(event, min_minute, max_minute),
             heim=event.heim,
             spieler_name=event.spieler.name if event.spieler else None,
+            tor_art=event.tor_art,
         )
         for event in events
         if event.typ == "tor" and event.minute is not None
     ]
-    return MomentumData(punkte=punkte, tore=tore, quelle=quelle)
+    # Karten-Marker (Story 10.3): erstmals im Graphen, in eigener Spur.
+    karten = [
+        MomentumKarte(
+            minute=_momentum_marker_minute(event, min_minute, max_minute),
+            heim=event.heim,
+            karten_typ=event.karten_typ,
+            spieler_name=event.spieler.name if event.spieler else None,
+        )
+        for event in events
+        if event.typ == "karte" and event.minute is not None
+    ]
+    return MomentumData(
+        punkte=punkte, tore=tore, karten=karten, datenbasis=datenbasis, quelle=quelle
+    )
 
 
 @app.get(
@@ -1947,11 +1988,15 @@ def get_game_detail(
             # ohne stats.game_event degradiert nur den Timeline-Slot zur
             # Absence, nie die Seite. Reihenfolge: die sort-stabile event_id
             # traegt die Minutenreihenfolge (im Build vergeben).
-            try:
-                event_rows = con.execute(
-                    """
+            def _event_query(tor_art_expr: str) -> str:
+                # tor_art als eingesetzter Ausdruck: "e.tor_art" fuer neue
+                # Snapshots, "NULL" als Fallback fuer Alt-Snapshots ohne die
+                # Spalte (AR-11) — die Timeline bricht nie an einer fehlenden
+                # Spalte.
+                return f"""
                     SELECT e.event_id, e.typ, e.periode, e.minute,
                            e.minute_added, e.karten_typ, e.heim, e.quelle,
+                           {tor_art_expr} AS tor_art,
                            e.player_id, ps.name,
                            e.assist_player_id, pa.name,
                            e.player_in_id, pe.name
@@ -1961,20 +2006,55 @@ def get_game_detail(
                     LEFT JOIN core.player pe ON pe.player_id = e.player_in_id
                     WHERE e.game_id = ?
                     ORDER BY e.event_id
-                    """,
-                    [game_id],
+                    """
+
+            try:
+                event_rows = con.execute(
+                    _event_query("e.tor_art"), [game_id]
                 ).fetchall()
-            except (duckdb.CatalogException, duckdb.BinderException):
+            except duckdb.BinderException:
+                # Alt-Snapshot ohne tor_art-Spalte: dieselbe Abfrage ohne sie,
+                # Tore rendern als regular (kein Bruch).
+                try:
+                    event_rows = con.execute(
+                        _event_query("NULL"), [game_id]
+                    ).fetchall()
+                except (duckdb.CatalogException, duckdb.BinderException):
+                    event_rows = []
+            except duckdb.CatalogException:
                 event_rows = []
             # Momentum (Story 2.4) einzeln abfangen: ohne Tabelle oder ohne
             # Zeilen bleibt momentum null (Sektion ausblenden, FR-8).
             try:
                 momentum_rows = con.execute(
-                    "SELECT minute, wert, quelle FROM stats.game_momentum "
+                    "SELECT minute, wert, datenbasis, quelle FROM stats.game_momentum "
                     "WHERE game_id = ? ORDER BY minute",
                     [game_id],
                 ).fetchall()
-            except (duckdb.CatalogException, duckdb.BinderException):
+            except duckdb.BinderException:
+                # Alt-Snapshot (Story 2.4): game_momentum trug nur ``quelle``
+                # (sofascore/eigene-berechnung). Die alte quelle wird zur
+                # Datenbasis, sofascore -> sofascore_graph, damit die Sektion
+                # ohne Bruch rendert (AR-11). Die Herkunft (quelle) bleibt die
+                # TATSAECHLICHE alte quelle — nie hart "sofascore", sonst luegt
+                # eine eigene-berechnung-Reihe ueber ihre Herkunft (M2).
+                try:
+                    momentum_rows = [
+                        (
+                            minute,
+                            wert,
+                            "sofascore_graph" if q == "sofascore" else q,
+                            q,
+                        )
+                        for minute, wert, q in con.execute(
+                            "SELECT minute, wert, quelle FROM stats.game_momentum "
+                            "WHERE game_id = ? ORDER BY minute",
+                            [game_id],
+                        ).fetchall()
+                    ]
+                except (duckdb.CatalogException, duckdb.BinderException):
+                    momentum_rows = []
+            except duckdb.CatalogException:
                 momentum_rows = []
             # Formationen (Story 2.5) einzeln abfangen: die Spalten sind neu
             # in core.game — ein Alt-Snapshot ohne sie verliert nur die

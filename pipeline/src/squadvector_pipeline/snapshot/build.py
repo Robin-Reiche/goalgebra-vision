@@ -83,6 +83,7 @@ from .match_stats import (
     validate_match_stats_config,
     validate_sofascore_config,
 )
+from .momentum_calibration import run_momentum_calibration_step
 from .player_stats import (
     pruefe_null_semantics_disjunkt,
     run_player_stats_step,
@@ -91,6 +92,7 @@ from .player_stats import (
     validate_rating_config,
     validate_spalten_klassen_config,
 )
+from .shotmap import run_shotmap_step
 from .weather import GEOCODES_FILENAME, load_stadion_geocodes, run_weather_step
 from .zuordnung import EventResolver
 
@@ -714,6 +716,33 @@ def _inventory_seasons(store: ReportStore) -> set[int]:
     return {2021, 2022, 2023, 2024, 2025}
 
 
+def _momentum_quellseitig_leer(
+    graph_leer: set[int],
+    shotmap_leer: set[int],
+    mit_momentum_reihe: set[int],
+    mit_schuessen: set[int],
+) -> set[int]:
+    """Spiele, die NIE eine game_momentum-Reihe bekommen koennen (M3).
+
+    Der Completeness-Nenner darf ein Spiel nur ausschliessen, wenn es
+    quellseitig leer ist, nicht schon bei der blossen Marker-Schnittmenge:
+    ein Spiel mit leerem Graph, aber Shotmap-Inhalt ohne nutzbare Schuesse
+    (kein Impuls, keine Fallback-Reihe) wuerde sonst im Nenner haengen bleiben
+    und die Coverage druecken. Ausgeschlossen wird ein Spiel genau dann, wenn
+    der Graph quellseitig leer ist UND kein Fallback moeglich war: es hat keine
+    Momentum-Reihe erzeugt UND die Shotmap ist entweder ebenfalls leer oder
+    lieferte Schuesse, die keine Reihe ergaben. Ein Spiel, das eine Reihe
+    erzeugt hat, steht ohnehin im Zaehler; ein Spiel mit noch ungeholter Quelle
+    (Budget) bleibt im Nenner (ein kuenftiger Build fuellt es).
+    """
+    return {
+        game_id
+        for game_id in graph_leer
+        if game_id not in mit_momentum_reihe
+        and (game_id in shotmap_leer or game_id in mit_schuessen)
+    }
+
+
 def _phasen_bilanz(summary: dict[str, Any]) -> dict[str, Any]:
     """Request- und Sperr-Bilanz einer Sofascore-Phase fuers Manifest.
 
@@ -974,7 +1003,6 @@ def build_snapshot(
             data_dir,
             replacements,
             config=domain["game_events"],
-            momentum_config=domain["momentum"],
             tournaments=tournaments,
             fuzzy_threshold=float(domain["match_stats"]["fuzzy_threshold"]),
             sofascore=domain["sofascore"],
@@ -1039,6 +1067,36 @@ def build_snapshot(
             domain["positionsgruppen"],
             domain["feature_views"],
         )
+        # Schussdaten (Story 10.3): nach den Events (der Fallback braucht
+        # stats.game_event fuer die roten Karten und die schon aufgeloeste
+        # Zuordnung) und nach der Spieler-Statistik (die Spieler-Bruecke aus
+        # 10.2 liefert die kanonische player_id je Schuss), vor dem DQ-Gate.
+        # Schreibt stats.game_shot und haengt das schussbasierte
+        # Fallback-Momentum an stats.game_momentum (nur Spiele ohne Quell-Graph):
+        # sofascore_graph vor schuss_xg vor schuss_zahl (AR-8). Sofascore-Ausfall
+        # degradiert nur die Schussdaten, bricht nie den Build.
+        _phase("shotmap", True)
+        shotmap_summary = run_shotmap_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            momentum_config=domain["momentum"],
+            spalten_klassen=domain["spalten_klassen"],
+            tournaments=tournaments,
+            cutoff=cutoff,
+            sofascore=domain["sofascore"],
+            strip_fields=strip_fields,
+            resolver=resolver,
+        )
+        # Momentum-Kalibrierung (Story 10.3): dokumentierter Güte-Lauf des
+        # schussbasierten Fallbacks gegen den Quell-Graph, temporaler Split mit
+        # festem Seed. Schaltet die Primaerquelle NIE um, schreibt nur
+        # stats.momentum_calibration.
+        _phase("momentum-kalibrierung", True)
+        kalibrierung_summary = run_momentum_calibration_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            momentum_config=domain["momentum"],
+            spalten_klassen=domain["spalten_klassen"],
+        )
         # Beispiel-Fixierung (Story 2.6): NUR bei build --beispiel, nach den
         # Panel-Phasen und vor dem DQ-Gate — die fixierten Spiele werden
         # mitgeprueft, der Raw-Cache bleibt unangetastet.
@@ -1066,9 +1124,44 @@ def build_snapshot(
                 ).exists()
             }
 
+        # game_shot: shotmap-Leermarker. game_momentum kann NIE eine Reihe
+        # bekommen, wenn der Graph quellseitig leer ist UND kein schussbasierter
+        # Fallback moeglich war (M3): die Marker-Schnittmenge allein reicht
+        # nicht, denn ein Graph-leeres Spiel mit Shotmap-Inhalt ohne nutzbare
+        # Schuesse erzeugt ebenfalls keine Reihe. Deshalb aus dem tatsaechlichen
+        # Bestand ableiten, welche Spiele eine Reihe tragen bzw. Schuesse haben.
+        shotmap_leer = _leer_ids("shotmap")
+        mit_momentum_reihe: set[int] = set()
+        mit_schuessen: set[int] = set()
+        con_leer = duckdb.connect(str(build_dir / SNAPSHOT_DB_FILENAME), read_only=True)
+        try:
+            try:
+                mit_momentum_reihe = {
+                    int(r[0])
+                    for r in con_leer.execute(
+                        "SELECT DISTINCT game_id FROM stats.game_momentum"
+                    ).fetchall()
+                }
+            except (duckdb.CatalogException, duckdb.BinderException):
+                mit_momentum_reihe = set()
+            try:
+                mit_schuessen = {
+                    int(r[0])
+                    for r in con_leer.execute(
+                        "SELECT DISTINCT game_id FROM stats.game_shot"
+                    ).fetchall()
+                }
+            except (duckdb.CatalogException, duckdb.BinderException):
+                mit_schuessen = set()
+        finally:
+            con_leer.close()
         quellseitig_leer = {
             "stats.match_stats": _leer_ids("statistics"),
             "stats.player_match_stats": _leer_ids("lineups"),
+            "stats.game_shot": shotmap_leer,
+            "stats.game_momentum": _momentum_quellseitig_leer(
+                _leer_ids("graph"), shotmap_leer, mit_momentum_reihe, mit_schuessen
+            ),
         }
         dq_result = run_dq_gate(
             build_dir / SNAPSHOT_DB_FILENAME,
@@ -1093,10 +1186,15 @@ def build_snapshot(
                 "match-stats": _phasen_bilanz(match_stats_summary),
                 "events": _phasen_bilanz(events_summary),
                 "spieler-statistik": _phasen_bilanz(player_stats_summary),
+                "shotmap": _phasen_bilanz(shotmap_summary),
             },
             # Zuordnungs-Statistik eine Ebene DANEBEN, nicht in die Phasen-Map
             # gemischt: sie gehoert keiner einzelnen Phase, sie ist geteilt.
             "zuordnung": resolver.statistik(),
+            # Güte-Lauf des schussbasierten Fallbacks (netzfrei, kein Request):
+            # Spiel- und Split-Zahlen als Observability-Spur (M4). Er schaltet
+            # die Primaerquelle nie um.
+            "momentum_kalibrierung": kalibrierung_summary,
             "parameters": {
                 "coverage": {
                     "voll": float(domain["coverage"]["voll"]),

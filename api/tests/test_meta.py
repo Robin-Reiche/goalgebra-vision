@@ -25,7 +25,7 @@ def test_meta_returns_defined_state_without_snapshot():
     # Ohne aktiven Snapshot faellt schema_version auf die von der API
     # unterstuetzte Version zurueck (Story 10.2: 2) — es gibt keine
     # Snapshot-Version zu melden. Mit Snapshot meldet sie dessen Version (M3).
-    assert body["data"]["schema_version"] == 2
+    assert body["data"]["schema_version"] == 3
     assert body["data"]["app_version"]
 
 

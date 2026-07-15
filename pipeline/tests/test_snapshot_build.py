@@ -374,7 +374,12 @@ def test_manifest_traegt_request_bilanz_und_zuordnung(data_dir):
             encoding="utf-8"
         )
     )
-    assert set(manifest["requests"]) == {"match-stats", "events", "spieler-statistik"}
+    assert set(manifest["requests"]) == {
+        "match-stats",
+        "events",
+        "spieler-statistik",
+        "shotmap",
+    }
     phase = manifest["requests"]["match-stats"]
     assert phase["quelle"] == "sofascore"
     assert phase["requests"] == 0
@@ -387,6 +392,30 @@ def test_manifest_traegt_request_bilanz_und_zuordnung(data_dir):
     assert manifest["zuordnung"]["quelle"] == "sofascore"
     assert manifest["zuordnung"]["fuzzy_vergleiche"] == 0
     assert manifest["zuordnung"]["kollisionen"] == 0
+    # Kalibrier-Güte-Lauf hinterlaesst eine Manifest-Spur (M4), auch wenn kein
+    # Spiel Graph UND Schuesse traegt (Spielzahl 0).
+    assert "spiele" in manifest["momentum_kalibrierung"]
+
+
+def test_momentum_quellseitig_leer_schliesst_nur_wirklich_leere_aus():
+    """M3: der Completeness-Nenner-Ausschluss fuer game_momentum stellt auf
+    'keine Reihe erzeugt UND quellseitig leer' ab, nicht auf die reine
+    Marker-Schnittmenge.
+
+    - g1: Graph leer + Shotmap leer, keine Reihe -> ausgeschlossen (beide leer).
+    - g2: Graph leer + Shotmap-Inhalt, aber keine nutzbaren Schuesse (keine
+      Reihe) -> ausgeschlossen (der frueher uebersehene Leak).
+    - g3: Graph leer + Fallback-Reihe erzeugt -> NICHT ausgeschlossen (im Zaehler).
+    - g4: Graph leer, Shotmap ungeholt (Budget) -> NICHT ausgeschlossen (bleibt
+      im Nenner, ein kuenftiger Build fuellt es).
+    """
+    leer = build_mod._momentum_quellseitig_leer(
+        graph_leer={1, 2, 3, 4},
+        shotmap_leer={1},
+        mit_momentum_reihe={3},
+        mit_schuessen={2, 3},
+    )
+    assert leer == {1, 2}
 
 
 def test_meta_parameters_traegt_backfill_budget_und_fenster(data_dir):

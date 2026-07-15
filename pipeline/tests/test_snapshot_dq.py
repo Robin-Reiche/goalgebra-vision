@@ -864,6 +864,31 @@ def test_repo_spalten_klassen_deckt_alle_statistik_spalten():
     validate_spalten_klassen_config(_repo_domain())  # vollstaendig und disjunkt
 
 
+def test_repo_game_shot_und_game_momentum_sind_completeness_ziele():
+    """Story 10.3: stats.game_shot und stats.game_momentum stehen als
+    Vollstaendigkeits-Ziele in der Repo-Config, mit game_id als game_column."""
+    targets = _repo_domain()["dq"]["completeness"]["targets"]
+    ziele = {t["table"]: t for t in targets}
+    assert "stats.game_shot" in ziele
+    assert "stats.game_momentum" in ziele
+    assert ziele["stats.game_shot"]["game_column"] == "game_id"
+    assert ziele["stats.game_momentum"]["game_column"] == "game_id"
+
+
+def test_repo_game_shot_xg_ist_kein_null_semantics_ziel():
+    """Story 10.3: game_shot.xg folgt dem R3-Vertrag (0 in xG-Saison, NULL
+    sonst) und darf nie als Null-Anteils-Ziel stehen (sonst wuerden legitime
+    Nullen geflaggt)."""
+    targets = _repo_domain()["dq"]["null_semantics"]["targets"]
+    assert not [
+        t for t in targets
+        if t.get("table") == "stats.game_shot" and t.get("column") == "xg"
+    ]
+    # Auch der game_shot-Duplikat-Schluessel ist (game_id, shot_id).
+    dup = {t["table"]: t for t in _repo_domain()["dq"]["duplicates"]["targets"]}
+    assert dup["stats.game_shot"]["key_columns"] == ["game_id", "shot_id"]
+
+
 def test_spalten_klassen_bricht_bei_doppelter_klassifikation():
     domain = _repo_domain()
     # "tore" zusaetzlich in r2 -> doppelte Klasse.

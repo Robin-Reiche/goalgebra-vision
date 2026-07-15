@@ -2056,8 +2056,19 @@
         "type": "object"
       },
       "MomentumData": {
-        "description": "Momentum-Reihe mit Tor-Markern und Herkunft (AR-15). Kein Slot:\nmomentum null heisst laut FR-8 Sektion ausblenden, keine Absence.",
+        "description": "Momentum-Reihe mit Tor- und Karten-Markern (Story 10.3). ``datenbasis``\nweist die tatsaechliche Quellwahl je Spiel aus (sofascore_graph, schuss_xg,\nschuss_zahl), ``quelle`` die Herkunft (AR-15). Kein Slot: momentum null\nheisst laut FR-8 Sektion ausblenden, keine Absence.",
         "properties": {
+          "datenbasis": {
+            "title": "Datenbasis",
+            "type": "string"
+          },
+          "karten": {
+            "items": {
+              "$ref": "#/components/schemas/MomentumKarte"
+            },
+            "title": "Karten",
+            "type": "array"
+          },
           "punkte": {
             "items": {
               "$ref": "#/components/schemas/MomentumPunkt"
@@ -2080,9 +2091,66 @@
         "required": [
           "punkte",
           "tore",
+          "karten",
+          "datenbasis",
           "quelle"
         ],
         "title": "MomentumData",
+        "type": "object"
+      },
+      "MomentumKarte": {
+        "description": "Karten-Marker auf der Momentum-Achse (Story 10.3): flache Minute inklusive\nZusatz, Kartenfarbe als eigener Kanal.",
+        "properties": {
+          "heim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heim"
+          },
+          "karten_typ": {
+            "anyOf": [
+              {
+                "enum": [
+                  "gelb",
+                  "rot",
+                  "gelbrot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Karten Typ"
+          },
+          "minute": {
+            "title": "Minute",
+            "type": "number"
+          },
+          "spieler_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spieler Name"
+          }
+        },
+        "required": [
+          "minute",
+          "heim",
+          "karten_typ",
+          "spieler_name"
+        ],
+        "title": "MomentumKarte",
         "type": "object"
       },
       "MomentumPunkt": {
@@ -2105,7 +2173,7 @@
         "type": "object"
       },
       "MomentumTor": {
-        "description": "Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz.",
+        "description": "Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz.\n``tor_art`` unterscheidet regular/elfmeter/eigentor (Story 10.3).",
         "properties": {
           "heim": {
             "anyOf": [
@@ -2132,6 +2200,22 @@
               }
             ],
             "title": "Spieler Name"
+          },
+          "tor_art": {
+            "anyOf": [
+              {
+                "enum": [
+                  "regular",
+                  "elfmeter",
+                  "eigentor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tor Art"
           }
         },
         "required": [
@@ -2575,6 +2659,22 @@
                 "type": "null"
               }
             ]
+          },
+          "tor_art": {
+            "anyOf": [
+              {
+                "enum": [
+                  "regular",
+                  "elfmeter",
+                  "eigentor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tor Art"
           },
           "typ": {
             "enum": [

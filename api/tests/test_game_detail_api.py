@@ -429,6 +429,9 @@ def test_timeline_sofascore_traegt_tupel_kartenfarbe_und_referenzen(isolated_dat
     )
     assert tor["heim"] is True
     assert tor["quelle"] == "sofascore"
+    assert tor["tor_art"] == "regular"
+    # Das zweite Tor (1001_003) ist ein Elfmeter.
+    assert events[3]["tor_art"] == "elfmeter"
     assert tor["spieler"] == {"player_id": 501, "name": "Harry Kane"}
     assert tor["assist"] == {"player_id": 503, "name": "Jamal Musiala"}
     karte = events[1]
@@ -458,6 +461,9 @@ def test_timeline_tm_events_haben_flache_minuten_ohne_zusatz(isolated_data_dir):
         (23, None, "transfermarkt"),
         (90, None, "transfermarkt"),
     ]
+    # Das Tor (4001_000) ist ein Eigentor (Story 10.3): zaehlt fuers Heim,
+    # der Schuetze bleibt in ``spieler``.
+    assert events[0]["tor_art"] == "eigentor"
     # Vorlage 799 ohne core.player-Zeile (LEFT-JOIN-Miss): Referenz mit
     # kanonischer ID, Name bleibt null.
     assert events[0]["assist"] == {"player_id": 799, "name": None}
@@ -495,33 +501,61 @@ def test_anstehendes_spiel_timeline_absence_mit_anstehend_text(isolated_data_dir
     assert data["momentum"] is None
 
 
-def test_momentum_reihe_mit_tor_markern_und_herkunft(isolated_data_dir):
+def test_momentum_reihe_mit_tor_markern_und_datenbasis(isolated_data_dir):
     _activate(isolated_data_dir)
     momentum = _detail(1001).json()["data"]["momentum"]
-    assert momentum["quelle"] == "eigene-berechnung"
+    # Story 10.3: Datenbasis (schussbasierter Fallback) plus Herkunft.
+    assert momentum["datenbasis"] == "schuss_xg"
+    assert momentum["quelle"] == "sofascore"
     assert momentum["punkte"][0] == {"minute": 1.0, "wert": 0.0}
     assert momentum["punkte"][-1] == {"minute": 90.0, "wert": -20.0}
-    # Tor-Marker: flache Minute inkl. Zusatz (45+2 -> 47), Name aus dem Join.
+    # Tor-Marker: flache Minute inkl. Zusatz (45+2 -> 47), Name aus dem Join,
+    # tor_art unterscheidet regular/elfmeter.
     assert momentum["tore"] == [
-        {"minute": 47.0, "heim": True, "spieler_name": "Harry Kane"},
-        {"minute": 88.0, "heim": False, "spieler_name": None},
+        {"minute": 47.0, "heim": True, "spieler_name": "Harry Kane", "tor_art": "regular"},
+        {"minute": 88.0, "heim": False, "spieler_name": None, "tor_art": "elfmeter"},
+    ]
+    # Karten-Marker (erstmals im Graphen): die gelbe Karte in Minute 57.
+    assert momentum["karten"] == [
+        {"minute": 57.0, "heim": False, "karten_typ": "gelb",
+         "spieler_name": "Granit Xhaka"},
     ]
     # Plausibilitaet: jeder Marker liegt im Zeitbereich der Reihe.
     minuten = [p["minute"] for p in momentum["punkte"]]
-    for tor in momentum["tore"]:
-        assert min(minuten) <= tor["minute"] <= max(minuten)
+    for marker in momentum["tore"] + momentum["karten"]:
+        assert min(minuten) <= marker["minute"] <= max(minuten)
 
 
 def test_momentum_nur_quell_reihe_ohne_events(isolated_data_dir):
-    """Spiel ohne Event-Zeilen, aber mit graph-Reihe: quelle sofascore,
-    Marker leer (keine Events als Basis), Timeline bleibt Absence."""
+    """Spiel ohne Event-Zeilen, aber mit graph-Reihe: Datenbasis
+    sofascore_graph, Marker leer (keine Events als Basis), Timeline Absence."""
     _activate(isolated_data_dir)
     data = _detail(8106).json()["data"]
     momentum = data["momentum"]
+    assert momentum["datenbasis"] == "sofascore_graph"
     assert momentum["quelle"] == "sofascore"
     assert momentum["tore"] == []
+    assert momentum["karten"] == []
     assert [p["minute"] for p in momentum["punkte"]] == [1.0, 90.5]
     assert data["timeline"]["absence"]["code"] == "not_covered"
+
+
+def test_alt_snapshot_ohne_tor_art_rendert_regular(isolated_data_dir):
+    """Alt-Snapshot (Schema 2): game_event ohne tor_art-Spalte und
+    game_momentum ohne datenbasis — die Timeline rendert Tore als regular,
+    die Momentum-Sektion ordnet sofascore der Datenbasis sofascore_graph zu,
+    kein 500 (AR-11)."""
+    _activate(isolated_data_dir, legacy_events=True, legacy_momentum=True)
+    data = _detail(1001).json()["data"]
+    events = data["timeline"]["data"]["events"]
+    assert [e["tor_art"] for e in events if e["typ"] == "tor"] == ["regular", "regular"]
+    momentum = data["momentum"]
+    # Alt-quelle "eigene-berechnung" bleibt als Datenbasis erhalten, die
+    # Herkunft (quelle) traegt die TATSAECHLICHE alte quelle, nie hart
+    # "sofascore" (M2): eine eigene-berechnung-Reihe darf nicht ueber ihre
+    # Herkunft luegen.
+    assert momentum["datenbasis"] == "eigene-berechnung"
+    assert momentum["quelle"] == "eigene-berechnung"
 
 
 def test_momentum_quell_reihe_traegt_tor_marker_geklemmt(isolated_data_dir):
@@ -542,17 +576,17 @@ def test_momentum_quell_reihe_traegt_tor_marker_geklemmt(isolated_data_dir):
         con.execute("DELETE FROM stats.game_momentum WHERE game_id = 1001")
         con.execute(
             "INSERT INTO stats.game_momentum VALUES "
-            "(1001, 1, 5, 'sofascore'), "
-            "(1001, 45.5, 20, 'sofascore'), "
-            "(1001, 46.5, -10, 'sofascore')"
+            "(1001, 1, 5, 'sofascore_graph', 'sofascore'), "
+            "(1001, 45.5, 20, 'sofascore_graph', 'sofascore'), "
+            "(1001, 46.5, -10, 'sofascore_graph', 'sofascore')"
         )
     finally:
         con.close()
     momentum = _detail(1001).json()["data"]["momentum"]
-    assert momentum["quelle"] == "sofascore"
+    assert momentum["datenbasis"] == "sofascore_graph"
     assert momentum["tore"] == [
-        {"minute": 46.5, "heim": True, "spieler_name": "Harry Kane"},
-        {"minute": 46.5, "heim": False, "spieler_name": None},
+        {"minute": 46.5, "heim": True, "spieler_name": "Harry Kane", "tor_art": "regular"},
+        {"minute": 46.5, "heim": False, "spieler_name": None, "tor_art": "elfmeter"},
     ]
     # Plausibilitaet: jeder Marker liegt in der Minuten-Domain der Reihe.
     minuten = [p["minute"] for p in momentum["punkte"]]
@@ -620,10 +654,11 @@ def test_kaputte_momentum_zeile_blendet_nur_die_sektion_aus(isolated_data_dir):
         con.execute("DROP TABLE stats.game_momentum")
         con.execute(
             "CREATE TABLE stats.game_momentum (game_id BIGINT, "
-            "minute DOUBLE, wert VARCHAR, quelle VARCHAR)"
+            "minute DOUBLE, wert VARCHAR, datenbasis VARCHAR, quelle VARCHAR)"
         )
         con.execute(
-            "INSERT INTO stats.game_momentum VALUES (1001, 1, 'kaputt', 'x')"
+            "INSERT INTO stats.game_momentum VALUES "
+            "(1001, 1, 'kaputt', 'schuss_xg', 'sofascore')"
         )
     finally:
         con.close()

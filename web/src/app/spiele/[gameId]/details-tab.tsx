@@ -151,6 +151,14 @@ const KARTEN_ICON_CLASSES: Record<string, string> = {
   gelbrot: "fill-r-mid text-r-bad",
 };
 
+/** Zusatz-Label je Tor-Art (Story 10.3): Elfmeter- und Eigentor sichtbar
+ * getrennt, Eigentor mit dem Hinweis, dass das Tor fürs Gegenteam zählt. */
+const TOR_ART_LABEL: Record<string, string> = {
+  regular: "Tor",
+  elfmeter: "Tor (Elfmeter)",
+  eigentor: "Eigentor",
+};
+
 /** Event-Typ als Symbol plus deutscher Text (nie Farbe/Symbol allein). */
 function eventTypAnzeige(event: TimelineEvent): {
   Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
@@ -158,7 +166,14 @@ function eventTypAnzeige(event: TimelineEvent): {
   iconClass: string;
 } {
   if (event.typ === "tor") {
-    return { Icon: Goal, label: "Tor", iconClass: "text-accent-text" };
+    const art = event.tor_art ?? "regular";
+    return {
+      Icon: Goal,
+      label: TOR_ART_LABEL[art] ?? "Tor",
+      // Eigentor gedämpft (es ist kein Tor des angezeigten Schützen), Elfmeter
+      // und reguläres Tor im Akzent — Farbe als zweiter Kanal neben dem Text.
+      iconClass: art === "eigentor" ? "text-text-secondary" : "text-accent-text",
+    };
   }
   if (event.typ === "karte") {
     const farbe = event.karten_typ ?? "";
@@ -305,6 +320,40 @@ const MOMENTUM_HERKUNFT: Record<string, string> = {
   sofascore: "Sofascore",
 };
 
+/** Datenbasis je Quellwahl (Story 10.3): Titel, Datenbasis-Text und die
+ * ehrliche Grenze des schussbasierten Fallbacks im Klartext. */
+const MOMENTUM_DATENBASIS: Record<
+  string,
+  { titel: string; label: string; grenze?: string }
+> = {
+  sofascore_graph: {
+    titel: "Momentum",
+    label: "Quell-Momentum je Spielminute (Druckdaten der Quelle)",
+  },
+  schuss_xg: {
+    titel: "Gefahren-Momentum",
+    label: "schussbasiertes Gefahren-Momentum (Torgefahr je Schuss über xG)",
+    grenze:
+      "Druckphasen ohne Abschluss bleiben unsichtbar, Ecken sind zeitpunktgenau nicht verfügbar",
+  },
+  schuss_zahl: {
+    titel: "Gefahren-Momentum",
+    label: "schussbasiertes Gefahren-Momentum (Schusszeitpunkte, Saison ohne xG)",
+    grenze:
+      "Druckphasen ohne Abschluss bleiben unsichtbar, Ecken sind zeitpunktgenau nicht verfügbar",
+  },
+};
+
+/** Fallback für Alt-Snapshots (datenbasis eigene-berechnung o. ä.). */
+function momentumDatenbasis(datenbasis: string) {
+  return (
+    MOMENTUM_DATENBASIS[datenbasis] ?? {
+      titel: "Momentum",
+      label: "Momentum je Spielminute aus dem aktiven Snapshot",
+    }
+  );
+}
+
 /** Skeleton in Ziel-Geometrie des Momentum-Charts (Legende, Fläche,
  * Datenbasis-Zeile), damit der lazy geladene Chart ohne Layout-Sprung
  * erscheint. Eigenes Markup statt Chart-Import: recharts bleibt im
@@ -326,10 +375,13 @@ function MomentumSektion({ data }: { data: GameDetailData }) {
   }
   const heimName = data.spiel.home_name ?? "Heim";
   const auswaertsName = data.spiel.away_name ?? "Auswärts";
+  const info = momentumDatenbasis(momentum.datenbasis);
+  // Der Fallback nennt seine Grenze im Klartext in der Datenbasis-Zeile.
+  const datenbasis = info.grenze ? `${info.label} — ${info.grenze}` : info.label;
   return (
     <section aria-label="Momentum">
       <h2 className="border-b border-hairline-strong pb-s2 text-heading-panel">
-        Momentum
+        {info.titel}
       </h2>
       <div className="mt-s4">
         <MomentumChart
@@ -338,11 +390,18 @@ function MomentumSektion({ data }: { data: GameDetailData }) {
             minute: tor.minute,
             heim: tor.heim ?? null,
             spielerName: tor.spieler_name ?? null,
+            torArt: tor.tor_art ?? null,
+          }))}
+          karten={momentum.karten.map((karte) => ({
+            minute: karte.minute,
+            heim: karte.heim ?? null,
+            kartenTyp: karte.karten_typ ?? null,
+            spielerName: karte.spieler_name ?? null,
           }))}
           heimName={heimName}
           auswaertsName={auswaertsName}
-          ariaLabel={`Momentum-Verlauf ${heimName} gegen ${auswaertsName}: Druckwerte je Spielminute von -100 bis 100, positiv heißt ${heimName}`}
-          datenbasis="Momentum je Spielminute aus dem aktiven Snapshot"
+          ariaLabel={`${info.titel}-Verlauf ${heimName} gegen ${auswaertsName}: Druckwerte je Spielminute von -100 bis 100, positiv heißt ${heimName}`}
+          datenbasis={datenbasis}
           quelle={MOMENTUM_HERKUNFT[momentum.quelle] ?? momentum.quelle}
         />
       </div>

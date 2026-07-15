@@ -4,12 +4,13 @@ import {
   Bar,
   BarChart,
   Cell,
-  ReferenceDot,
   ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { CircleDot, Goal, RectangleVertical } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
 
 import {
   CHART_FARBEN,
@@ -18,13 +19,18 @@ import {
   ChartTooltipPanel,
   formatWert,
 } from "./chart-basis";
+import { cn } from "@/lib/utils";
 
 /*
- * MomentumChart (Story 2.4): Druckverlauf -100..100 um die Nullachse als
- * Minuten-Balken (Sofascore-Stil, Umstellung 2026-07-12). recharts wird
- * nur hier (unter web/src/components/charts/) importiert — Feature-Code
- * nutzt ausschließlich diesen Wrapper.
+ * MomentumChart (Story 2.4/10.3): Druckverlauf -100..100 um die Nullachse als
+ * Minuten-Balken (Sofascore-Stil). Tor-, Elfmeter- und Karten-Marker liegen in
+ * eigenen Spuren über (Tore) und unter (Karten) der Fläche, zweikanalig
+ * (lucide-Icon plus Spur-Position plus Tooltip-/Tabellen-Text, Farbe nie der
+ * einzige Träger). recharts wird nur hier (unter web/src/components/charts/)
+ * importiert — Feature-Code nutzt ausschließlich diesen Wrapper.
  */
+
+export type TorArt = "regular" | "elfmeter" | "eigentor";
 
 export type MomentumChartPunkt = {
   minute: number;
@@ -35,45 +41,110 @@ export type MomentumTorMarker = {
   minute: number;
   heim: boolean | null;
   spielerName: string | null;
+  torArt: TorArt | null;
 };
 
-/** Vorhandene Punkt-Minute, die dem Tor-Marker am nächsten liegt: der
- * Marker sitzt auf einem echten Balken, nie auf einer erfundenen Stelle. */
-function naechsterPunkt(
-  punkte: MomentumChartPunkt[],
-  minute: number
-): MomentumChartPunkt | null {
-  let bester: MomentumChartPunkt | null = null;
-  for (const punkt of punkte) {
-    if (
-      bester === null ||
-      Math.abs(punkt.minute - minute) < Math.abs(bester.minute - minute)
-    ) {
-      bester = punkt;
-    }
-  }
-  return bester;
+export type MomentumKarteMarker = {
+  minute: number;
+  heim: boolean | null;
+  kartenTyp: "gelb" | "rot" | "gelbrot" | null;
+  spielerName: string | null;
+};
+
+const TOR_ART_LABEL: Record<TorArt, string> = {
+  regular: "Tor",
+  elfmeter: "Elfmetertor",
+  eigentor: "Eigentor",
+};
+
+const TOR_ART_ICON: Record<TorArt, ComponentType<{ className?: string }>> = {
+  regular: Goal,
+  elfmeter: CircleDot,
+  eigentor: Goal,
+};
+
+const KARTEN_LABEL: Record<string, string> = {
+  gelb: "Gelbe Karte",
+  rot: "Rote Karte",
+  gelbrot: "Gelb-Rote Karte",
+};
+
+// Kartenfarbe als zweiter Kanal neben Icon und Text (Zweikanal-Regel).
+const KARTEN_ICON_CLASS: Record<string, string> = {
+  gelb: "fill-r-mid text-r-mid",
+  rot: "fill-r-bad text-r-bad",
+  gelbrot: "fill-r-mid text-r-bad",
+};
+
+function teamName(
+  heim: boolean | null,
+  heimName: string,
+  auswaertsName: string
+): string {
+  return heim === true ? heimName : heim === false ? auswaertsName : "unbekannt";
 }
 
-function markerLabel(tor: MomentumTorMarker, heimName: string, auswaertsName: string) {
-  const team =
-    tor.heim === true ? heimName : tor.heim === false ? auswaertsName : "unbekannt";
-  return `Tor ${tor.spielerName ?? "unbekannter Schütze"} (${team}), Minute ${tor.minute}`;
+function torLabel(
+  tor: MomentumTorMarker,
+  heimName: string,
+  auswaertsName: string
+): string {
+  const art = TOR_ART_LABEL[tor.torArt ?? "regular"];
+  return `${art} ${tor.spielerName ?? "unbekannter Schütze"} (${teamName(
+    tor.heim,
+    heimName,
+    auswaertsName
+  )}), Minute ${tor.minute}`;
+}
+
+function karteLabel(
+  karte: MomentumKarteMarker,
+  heimName: string,
+  auswaertsName: string
+): string {
+  const art = karte.kartenTyp ? KARTEN_LABEL[karte.kartenTyp] : "Karte";
+  return `${art} ${karte.spielerName ?? "unbekannt"} (${teamName(
+    karte.heim,
+    heimName,
+    auswaertsName
+  )}), Minute ${karte.minute}`;
 }
 
 /**
- * Momentum-Verlauf als Minuten-Balken um die Nullachse (Zweikanal-Regel:
- * oben = Heim gefüllt in Akzent, unten = Auswärts gefüllt in text-muted,
- * dazu Teamnamen-Labels an beiden Polen — Farbe ist nie der einzige
- * Träger), Tor-Marker als ReferenceDot am Balken-Ende in der
- * Team-Kodierung (Heim gefüllt in Akzent, Auswärts offen), Tooltip per
- * Tastatur (recharts-Accessibility-Ebene: Chart fokussieren,
- * Pfeiltasten), Rahmen mit Datenbasis-Zeile inklusive Herkunft und
+ * Eine Marker-Spur über oder unter der Chart-Fläche: absolut positionierte
+ * Icons an der Minuten-Position, deckungsgleich mit dem Plotbereich (linker
+ * Einzug = YAxis-Breite). Farbe trägt nie allein — jedes Icon hat sr-only-Text.
+ */
+function MarkerSpur({
+  children,
+  ariaLabel,
+}: {
+  children: ReactNode;
+  ariaLabel: string;
+}) {
+  return (
+    <div
+      aria-label={ariaLabel}
+      // Deckt den Plotbereich: YAxis-Breite 40 links, margin.right 8 rechts.
+      className="relative h-5"
+      style={{ marginLeft: 40, marginRight: 8 }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Momentum-Verlauf als Minuten-Balken um die Nullachse (Zweikanal: oben Heim
+ * gefüllt in Akzent, unten Auswärts in text-muted, plus Teamnamen-Label),
+ * Tor-/Elfmeter-Marker in der Spur über der Fläche, Karten-Marker in der Spur
+ * darunter, Tooltip per Tastatur, Rahmen mit Datenbasis-Zeile und
  * sr-only-Datentabelle.
  */
 export function MomentumChart({
   punkte,
   tore,
+  karten,
   heimName,
   auswaertsName,
   hoehe = 280,
@@ -83,6 +154,7 @@ export function MomentumChart({
 }: {
   punkte: MomentumChartPunkt[];
   tore: MomentumTorMarker[];
+  karten: MomentumKarteMarker[];
   heimName: string;
   auswaertsName: string;
   hoehe?: number;
@@ -92,28 +164,50 @@ export function MomentumChart({
   quelle: string;
 }) {
   const maxMinute = punkte.reduce((max, p) => Math.max(max, p.minute), 0);
-  // Nur Ticks, die als Balken-Minute existieren: die X-Achse ist
-  // kategorial (jede Minute ein gleich breiter Balken, auch bei
-  // Dezimal-Zwischenschritten der Quell-Reihe).
-  const minuten = new Set(punkte.map((p) => p.minute));
+  const punktMinuten = punkte.map((p) => p.minute);
+  // Nur Ticks, die als Balken-Minute existieren.
+  const minuten = new Set(punktMinuten);
   const ticks = [15, 30, 45, 60, 75, 90].filter(
     (tick) => tick <= Math.max(90, maxMinute) && minuten.has(tick)
   );
-  const marker = tore
-    .map((tor) => ({ tor, punkt: naechsterPunkt(punkte, tor.minute) }))
-    .filter((eintrag) => eintrag.punkt !== null);
-  // Je gesnappter Punkt-Minute ALLE Tore sammeln (Liste statt Einzelwert):
-  // kollidierende Tore (z. B. Doppelschlag in derselben Minute) dürfen
-  // sich in Tooltip und Datentabelle nicht überschreiben.
-  const torMinuten = new Map<number, MomentumTorMarker[]>();
-  for (const { tor, punkt } of marker) {
-    const liste = torMinuten.get(punkt!.minute);
-    if (liste) {
-      liste.push(tor);
-    } else {
-      torMinuten.set(punkt!.minute, [tor]);
+  // Jeder Marker wird dem nächsten Balken-Slot zugeordnet (kategorialer Index,
+  // deckungsgleich mit der kategorialen Balken-Achse). Marker-Position,
+  // Tooltip und Datentabelle nutzen dieselbe Zuordnung, damit Icon und Balken
+  // bei nicht-äquidistanten Minuten (45.5, 90.5, Lücken) nicht auseinander-
+  // driften und Tooltip und Tabelle nie doppeln oder auseinanderlaufen (M1/M5).
+  function naechsterSlot(minute: number): number {
+    let besterIndex = 0;
+    let besteDistanz = Infinity;
+    for (let i = 0; i < punktMinuten.length; i++) {
+      const distanz = Math.abs(punktMinuten[i] - minute);
+      if (distanz < besteDistanz) {
+        besteDistanz = distanz;
+        besterIndex = i;
+      }
     }
+    return besterIndex;
   }
+  /** Horizontale Position (Prozent) des Balken-Slot-Mittelpunkts. */
+  function slotPct(slot: number): number {
+    if (punkte.length === 0) {
+      return 0;
+    }
+    return ((slot + 0.5) / punkte.length) * 100;
+  }
+  const torSlots = tore.map((tor) => naechsterSlot(tor.minute));
+  const karteSlots = karten.map((karte) => naechsterSlot(karte.minute));
+  // Tooltip-Zuordnung je Balken-Minute (kollidierende Ereignisse im selben
+  // Slot überschreiben sich nicht).
+  const torMinuten = new Map<number, MomentumTorMarker[]>();
+  tore.forEach((tor, index) => {
+    const barMinute = punktMinuten[torSlots[index]];
+    if (barMinute === undefined) {
+      return;
+    }
+    const liste = torMinuten.get(barMinute);
+    if (liste) liste.push(tor);
+    else torMinuten.set(barMinute, [tor]);
+  });
 
   return (
     <ChartRahmen
@@ -128,33 +222,73 @@ export function MomentumChart({
       quelle={quelle}
       tabelle={{
         beschreibung: ariaLabel,
-        spalten: ["Spielminute", "Momentum (positiv = Heim)", "Tor"],
-        zeilen: punkte.map((punkt) => {
-          const toreAmPunkt = torMinuten.get(punkt.minute);
+        spalten: ["Spielminute", "Momentum (positiv = Heim)", "Tore", "Karten"],
+        zeilen: punkte.map((punkt, punktIndex) => {
+          const toreAmPunkt = tore.filter(
+            (_, index) => torSlots[index] === punktIndex
+          );
+          const kartenAmPunkt = karten.filter(
+            (_, index) => karteSlots[index] === punktIndex
+          );
           return [
             String(punkt.minute),
             formatWert(punkt.wert),
-            toreAmPunkt
-              ? toreAmPunkt
-                  .map((tor) => markerLabel(tor, heimName, auswaertsName))
+            toreAmPunkt.length
+              ? toreAmPunkt.map((t) => torLabel(t, heimName, auswaertsName)).join("; ")
+              : null,
+            kartenAmPunkt.length
+              ? kartenAmPunkt
+                  .map((k) => karteLabel(k, heimName, auswaertsName))
                   .join("; ")
               : null,
           ];
         }),
       }}
     >
+      {/* Tor-/Elfmeter-Spur über der Fläche. */}
+      <MarkerSpur ariaLabel="Tor-Marker">
+        {tore.map((tor, index) => {
+          const Icon = TOR_ART_ICON[tor.torArt ?? "regular"];
+          return (
+            <span
+              key={`tor-${index}-${tor.minute}`}
+              tabIndex={0}
+              role="img"
+              aria-label={torLabel(tor, heimName, auswaertsName)}
+              title={torLabel(tor, heimName, auswaertsName)}
+              className="absolute bottom-0 flex -translate-x-1/2 items-center gap-px rounded-xs focus:outline-2 focus:outline-accent"
+              style={{ left: `${slotPct(torSlots[index])}%` }}
+            >
+              <Icon
+                className={cn(
+                  "size-4",
+                  // Heim gefüllt in Akzent, Auswärts in text-muted (Team-Kanal).
+                  tor.heim === true ? "text-accent" : "text-text-muted"
+                )}
+              />
+              {tor.torArt && tor.torArt !== "regular" ? (
+                <span
+                  aria-hidden
+                  className="num text-[9px] font-medium leading-none text-text-secondary"
+                >
+                  {tor.torArt === "elfmeter" ? "11m" : "ET"}
+                </span>
+              ) : null}
+            </span>
+          );
+        })}
+      </MarkerSpur>
+
       <div className="relative">
-        {/* Teamnamen-Labels an den Polen (Zweikanal-Regel): oben Heim,
-            unten Auswärts — Farbe ist nie der einzige Träger. */}
         <span
           aria-hidden
-          className="pointer-events-none absolute left-[48px] top-0 z-10 text-meta text-text-muted"
+          className="pointer-events-none absolute left-[44px] top-0 z-10 text-meta text-text-muted"
         >
           {heimName}
         </span>
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-s7 left-[48px] z-10 text-meta text-text-muted"
+          className="pointer-events-none absolute bottom-s7 left-[44px] z-10 text-meta text-text-muted"
         >
           {auswaertsName}
         </span>
@@ -162,8 +296,6 @@ export function MomentumChart({
           width="100%"
           height={hoehe}
           data={punkte}
-          // Dichte, dünne Minuten-Balken (Sofascore-Stil): 1px Lücke
-          // zwischen den Kategorien, keine Gruppenlücken.
           barCategoryGap={1}
           margin={{ top: 6, right: 8, bottom: 4, left: 0 }}
         >
@@ -176,9 +308,6 @@ export function MomentumChart({
           />
           <YAxis
             width={40}
-            // Volle Skala ohne Polster: ein 100er-Balken muss sich klar von
-            // einem 70er unterscheiden — gegen das "abgeschnitten"-Gefühl
-            // hilft die Chart-Höhe (280px), nicht eine gestauchte Domain.
             domain={[-100, 100]}
             ticks={[-100, 0, 100]}
             tick={CHART_TICK_STIL}
@@ -188,9 +317,6 @@ export function MomentumChart({
           <ReferenceLine y={0} stroke={CHART_FARBEN.hairlineStrong} />
           <Tooltip
             cursor={{ fill: CHART_FARBEN.hairline }}
-            // Der Tooltip darf den Plot nach oben verlassen und liegt über
-            // den Folge-Sektionen, statt an der Chart-Unterkante abgeschnitten
-            // zu werden.
             allowEscapeViewBox={{ x: false, y: true }}
             wrapperStyle={{ zIndex: 20 }}
             content={({ active, payload, label }) => {
@@ -219,7 +345,7 @@ export function MomentumChart({
                     {toreAmPunkt
                       ? toreAmPunkt.map((tor, index) => (
                           <span key={index} className="text-text-muted">
-                            {markerLabel(tor, heimName, auswaertsName)}
+                            {torLabel(tor, heimName, auswaertsName)}
                           </span>
                         ))
                       : null}
@@ -228,57 +354,42 @@ export function MomentumChart({
               );
             }}
           />
-          <Bar
-            dataKey="wert"
-            name="Momentum"
-            // Datenlücken bleiben Lücken (NULL heißt unbekannt, nie 0):
-            // eine fehlende Minute rendert schlicht keinen Balken.
-            isAnimationActive={false}
-          >
-            {/* Zweikanal-Team-Kodierung der Balken: positiv (Heim) gefüllt
-                in Akzent, negativ (Auswärts) gefüllt in text-muted — beide
-                Token tragen in Dark und Light, keine neuen Farben. */}
+          <Bar dataKey="wert" name="Momentum" isAnimationActive={false}>
             {punkte.map((punkt) => (
               <Cell
                 key={punkt.minute}
                 fill={
-                  punkt.wert >= 0
-                    ? CHART_FARBEN.accent
-                    : CHART_FARBEN.textMuted
+                  punkt.wert >= 0 ? CHART_FARBEN.accent : CHART_FARBEN.textMuted
                 }
               />
             ))}
           </Bar>
-          {marker.map(({ tor, punkt }, index) => (
-            <ReferenceDot
-              // Index im Key: kollidierende Tore (gleiche Minute, gleicher
-              // oder fehlender Schütze) bleiben eigene Elemente.
-              key={`${tor.minute}-${index}-${tor.spielerName ?? ""}`}
-              x={punkt!.minute}
-              y={punkt!.wert}
-              r={4}
-              // Team-Kodierung wie überall: Heim gefüllt in Akzent (mit
-              // surface-Ring als Ablösung vom Akzent-Balken), Auswärts
-              // offen mit Stroke in text-primary. heim null (unbekannt)
-              // bekommt eine neutrale dritte Kodierung: offen mit Stroke
-              // in text-muted — nie wie ein Heimtor gefüllt.
-              fill={
-                tor.heim === true
-                  ? CHART_FARBEN.accent
-                  : "var(--color-surface-2)"
-              }
-              stroke={
-                tor.heim === true
-                  ? "var(--color-surface-2)"
-                  : tor.heim === false
-                    ? CHART_FARBEN.textPrimary
-                    : CHART_FARBEN.textMuted
-              }
-              strokeWidth={1.5}
-            />
-          ))}
         </BarChart>
       </div>
+
+      {/* Karten-Spur unter der Fläche (Karten erstmals im Graphen). */}
+      <MarkerSpur ariaLabel="Karten-Marker">
+        {karten.map((karte, index) => (
+          <span
+            key={`karte-${index}-${karte.minute}`}
+            tabIndex={0}
+            role="img"
+            aria-label={karteLabel(karte, heimName, auswaertsName)}
+            title={karteLabel(karte, heimName, auswaertsName)}
+            className="absolute top-0 flex -translate-x-1/2 items-center rounded-xs focus:outline-2 focus:outline-accent"
+            style={{ left: `${slotPct(karteSlots[index])}%` }}
+          >
+            <RectangleVertical
+              className={cn(
+                "size-4",
+                karte.kartenTyp
+                  ? KARTEN_ICON_CLASS[karte.kartenTyp]
+                  : "text-text-secondary"
+              )}
+            />
+          </span>
+        ))}
+      </MarkerSpur>
     </ChartRahmen>
   );
 }

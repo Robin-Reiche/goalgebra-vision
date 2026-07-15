@@ -231,6 +231,11 @@ def test_spieldetail_beendet_timeline_sortiert(seed_data_dir):
 def test_spieldetail_beendet_momentum(seed_data_dir):
     momentum = _detail(BEENDET_GAME_ID)["momentum"]
     assert momentum is not None
+    # Alt-Seed (Schema 1, ohne datenbasis-Spalte): die API bildet die
+    # alte quelle "eigene-berechnung" auf die Datenbasis ab, die Herkunft
+    # (quelle) bleibt die tatsaechliche alte quelle, nie hart "sofascore"
+    # (M2, AR-11).
+    assert momentum["datenbasis"] == "eigene-berechnung"
     assert momentum["quelle"] == "eigene-berechnung"
     assert len(momentum["punkte"]) >= 90
     assert all(-100 <= p["wert"] <= 100 for p in momentum["punkte"])
@@ -418,7 +423,7 @@ def test_alt_seed_v1_bleibt_unter_gebumpter_schema_version_bedienbar(seed_data_d
         SNAPSHOT_SCHEMA_VERSION,
     )
 
-    assert SNAPSHOT_SCHEMA_VERSION == 2
+    assert SNAPSHOT_SCHEMA_VERSION == 3
     assert MIN_SUPPORTED_SCHEMA_VERSION <= 1 <= SNAPSHOT_SCHEMA_VERSION
     # Der Seed selbst traegt weiterhin Schema-Version 1 (kein Neu-Build).
     seed_dir = next(p for p in default_seed_dir().iterdir() if p.is_dir())

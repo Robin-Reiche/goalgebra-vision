@@ -911,16 +911,37 @@ export interface components {
         };
         /**
          * MomentumData
-         * @description Momentum-Reihe mit Tor-Markern und Herkunft (AR-15). Kein Slot:
-         *     momentum null heisst laut FR-8 Sektion ausblenden, keine Absence.
+         * @description Momentum-Reihe mit Tor- und Karten-Markern (Story 10.3). ``datenbasis``
+         *     weist die tatsaechliche Quellwahl je Spiel aus (sofascore_graph, schuss_xg,
+         *     schuss_zahl), ``quelle`` die Herkunft (AR-15). Kein Slot: momentum null
+         *     heisst laut FR-8 Sektion ausblenden, keine Absence.
          */
         MomentumData: {
+            /** Datenbasis */
+            datenbasis: string;
+            /** Karten */
+            karten: components["schemas"]["MomentumKarte"][];
             /** Punkte */
             punkte: components["schemas"]["MomentumPunkt"][];
             /** Quelle */
             quelle: string;
             /** Tore */
             tore: components["schemas"]["MomentumTor"][];
+        };
+        /**
+         * MomentumKarte
+         * @description Karten-Marker auf der Momentum-Achse (Story 10.3): flache Minute inklusive
+         *     Zusatz, Kartenfarbe als eigener Kanal.
+         */
+        MomentumKarte: {
+            /** Heim */
+            heim: boolean | null;
+            /** Karten Typ */
+            karten_typ: ("gelb" | "rot" | "gelbrot") | null;
+            /** Minute */
+            minute: number;
+            /** Spieler Name */
+            spieler_name: string | null;
         };
         /**
          * MomentumPunkt
@@ -936,6 +957,7 @@ export interface components {
         /**
          * MomentumTor
          * @description Tor-Marker auf der Momentum-Achse: flache Minute inklusive Zusatz.
+         *     ``tor_art`` unterscheidet regular/elfmeter/eigentor (Story 10.3).
          */
         MomentumTor: {
             /** Heim */
@@ -944,6 +966,8 @@ export interface components {
             minute: number;
             /** Spieler Name */
             spieler_name: string | null;
+            /** Tor Art */
+            tor_art?: ("regular" | "elfmeter" | "eigentor") | null;
         };
         /**
          * ResponseMeta
@@ -1088,6 +1112,8 @@ export interface components {
             quelle: string;
             spieler: components["schemas"]["SpielerRef"] | null;
             spieler_ein: components["schemas"]["SpielerRef"] | null;
+            /** Tor Art */
+            tor_art?: ("regular" | "elfmeter" | "eigentor") | null;
             /**
              * Typ
              * @enum {string}

@@ -67,6 +67,7 @@ from .match_stats import (
     fenster_kombinationen,
     is_valid_events,
     is_valid_seasons,
+    is_valid_shotmap,
     is_valid_statistics,
     load_teamname_replacements,
     parse_round_number,
@@ -82,15 +83,17 @@ QUELLE = "sofascore"
 
 # Genau die Endpunkte, die der Build je Spiel braucht (Cache-Praefix,
 # Validator). statistics und graph holt die Match-Stats- bzw. Events-Phase,
-# incidents und lineups die Events- bzw. Spieler-Statistik-Phase (Story 10.2) —
-# fehlt einer, kostet das Spiel im Folge-Build weiter einen Request. incidents
-# gilt nur fuer Spiele mit TM-Timeline (Filter unten), lineups fuer jedes
-# Fenster-Spiel (jede Aufstellung ist ein moegliches Ziel).
+# incidents und lineups die Events- bzw. Spieler-Statistik-Phase (Story 10.2),
+# shotmap die Schussdaten-Phase (Story 10.3) — fehlt einer, kostet das Spiel im
+# Folge-Build weiter einen Request. incidents gilt nur fuer Spiele mit
+# TM-Timeline (Filter unten), lineups und shotmap fuer jedes Fenster-Spiel (jede
+# Aufstellung bzw. jeder Schuss ist ein moegliches Ziel).
 BACKFILL_ENDPUNKTE: tuple[tuple[str, Callable[[Any], bool]], ...] = (
     ("statistics", is_valid_statistics),
     ("graph", is_valid_graph),
     ("incidents", is_valid_incidents),
     ("lineups", is_valid_lineups),
+    ("shotmap", is_valid_shotmap),
 )
 
 
@@ -452,7 +455,7 @@ def _bilanz_text(summary: dict[str, Any]) -> str:
     return (
         f"{summary.get('spiele_gewaermt', 0)} von "
         f"{summary.get('spiele_gesamt', 0)} Spiel(en) vollstaendig gewaermt "
-        f"(statistics, graph, incidents, lineups); {summary.get('requests', 0)} "
+        f"(statistics, graph, incidents, lineups, shotmap); {summary.get('requests', 0)} "
         f"Request(s), {summary.get('cache_treffer', 0)} Cache-Treffer, "
         f"{summary.get('spiele_budget_offen', 0)} Spiel(e) wegen Budget offen, "
         f"{summary.get('quell_fehler', 0)} Quell-Fehler, "

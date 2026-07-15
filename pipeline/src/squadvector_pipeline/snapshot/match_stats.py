@@ -169,7 +169,7 @@ def strip_felder(payload: Any, felder: frozenset[str]) -> tuple[Any, int]:
 # Art.-9-Strip (cache.strip_fields) darauf zeigt, auch wenn der Abruf erst
 # Story 10.2 bringt.
 SOFASCORE_ENDPUNKTE = frozenset(
-    {"seasons", "events", "statistics", "graph", "incidents", "lineups"}
+    {"seasons", "events", "statistics", "graph", "incidents", "lineups", "shotmap"}
 )
 
 # Pflichtfeld je Endpunkt (Vertrag der Validatoren unten): ein Strip-Feld, das
@@ -182,6 +182,7 @@ ENDPUNKT_PFLICHTFELD = {
     "statistics": "statistics",
     "graph": "graphPoints",
     "incidents": "incidents",
+    "shotmap": "shotmap",
 }
 
 
@@ -210,9 +211,11 @@ def validate_sofascore_config(domain: dict[str, Any]) -> dict[str, Any]:
     section = domain.get("sofascore")
     if not isinstance(section, dict):
         raise _fail("Abschnitt 'sofascore' fehlt oder ist kein Mapping.")
-    unknown = sorted(str(k) for k in section if k not in ("backfill", "lineups"))
+    unknown = sorted(str(k) for k in section if k not in ("backfill", "lineups", "shotmap"))
     if unknown:
-        raise _fail(f"sofascore.{unknown[0]} ist unbekannt. Erlaubt: backfill, lineups.")
+        raise _fail(
+            f"sofascore.{unknown[0]} ist unbekannt. Erlaubt: backfill, lineups, shotmap."
+        )
     backfill = section.get("backfill")
     if not isinstance(backfill, dict):
         raise _fail("sofascore.backfill fehlt oder ist kein Mapping.")
@@ -332,6 +335,31 @@ def validate_sofascore_config(domain: dict[str, Any]) -> dict[str, Any]:
         ):
             raise _fail(
                 "sofascore.lineups.throttle_seconds muss eine Zahl >= "
+                f"{MIN_INTERVAL_S} sein (Fair-Use-Untergrenze, NFR-2)."
+            )
+    # shotmap: Tagesbudget der In-Build-Schussdaten-Phase (Story 10.3), getrennt
+    # vom Backfill-Budget (NFR-7). Dieselben Grenzen wie fuer lineups.
+    shotmap = section.get("shotmap")
+    if shotmap is not None:
+        if not isinstance(shotmap, dict):
+            raise _fail("sofascore.shotmap fehlt oder ist kein Mapping.")
+        unknown = sorted(str(k) for k in shotmap if k not in ("request_budget", "throttle_seconds"))
+        if unknown:
+            raise _fail(
+                f"sofascore.shotmap.{unknown[0]} ist unbekannt. "
+                "Erlaubt: request_budget, throttle_seconds."
+            )
+        budget = shotmap.get("request_budget")
+        if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
+            raise _fail("sofascore.shotmap.request_budget muss eine Ganzzahl >= 0 sein.")
+        throttle = shotmap.get("throttle_seconds")
+        if (
+            not isinstance(throttle, (int, float))
+            or isinstance(throttle, bool)
+            or throttle < MIN_INTERVAL_S
+        ):
+            raise _fail(
+                "sofascore.shotmap.throttle_seconds muss eine Zahl >= "
                 f"{MIN_INTERVAL_S} sein (Fair-Use-Untergrenze, NFR-2)."
             )
     return section
@@ -626,6 +654,16 @@ def _valid_events(payload: Any) -> bool:
 
 def _valid_statistics(payload: Any) -> bool:
     return isinstance(payload, dict) and isinstance(payload.get("statistics"), list)
+
+
+def _valid_shotmap(payload: Any) -> bool:
+    """Vertrag des shotmap-Endpoints (Katalog): top-level ``shotmap``-Liste.
+
+    Fuer Spiele ohne Schuss-Coverage (alte Saison ohne Shotmap) liefert
+    Sofascore ``{'error': ...}`` statt Daten: das faellt hier durch, der Client
+    behandelt es als Struktur-/Leer-Fall (das Spiel bleibt ohne Schuss-Zeilen).
+    """
+    return isinstance(payload, dict) and isinstance(payload.get("shotmap"), list)
 
 
 def _ist_quell_leer(payload: Any) -> bool:
@@ -1535,6 +1573,7 @@ season_year_code = _season_year_code
 is_valid_seasons = _valid_seasons
 is_valid_events = _valid_events
 is_valid_statistics = _valid_statistics
+is_valid_shotmap = _valid_shotmap
 cache_path = _cache_path
 read_cache = _read_cache
 write_cache = _write_cache

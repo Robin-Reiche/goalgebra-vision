@@ -327,6 +327,10 @@ def test_build_phase_contract_dq_gate_is_point_of_no_return(data_dir):
         # Lineups (Trikotnummern-Join), vor dem DQ-Gate.
         ("spieler-statistik", True),
         ("feature-views", True),
+        # Schussdaten und Momentum-Kalibrierung (Story 10.3): nach den
+        # Feature-Views, vor dem DQ-Gate.
+        ("shotmap", True),
+        ("momentum-kalibrierung", True),
         ("dq-gate", True),
         ("aktivierung", False),
     ]

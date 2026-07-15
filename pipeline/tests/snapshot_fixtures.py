@@ -47,18 +47,25 @@ match_stats:
     GB1: 17
 """
 
-# Event-Timeline und Momentum (Story 2.4): der Build validiert Budget bzw.
-# Fenster/Glaettung/Gewichte.
+# Event-Timeline (Story 2.4) und schussbasiertes Momentum (Story 10.3): der
+# Build validiert Budget bzw. Halbwertszeit/Glaettung/Skala/Gewichte/Kalibrierung.
 GAME_EVENTS_SECTION_YAML = """\
 game_events:
   request_budget: 0
 momentum:
-  fenster_minuten: 10
+  halbwertszeit_minuten: 8.0
   glaettung_minuten: 3
+  skala: 3.0
   gewichte:
-    tor: 1.0
-    karte: 0.5
-    wechsel: 0.2
+    schuss_basis: 0.3
+    xg: 1.0
+    tor: 0.0
+    wechsel: 0.0
+    rote_karte_shift: 0.8
+    rote_karte_aktiv: false
+  kalibrierung:
+    seed: 20260715
+    holdout_anteil: 0.30
 """
 
 # Quellen-Disziplin und Roh-Cache (Story 10.1): Sperr-Codes, Fehler-Serie,
@@ -67,6 +74,9 @@ momentum:
 SOFASCORE_SECTION_YAML = """\
 sofascore:
   lineups:
+    request_budget: 50
+    throttle_seconds: 1.0
+  shotmap:
     request_budget: 50
     throttle_seconds: 1.0
   backfill:
@@ -166,6 +176,7 @@ MATCH_STATS_CONFIG = {
 # Validierte sofascore-Sektion als dict (fuer direkte Step-/Backfill-Tests).
 SOFASCORE_CONFIG = {
     "lineups": {"request_budget": 50, "throttle_seconds": 1.0},
+    "shotmap": {"request_budget": 50, "throttle_seconds": 1.0},
     "backfill": {
         "request_budget": 50,
         "throttle_seconds": 1.0,

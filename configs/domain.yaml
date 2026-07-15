@@ -131,6 +131,11 @@ sofascore:
   lineups:
     request_budget: 400
     throttle_seconds: 1.0
+  # shotmap: Tagesbudget der In-Build-Schussdaten-Phase (Story 10.3), analog zu
+  #   lineups und getrennt vom Backfill-Budget (NFR-7).
+  shotmap:
+    request_budget: 400
+    throttle_seconds: 1.0
   backfill:
     request_budget: 2000
     throttle_seconds: 1.0
@@ -233,7 +238,10 @@ spalten_klassen:
     - xg
     - xa
   # Saisons (Startjahr) ohne xG-Abdeckung: die xG-Familie ist dort NULL statt
-  # 0, die Datenbasis-Spalte steht auf ohne-xg.
+  # 0, die Datenbasis-Spalte steht auf ohne-xg. Auch stats.game_shot.xg (Story
+  # 10.3) ist eine R3-Groesse und wird ueber genau diese ohne_xg_saisons-Liste
+  # gesteuert (0 bei Schuss ohne xG in einer xG-Saison, NULL in einer xG-freien
+  # Saison); sie steht nie als dq.null_semantics.target.
   ohne_xg_saisons: [2021]
 
 # Sofascore-Match-Rating physisch getrennt in stats.player_match_rating_ref
@@ -258,26 +266,39 @@ feature_views:
     - tordifferenz
     - endstand
 
-# Momentum (Story 2.4): Parameter der EIGENEN Event-Berechnung. Seit der
-# Produktentscheidung 2026-07-12 ist der Sofascore-graph die Primaerquelle
-# je gemapptem Spiel — die eigene Berechnung ist nur noch der Fallback
-# fuer Spiele ohne Graph (nicht gemappt, Budget erschoepft, Abruf
-# fehlgeschlagen). Formel: gewichtete Events im rueckblickenden Fenster
-# (fenster_minuten), Differenz Heim minus Auswaerts, gleitend geglaettet
-# (glaettung_minuten, muss ungerade sein: zentriertes Fenster), fest gegen
-# das Tor-Gewicht normalisiert (ein Tor im Fenster = fester Ausschlag,
-# Werte dadurch ueber Spiele hinweg vergleichbar) und auf -100..100
-# gekappt (positiv = Heim). Gewichte je Ereignistyp: Tor stark, Karte
-# zaehlt fuer das Gegenteam (sie belastet das eigene), Wechsel schwach;
-# mindestens ein Gewicht muss > 0 sein.
+# Momentum (Story 10.3): Primaerquelle bleibt der Sofascore-Quell-Graph je
+# gemapptem Spiel (Produktentscheidung 2026-07-12). Die alte Event-Formel
+# (fenster_minuten, gewichte tor/karte/wechsel) ist ERSATZLOS geloescht: der
+# Fallback fuer Spiele ohne Graph ist ein schussbasiertes Gefahren-Momentum
+# aus stats.game_shot. Formel: je Schuss ein kausaler Impuls mit exponentiellem
+# Nachhall, S(m) = Summe ueber w_e * exp(-ln2 * (m - t_e) / halbwertszeit_minuten)
+# fuer t_e <= m, dann M(m) = 100 * tanh(glaettung(S)(m) / skala), positiv = Heim.
+# Schuss-Gewicht w_e = schuss_basis + xg * xg_e (bei xG-freier Saison faellt der
+# xg-Term weg, Datenbasis schuss_zahl statt schuss_xg). glaettung_minuten ist das
+# ungerade zentrierte Glaettungsfenster.
+# gewichte.tor und gewichte.wechsel stehen bewusst auf 0: Tore und Wechsel sind
+# Marker auf der Zeitachse, nie Impulse in der Kurve (ein Tor-Impuls verschlechtert
+# die Korrelation gegen den Referenzgraphen messbar). rote_karte_shift ist ein
+# anhaltender Momentum-Versatz zum Gegenteam der karteten Mannschaft, ueber
+# rote_karte_aktiv false abgeschaltet, bis der Kalibrier-Lauf ihn scharf stellt.
+# kalibrierung: Seed und Holdout-Anteil des Güte-Laufs (momentum_calibration.py),
+# temporaler Split, Fit nur auf Train, Bewertung nur auf Holdout (NFR-4). Der
+# Report dokumentiert nur, er schaltet die Primaerquelle NIE um.
 # Alle Werte sind justierbare Startwerte (AR-13).
 momentum:
-  fenster_minuten: 10
+  halbwertszeit_minuten: 8.0
   glaettung_minuten: 3
+  skala: 3.0
   gewichte:
-    tor: 1.0
-    karte: 0.5
-    wechsel: 0.2
+    schuss_basis: 0.3
+    xg: 1.0
+    tor: 0.0
+    wechsel: 0.0
+    rote_karte_shift: 0.8
+    rote_karte_aktiv: false
+  kalibrierung:
+    seed: 20260715
+    holdout_anteil: 0.30
 
 # Datenqualitaets-Gate (FR-48, AD-2): Checks je Snapshot-Build in Staging.
 # Schweregrad je Check-Typ: kritisch blockiert die Aktivierung (Snapshot
@@ -332,6 +353,9 @@ dq:
       # kanonischem Spieler.
       - table: stats.player_match_stats
         key_columns: [game_id, player_id]
+      # Schussdaten (Story 10.3): genau eine Zeile je Spiel und Quell-Schuss-ID.
+      - table: stats.game_shot
+        key_columns: [game_id, shot_id]
   # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
   # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
   # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).
@@ -370,6 +394,16 @@ dq:
       # Spieler-Match-Statistik (Story 10.2): Abdeckung je Liga und Saison im
       # Backfill-Fenster, gleicher Nenner (strukturell erreichbare Spiele).
       - table: stats.player_match_stats
+        game_column: game_id
+        min_coverage: 0.90
+      # Schussdaten (Story 10.3): Abdeckung je Liga und Saison im Fenster.
+      # Quellseitig leere Spiele (shotmap-404/error-Marker) fallen aus dem
+      # Nenner, xG-freie Saisons haben trotzdem Schuss-Zeilen (xg NULL).
+      - table: stats.game_shot
+        game_column: game_id
+        min_coverage: 0.90
+      # Momentum (Story 10.3): Abdeckung je Liga und Saison im Fenster.
+      - table: stats.game_momentum
         game_column: game_id
         min_coverage: 0.90
   # Ausreisser: numerische Spalten gegen konfigurierte Wertebereiche.

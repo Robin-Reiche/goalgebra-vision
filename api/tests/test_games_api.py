@@ -44,6 +44,8 @@ def _make_games_snapshot(
     with_momentum=True,
     with_formations=True,
     with_lineups=True,
+    legacy_events=False,
+    legacy_momentum=False,
 ):
     """Fixture nach dem _make_snapshot-Muster, erweitert um Spieldaten.
 
@@ -229,49 +231,79 @@ def _make_games_snapshot(
             "(701, 'Kylian Mbappé')"
         )
         if with_events:
+            # Story 10.3: game_event traegt tor_art (regular/elfmeter/eigentor);
+            # legacy_events baut das Alt-Schema (ohne tor_art) fuer den
+            # Kompatibilitaets-Test.
+            tor_art_col = "" if legacy_events else ", tor_art VARCHAR"
             con.execute(
                 "CREATE TABLE stats.game_event (game_id BIGINT, "
                 "event_id VARCHAR, typ VARCHAR, periode BIGINT, "
                 "minute BIGINT, minute_added BIGINT, karten_typ VARCHAR, "
                 "heim BOOLEAN, club_id BIGINT, player_id BIGINT, "
-                "assist_player_id BIGINT, player_in_id BIGINT, quelle VARCHAR)"
+                f"assist_player_id BIGINT, player_in_id BIGINT, quelle VARCHAR"
+                f"{tor_art_col})"
             )
-            con.execute(
-                "INSERT INTO stats.game_event VALUES "
-                # 1001 (sofascore): Tor mit Vorlage in der Nachspielzeit der
-                # ersten Halbzeit (45+2), Karte mit Farbe, Wechsel.
-                "(1001, '1001_000', 'tor', 1, 45, 2, NULL, TRUE, 27, "
-                "501, 503, NULL, 'sofascore'), "
-                "(1001, '1001_001', 'karte', 2, 57, NULL, 'gelb', FALSE, 15, "
-                "601, NULL, NULL, 'sofascore'), "
-                "(1001, '1001_002', 'wechsel', 2, 78, NULL, NULL, TRUE, 27, "
-                "503, NULL, 504, 'sofascore'), "
-                # 1001: Tor eines Spielers mit Minimal-Nachtrag ohne Namen
-                # (core.player-Zeile 502 mit name NULL, AR-5).
-                "(1001, '1001_003', 'tor', 2, 88, NULL, NULL, FALSE, 15, "
-                "502, NULL, NULL, 'sofascore'), "
-                # 4001 (transfermarkt): flache Minuten, Zusatz NULL; die
-                # Vorlage 799 fehlt komplett in core.player (LEFT-JOIN-Miss).
-                "(4001, '4001_000', 'tor', 1, 23, NULL, NULL, TRUE, 418, "
-                "701, 799, NULL, 'transfermarkt'), "
-                "(4001, '4001_001', 'karte', 2, 90, NULL, 'rot', FALSE, 131, "
-                "NULL, NULL, NULL, 'transfermarkt')"
+            # tor_art als zusaetzlicher Wert je Tor-Zeile (nur im neuen Schema).
+            def _ev(base, tor_art):
+                return base if legacy_events else base + [tor_art]
+
+            rows = [
+                # 1001 (sofascore): reguläres Tor mit Vorlage 45+2, Karte, Wechsel.
+                (["1001_000", "tor", 1, 45, 2, None, True, 27, 501, 503, None,
+                  "sofascore"], "regular"),
+                (["1001_001", "karte", 2, 57, None, "gelb", False, 15, 601, None,
+                  None, "sofascore"], None),
+                (["1001_002", "wechsel", 2, 78, None, None, True, 27, 503, None,
+                  504, "sofascore"], None),
+                # 1001: Elfmetertor eines Spielers mit Minimal-Nachtrag (502,
+                # name NULL, AR-5).
+                (["1001_003", "tor", 2, 88, None, None, False, 15, 502, None,
+                  None, "sofascore"], "elfmeter"),
+                # 4001 (transfermarkt): Eigentor — zaehlt fuer Heim (club 418),
+                # Schuetze 701 bleibt der player_id.
+                (["4001_000", "tor", 1, 23, None, None, True, 418, 701, 799,
+                  None, "transfermarkt"], "eigentor"),
+                (["4001_001", "karte", 2, 90, None, "rot", False, 131, None,
+                  None, None, "transfermarkt"], None),
+            ]
+            game_ids = [1001, 1001, 1001, 1001, 4001, 4001]
+            spalten = 13 if legacy_events else 14
+            platzhalter = ", ".join("?" for _ in range(spalten))
+            con.executemany(
+                f"INSERT INTO stats.game_event VALUES ({platzhalter})",
+                [[gid, *_ev(base, art)] for gid, (base, art) in zip(game_ids, rows)],
             )
         if with_momentum:
-            con.execute(
-                "CREATE TABLE stats.game_momentum (game_id BIGINT, "
-                "minute DOUBLE, wert DOUBLE, quelle VARCHAR)"
-            )
-            con.execute(
-                "INSERT INTO stats.game_momentum VALUES "
-                # 1001: eigene Berechnung, Reihe bis 90 (gekuerzt).
-                "(1001, 1, 0, 'eigene-berechnung'), "
-                "(1001, 45, 60.5, 'eigene-berechnung'), "
-                "(1001, 90, -20, 'eigene-berechnung'), "
-                # 8106: graph-Fallback ohne Event-Zeilen (Marker leer).
-                "(8106, 1, 5, 'sofascore'), "
-                "(8106, 90.5, -35, 'sofascore')"
-            )
+            # Story 10.3: game_momentum traegt datenbasis (sofascore_graph/
+            # schuss_xg/schuss_zahl) plus quelle (Herkunft). legacy_momentum
+            # baut das Alt-Schema (nur quelle) fuer den Kompatibilitaets-Test.
+            if legacy_momentum:
+                con.execute(
+                    "CREATE TABLE stats.game_momentum (game_id BIGINT, "
+                    "minute DOUBLE, wert DOUBLE, quelle VARCHAR)"
+                )
+                con.execute(
+                    "INSERT INTO stats.game_momentum VALUES "
+                    "(1001, 1, 0, 'eigene-berechnung'), "
+                    "(1001, 45, 60.5, 'eigene-berechnung'), "
+                    "(1001, 90, -20, 'eigene-berechnung'), "
+                    "(8106, 1, 5, 'sofascore'), (8106, 90.5, -35, 'sofascore')"
+                )
+            else:
+                con.execute(
+                    "CREATE TABLE stats.game_momentum (game_id BIGINT, "
+                    "minute DOUBLE, wert DOUBLE, datenbasis VARCHAR, quelle VARCHAR)"
+                )
+                con.execute(
+                    "INSERT INTO stats.game_momentum VALUES "
+                    # 1001: schussbasierter Fallback (kein Graph), xG-Saison.
+                    "(1001, 1, 0, 'schuss_xg', 'sofascore'), "
+                    "(1001, 45, 60.5, 'schuss_xg', 'sofascore'), "
+                    "(1001, 90, -20, 'schuss_xg', 'sofascore'), "
+                    # 8106: Quell-Graph ohne Event-Zeilen (Marker leer).
+                    "(8106, 1, 5, 'sofascore_graph', 'sofascore'), "
+                    "(8106, 90.5, -35, 'sofascore_graph', 'sofascore')"
+                )
         if with_lineups:
             con.execute(
                 "CREATE TABLE stats.game_lineup (game_id BIGINT, "

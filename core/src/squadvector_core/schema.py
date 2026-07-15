@@ -18,8 +18,10 @@ from typing import Any
 
 # Aktuelle Schema-Version, die die Pipeline in neue Snapshots schreibt. Story
 # 10.2 hebt sie von 1 auf 2 (neue Tabellen stats.player_match_stats,
-# stats.player_match_rating_ref, ml-Feature-Views).
-SNAPSHOT_SCHEMA_VERSION = 2
+# stats.player_match_rating_ref, ml-Feature-Views). Story 10.3 hebt sie auf 3
+# (neue Tabellen stats.game_shot, stats.momentum_calibration; additive Spalten
+# stats.game_event.tor_art, stats.game_momentum.datenbasis).
+SNAPSHOT_SCHEMA_VERSION = 3
 
 # Aelteste noch bediente Schema-Version. Ein Snapshot in
 # [MIN_SUPPORTED_SCHEMA_VERSION, SNAPSHOT_SCHEMA_VERSION] gilt als kompatibel:

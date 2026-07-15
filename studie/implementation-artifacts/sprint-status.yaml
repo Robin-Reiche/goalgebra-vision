@@ -69,7 +69,7 @@ development_status:
   epic-10: in-progress
   10-1-beobachtbarer-und-resumierbarer-quellen-backfill: done
   10-2-spieler-match-statistik-aus-sofascore-lineups-mit-deterministischer-id-bruecke: done
-  10-3-schussdaten-flaechendeckendes-quell-momentum-und-tor-art: backlog
+  10-3-schussdaten-flaechendeckendes-quell-momentum-und-tor-art: done
   10-4-spielerfotos-volle-team-statistiken-und-kompakte-aufstellung: backlog
   epic-10-retrospective: optional
   epic-3: backlog

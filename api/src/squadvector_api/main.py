@@ -34,7 +34,7 @@ from pydantic import BaseModel, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from squadvector_api import __version__, snapshot
-from squadvector_core import SNAPSHOT_SCHEMA_VERSION
+from squadvector_core import PRODUCT_NAME, SNAPSHOT_SCHEMA_VERSION
 from squadvector_core import jobs as core_jobs
 from squadvector_core.config import get_configs_dir, get_data_dir
 from squadvector_core.userstore import (
@@ -884,7 +884,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="SquadVector API", version=__version__, lifespan=_lifespan)
+app = FastAPI(title=f"{PRODUCT_NAME} API", version=__version__, lifespan=_lifespan)
 
 
 def _problem(

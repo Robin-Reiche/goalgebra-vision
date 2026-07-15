@@ -165,10 +165,15 @@ def _status(data_dir):
 # --- Parser ---------------------------------------------------------------
 
 
-def test_cli_help_exits_zero():
+def test_cli_help_exits_zero(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["--help"])
     assert excinfo.value.code == 0
+    # argparse bricht anhand der Terminalbreite um; fuer den Inhaltsvertrag
+    # ist die normalisierte Wortfolge relevant, nicht das Layout.
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "usage: squadvector-pipeline" in help_text
+    assert "Goalgebra Daten-Pipeline." in help_text
 
 
 def test_cli_without_args_returns_zero():

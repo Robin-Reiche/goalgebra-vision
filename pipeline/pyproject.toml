@@ -1,7 +1,7 @@
 [project]
 name = "squadvector-pipeline"
 version = "0.1.0"
-description = "Daten-Pipeline fuer SquadVector: Ingest, Mapping, Snapshot-Build, Refresh"
+description = "Daten-Pipeline fuer Goalgebra: Ingest, Mapping, Snapshot-Build, Refresh"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "squadvector-core",

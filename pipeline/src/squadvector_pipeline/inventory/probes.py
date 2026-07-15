@@ -28,6 +28,7 @@ from pathlib import Path
 
 import polars as pl
 
+from ..brand import INVENTORY_USER_AGENT
 from .report import ReportStore, new_run_id, utc_now
 from .throttle import BudgetGuard, Throttle
 
@@ -250,7 +251,7 @@ def _download_games(target: Path, throttle: Throttle, budget: BudgetGuard) -> st
     budget.spend(1)
     log.info("Probe: GET %s", R2_GAMES_URL)
     request = urllib.request.Request(
-        R2_GAMES_URL, headers={"User-Agent": "SquadVector-Inventur"}
+        R2_GAMES_URL, headers={"User-Agent": INVENTORY_USER_AGENT}
     )
     with urllib.request.urlopen(request, timeout=180) as resp:
         payload = resp.read()

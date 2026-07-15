@@ -1,7 +1,7 @@
 [project]
 name = "squadvector-core"
 version = "0.1.0"
-description = "Geteilte Schemas, Enums und Config-Loader fuer SquadVector"
+description = "Geteilte Schemas, Enums und Config-Loader fuer Goalgebra"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     # Config-Loader (jobs-Sektion aus configs/domain.yaml, AR-13)

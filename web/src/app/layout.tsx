@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { Providers } from "./providers";
 
 const inter = localFont({
@@ -18,7 +19,7 @@ const themeInitScript =
   '(function(){var t="dark";try{var s=localStorage.getItem("theme");if(s==="light"||s==="dark"){t=s;}}catch(e){}document.documentElement.setAttribute("data-theme",t);})();';
 
 export const metadata: Metadata = {
-  title: { template: "%s · SquadVector", default: "SquadVector" },
+  title: { template: `%s · ${PRODUCT_NAME}`, default: PRODUCT_NAME },
   description: "Analyse-Terminal für Fußball-Scouting",
 };
 

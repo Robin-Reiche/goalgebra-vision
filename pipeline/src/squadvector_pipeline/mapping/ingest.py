@@ -36,6 +36,7 @@ from squadvector_core.game_status import (
     parse_display_clock,
 )
 
+from ..brand import PIPELINE_USER_AGENT
 from ..snapshot import SnapshotError
 
 log = logging.getLogger("squadvector.mapping")
@@ -103,7 +104,7 @@ def _download(url: str, target: Path, quelle: str) -> RawFileInfo:
     """Atomarer Download (.part -> rename) mit Meta-Datei, genau 1 Request."""
     target.parent.mkdir(parents=True, exist_ok=True)
     log.info("Mapping-Ingest: GET %s", url)
-    request = urllib.request.Request(url, headers={"User-Agent": "SquadVector-Pipeline"})
+    request = urllib.request.Request(url, headers={"User-Agent": PIPELINE_USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=300) as resp:
             payload = resp.read()

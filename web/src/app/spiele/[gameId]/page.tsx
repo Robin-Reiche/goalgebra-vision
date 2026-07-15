@@ -19,8 +19,8 @@ type DetailBody = {
 };
 
 /**
- * Dokumenttitel "{Begegnung} · Spiele · SquadVector": das Layout-Template
- * hängt "· SquadVector" an. Ohne erreichbare API oder bei unbekannter ID
+ * Dokumenttitel "{Begegnung} · Spiele · Goalgebra": das Layout-Template
+ * hängt "· Goalgebra" an. Ohne erreichbare API oder bei unbekannter ID
  * bleibt der generische Titel, die Fehlerdarstellung übernimmt der Client.
  */
 export async function generateMetadata({

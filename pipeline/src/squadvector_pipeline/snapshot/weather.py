@@ -36,6 +36,7 @@ from zoneinfo import ZoneInfo
 import duckdb
 import yaml
 
+from ..brand import PIPELINE_USER_AGENT
 from ..inventory.throttle import Throttle
 from . import SnapshotError
 
@@ -158,7 +159,7 @@ def load_stadion_geocodes(path: Path) -> dict[int, StadiumGeocode] | None:
 def _fetch_json(url: str) -> Any:
     """Ein GET, JSON-Antwort; Netz-/Formatfehler behandelt der Aufrufer."""
     request = urllib.request.Request(
-        url, headers={"User-Agent": "SquadVector-Pipeline"}
+        url, headers={"User-Agent": PIPELINE_USER_AGENT}
     )
     with urllib.request.urlopen(request, timeout=120) as resp:
         return json.loads(resp.read().decode("utf-8"))

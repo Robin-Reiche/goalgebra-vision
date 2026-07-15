@@ -20,11 +20,13 @@ import sys
 
 import polars as pl
 
+from .brand import PIPELINE_DESCRIPTION
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="squadvector-pipeline",
-        description="SquadVector Daten-Pipeline.",
+        description=PIPELINE_DESCRIPTION,
     )
     sub = parser.add_subparsers(dest="command")
 

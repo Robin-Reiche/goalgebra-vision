@@ -1,7 +1,7 @@
 [project]
 name = "squadvector-api"
 version = "0.1.0"
-description = "FastAPI-Serving fuer SquadVector"
+description = "FastAPI-Serving fuer Goalgebra"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "duckdb>=1.5.0,<1.6",

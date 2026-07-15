@@ -20,6 +20,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
 // Die 7 Top-Level-Bereiche (IA), Web-Routen deutsch (AR-17).
@@ -53,7 +54,7 @@ export function Sidebar() {
       >
         <div className="flex items-center gap-s4 pb-s6 text-[13px] font-semibold tracking-[-0.01em] max-xl:justify-center xl:px-s5">
           <span aria-hidden className="size-4 shrink-0 rounded-xs bg-accent" />
-          <span className="hidden xl:inline">SquadVector</span>
+          <span className="hidden xl:inline">{PRODUCT_NAME}</span>
         </div>
 
         <nav

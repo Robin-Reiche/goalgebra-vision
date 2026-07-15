@@ -1,7 +1,7 @@
 [project]
 name = "squadvector"
 version = "0.1.0"
-description = "SquadVector: Fussball-Scouting-Plattform (uv-Workspace-Root)"
+description = "Goalgebra: Fussball-Scouting-Plattform (uv-Workspace-Root)"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "squadvector-core",

@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from squadvector_api.main import app
+from squadvector_core import PRODUCT_NAME
 
 client = TestClient(app)
 
@@ -14,6 +15,11 @@ async def _test_crash() -> None:
 @app.get("/api/test-nur-validierung")
 async def _test_validierung(zahl: int) -> dict[str, int]:
     return {"zahl": zahl}
+
+
+def test_app_title_uses_product_name():
+    assert app.title == f"{PRODUCT_NAME} API"
+    assert app.title == "Goalgebra API"
 
 
 def test_meta_returns_defined_state_without_snapshot():

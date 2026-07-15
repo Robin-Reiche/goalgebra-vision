@@ -17,7 +17,7 @@
 @custom-variant vh-short (@media (max-height: 35rem));
 
 /*
- * SquadVector-Design-Token, einzige Quelle: DESIGN.md (Frontmatter), Werte 1:1.
+ * Goalgebra-Design-Token, einzige Quelle: DESIGN.md (Frontmatter), Werte 1:1.
  * Unsuffixierte Token sind die Dark-Werte (Dark ist Default), die Light-Werte
  * setzt der :root[data-theme="light"]-Override weiter unten auf dieselben
  * Custom Properties.
@@ -184,12 +184,12 @@
 }
 
 /*
- * shadcn-Variablen auf SquadVector-Token gemappt (Mapping laut
+ * shadcn-Variablen auf Goalgebra-Token gemappt (Mapping laut
  * DESIGN.md-Frontmatter). Die *-foreground-Begleiter sind Ableitungen aus
  * dem System (Text auf Flächen ist text-primary, auf Voll-Akzent Weiß).
  * Nicht gemappte shadcn-Variablen (accent, chart-*, sidebar-*)
  * existieren bewusst nicht: was das Mapping nicht abdeckt, ist
- * SquadVector-Erweiterung über die eigenen Token.
+ * Goalgebra-Erweiterung über die eigenen Token.
  */
 :root {
   --background: var(--color-floor);

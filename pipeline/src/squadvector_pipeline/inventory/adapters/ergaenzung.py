@@ -15,9 +15,10 @@ from collections.abc import Iterator
 
 import polars as pl
 
+from ...brand import BROWSER_INVENTORY_USER_AGENT
 from .base import CoverageUnit, FetchContext, InventoryError, SourceAdapter, log
 
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) SquadVector-Inventur"
+USER_AGENT = BROWSER_INVENTORY_USER_AGENT
 
 # Representative sample requests (Dortmund as stadium city, one past matchday)
 GEOCODING_URL = (

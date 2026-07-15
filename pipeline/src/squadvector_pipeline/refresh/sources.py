@@ -21,6 +21,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..brand import PIPELINE_USER_AGENT
 from ..inventory.throttle import Throttle
 
 log = logging.getLogger("squadvector.refresh")
@@ -255,7 +256,7 @@ class TransfermarktRegisterRefreshSource(RefreshSource):
     @staticmethod
     def _head_last_modified(url: str) -> str | None:
         request = urllib.request.Request(
-            url, method="HEAD", headers={"User-Agent": "SquadVector-Pipeline"}
+            url, method="HEAD", headers={"User-Agent": PIPELINE_USER_AGENT}
         )
         log.info("Refresh transfermarkt-register: HEAD %s", url)
         with urllib.request.urlopen(request, timeout=60) as resp:

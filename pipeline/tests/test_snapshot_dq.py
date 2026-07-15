@@ -18,6 +18,7 @@ from snapshot_fixtures import (
     MATCH_STATS_SECTION_YAML,
     PLAYER_STATS_SECTION_YAML,
     SOFASCORE_SECTION_YAML,
+    STATISTIK_KATEGORIEN_SECTION_YAML,
     seed_mapping_raw,
 )
 
@@ -50,6 +51,7 @@ def _write_domain(cfg_dir, dq) -> None:
         + MAPPING_SECTION_YAML
         + COMPETITIONS_SECTION_YAML
         + MATCH_STATS_SECTION_YAML
+        + STATISTIK_KATEGORIEN_SECTION_YAML
         + GAME_EVENTS_SECTION_YAML
         + SOFASCORE_SECTION_YAML
         + PLAYER_STATS_SECTION_YAML

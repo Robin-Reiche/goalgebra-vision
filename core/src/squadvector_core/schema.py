@@ -20,8 +20,10 @@ from typing import Any
 # 10.2 hebt sie von 1 auf 2 (neue Tabellen stats.player_match_stats,
 # stats.player_match_rating_ref, ml-Feature-Views). Story 10.3 hebt sie auf 3
 # (neue Tabellen stats.game_shot, stats.momentum_calibration; additive Spalten
-# stats.game_event.tor_art, stats.game_momentum.datenbasis).
-SNAPSHOT_SCHEMA_VERSION = 3
+# stats.game_event.tor_art, stats.game_momentum.datenbasis). Story 10.4 hebt sie
+# auf 4 (neue Tabelle stats.match_stats_kategorie mit den vollen Team-Kategorien;
+# additive meta.parameters statistik_kategorien und bild_templates).
+SNAPSHOT_SCHEMA_VERSION = 4
 
 # Aelteste noch bediente Schema-Version. Ein Snapshot in
 # [MIN_SUPPORTED_SCHEMA_VERSION, SNAPSHOT_SCHEMA_VERSION] gilt als kompatibel:

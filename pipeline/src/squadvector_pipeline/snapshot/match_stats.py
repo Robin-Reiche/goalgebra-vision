@@ -484,6 +484,134 @@ def validate_match_stats_config(domain: dict[str, Any]) -> dict[str, Any]:
     return section
 
 
+def validate_statistik_kategorien_config(domain: dict[str, Any]) -> list[dict[str, Any]]:
+    """Validiert statistik_kategorien und liefert den normierten Katalog (AR-13).
+
+    Der Katalog speist die Lang-Tabelle stats.match_stats_kategorie und traegt
+    je Kategorie ihre Anzeige-Gruppe plus Reihenfolge. Rueckgabe ist eine Liste
+    in Config-Reihenfolge mit aufgeloester gruppe_reihenfolge und globaler
+    reihenfolge, so wie parse_statistik_kategorie_rows und der Build sie
+    brauchen. NULL heisst unbekannt: fehlt der Abschnitt, ist das ein
+    Config-Fehler (kein stiller Leer-Fall), damit ein Tippfehler nicht die
+    volle Statistik verschwinden laesst.
+    """
+
+    def _fail(message: str) -> SnapshotError:
+        return SnapshotError(f"configs/domain.yaml: {message}")
+
+    section = domain.get("statistik_kategorien")
+    if not isinstance(section, dict):
+        raise _fail("Abschnitt 'statistik_kategorien' fehlt oder ist kein Mapping.")
+    unknown = sorted(str(k) for k in section if k not in ("gruppen", "kategorien"))
+    if unknown:
+        raise _fail(
+            f"statistik_kategorien.{unknown[0]} ist unbekannt. "
+            "Erlaubt: gruppen, kategorien."
+        )
+    gruppen = section.get("gruppen")
+    if (
+        not isinstance(gruppen, list)
+        or not gruppen
+        or not all(isinstance(g, str) and g.strip() for g in gruppen)
+    ):
+        raise _fail(
+            "statistik_kategorien.gruppen muss eine nicht-leere Liste von "
+            "Gruppen-Namen (Strings) sein."
+        )
+    if len(set(gruppen)) != len(gruppen):
+        raise _fail("statistik_kategorien.gruppen enthaelt doppelte Gruppen-Namen.")
+    gruppe_index = {name: index for index, name in enumerate(gruppen)}
+    kategorien = section.get("kategorien")
+    if not isinstance(kategorien, list) or not kategorien:
+        raise _fail(
+            "statistik_kategorien.kategorien muss eine nicht-leere Liste von "
+            "Kategorie-Eintraegen sein."
+        )
+    katalog: list[dict[str, Any]] = []
+    gesehene_keys: set[str] = set()
+    for index, eintrag in enumerate(kategorien):
+        context = f"statistik_kategorien.kategorien[{index}]"
+        if not isinstance(eintrag, dict):
+            raise _fail(f"{context}: erwartet ein Mapping (key, name, gruppe, ganzzahl).")
+        unknown = sorted(
+            str(k) for k in eintrag if k not in ("key", "name", "gruppe", "ganzzahl", "einheit")
+        )
+        if unknown:
+            raise _fail(
+                f"{context}.{unknown[0]} ist unbekannt. "
+                "Erlaubt: key, name, gruppe, ganzzahl, einheit."
+            )
+        key = eintrag.get("key")
+        if not isinstance(key, str) or not key.strip():
+            raise _fail(f"{context}.key muss ein nicht-leerer Sofascore-Key sein.")
+        if key in gesehene_keys:
+            raise _fail(f"{context}.key '{key}' ist doppelt — jeder Key genau einmal.")
+        gesehene_keys.add(key)
+        name = eintrag.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise _fail(f"{context}.name muss ein nicht-leerer deutscher Stamm sein.")
+        gruppe = eintrag.get("gruppe")
+        if gruppe not in gruppe_index:
+            raise _fail(
+                f"{context}.gruppe '{gruppe}' ist keine der in "
+                f"statistik_kategorien.gruppen gelisteten Gruppen."
+            )
+        ganzzahl = eintrag.get("ganzzahl")
+        if not isinstance(ganzzahl, bool):
+            raise _fail(f"{context}.ganzzahl muss true oder false sein.")
+        einheit = eintrag.get("einheit")
+        if einheit is not None and (not isinstance(einheit, str) or not einheit.strip()):
+            raise _fail(f"{context}.einheit muss ein nicht-leerer String sein (oder fehlen).")
+        katalog.append(
+            {
+                "key": key,
+                "name": name,
+                "gruppe": gruppe,
+                "gruppe_reihenfolge": gruppe_index[gruppe],
+                "einheit": einheit,
+                "ganzzahl": ganzzahl,
+                "reihenfolge": index,
+            }
+        )
+    return katalog
+
+
+def validate_bild_templates_config(domain: dict[str, Any]) -> dict[str, Any]:
+    """Validiert bild_templates (Hotlink-Vorlagen fuer Foto/Wappen, AR-12).
+
+    Die Vorlagen stehen genau einmal in der Config, kein Bild-Host im
+    Frontend. {id} ist Pflicht (die Quell-ID), beim Wappen zusaetzlich
+    {groesse}. aktiv schaltet beide Hotlinks ab (Degradation auf Fallback).
+    """
+
+    def _fail(message: str) -> SnapshotError:
+        return SnapshotError(f"configs/domain.yaml: {message}")
+
+    section = domain.get("bild_templates")
+    if not isinstance(section, dict):
+        raise _fail("Abschnitt 'bild_templates' fehlt oder ist kein Mapping.")
+    unknown = sorted(str(k) for k in section if k not in ("aktiv", "spielerfoto", "wappen"))
+    if unknown:
+        raise _fail(
+            f"bild_templates.{unknown[0]} ist unbekannt. "
+            "Erlaubt: aktiv, spielerfoto, wappen."
+        )
+    aktiv = section.get("aktiv")
+    if not isinstance(aktiv, bool):
+        raise _fail("bild_templates.aktiv muss true oder false sein.")
+    for feld, pflicht in (("spielerfoto", ("{id}",)), ("wappen", ("{id}", "{groesse}"))):
+        wert = section.get(feld)
+        if not isinstance(wert, str) or not wert.strip():
+            raise _fail(f"bild_templates.{feld} muss eine nicht-leere URL-Vorlage sein.")
+        fehlend = [platzhalter for platzhalter in pflicht if platzhalter not in wert]
+        if fehlend:
+            raise _fail(
+                f"bild_templates.{feld} muss die Platzhalter {', '.join(pflicht)} "
+                f"enthalten (fehlt: {', '.join(fehlend)})."
+            )
+    return section
+
+
 def load_teamname_replacements(path: Path) -> dict[str, str]:
     """Laedt configs/teamname_replacements.json (Quell-Name -> kanonischer Name).
 
@@ -604,6 +732,15 @@ def _begrenzt(wert: float | int | None, stem: str) -> float | int | None:
         and grenzen is not None
         and not grenzen[0] <= wert <= grenzen[1]
     ):
+        return None
+    return wert
+
+
+def _begrenzt_bereich(
+    wert: float | int | None, minimum: float, maximum: float
+) -> float | int | None:
+    """Wert gegen ein explizites Intervall pruefen; ausserhalb -> NULL (nie 0)."""
+    if wert is not None and not minimum <= wert <= maximum:
         return None
     return wert
 
@@ -948,6 +1085,98 @@ def parse_statistics_rows(payload: Any, game_id: int) -> list[list[Any]]:
     return rows
 
 
+# Anzahl Spalten der Lang-Tabelle stats.match_stats_kategorie (siehe DDL in
+# run_match_stats_step): eine Zeile je (game_id, periode, Kategorie).
+KATEGORIE_SPALTEN = 12
+
+# Zusaetzliche Wertebereichs-Grenzen der Lang-Tabelle je Sofascore-Key. Alle
+# Prozent-Kategorien (einheit "%") werden generisch auf 0..100 begrenzt, xG auf
+# 0..20; ausserhalb liegende Werte werden NULL (unbekannt), nie 0.
+_KATEGORIE_XG_KEY = "expectedGoals"
+
+
+def parse_statistik_kategorie_rows(
+    payload: Any, game_id: int, katalog: list[dict[str, Any]]
+) -> list[list[Any]]:
+    """stats.match_stats_kategorie-Zeilen (Lang-Tabelle) aus einer statistics-Antwort.
+
+    Der Katalog (validate_statistik_kategorien_config) legt Auswahl, Anzeige-
+    Gruppe und Reihenfolge fest; die Payload-Struktur ist dieselbe wie bei
+    parse_statistics_rows (statistics[] mit period und groups[].statisticsItems[]).
+    Der erste Wert je Key ueber alle Gruppen gewinnt (Sofascore fuehrt manche
+    Keys mehrfach). Fehlende Kategorien und Perioden bleiben weg, nie 0 (AR-17);
+    Kategorien, die die Quelle nur als Gesamtwert fuehrt, tauchen nur unter der
+    Periode gesamt auf (keine tote Halbzeit-Option). Zeilenlayout passend zur
+    DDL: game_id, periode, gruppe, gruppe_reihenfolge, kategorie, label,
+    einheit, ganzzahl, reihenfolge, heim, auswaerts, quelle.
+    """
+    if not katalog:
+        return []
+    keys = {eintrag["key"]: eintrag for eintrag in katalog}
+    rows: list[list[Any]] = []
+    gesehene_perioden: set[str] = set()
+    for period_block in payload.get("statistics", []):
+        if not isinstance(period_block, dict):
+            continue
+        periode = PERIODEN.get(period_block.get("period"))
+        if periode is None or periode in gesehene_perioden:
+            continue
+        groups = period_block.get("groups")
+        if not isinstance(groups, list):
+            continue
+        werte: dict[str, tuple[Any, Any]] = {}
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            items = group.get("statisticsItems")
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                eintrag = keys.get(item.get("key"))
+                if eintrag is None or eintrag["key"] in werte:
+                    # Erster Treffer je Kategorie gewinnt (doppelte Keys ueber
+                    # Gruppen hinweg ueberschreiben nichts).
+                    continue
+                caster = _as_count if eintrag["ganzzahl"] else _as_number
+                heim = caster(item.get("homeValue"))
+                auswaerts = caster(item.get("awayValue"))
+                if eintrag.get("einheit") == "%":
+                    heim = _begrenzt_bereich(heim, 0.0, 100.0)
+                    auswaerts = _begrenzt_bereich(auswaerts, 0.0, 100.0)
+                elif eintrag["key"] == _KATEGORIE_XG_KEY:
+                    heim = _begrenzt_bereich(heim, 0.0, 20.0)
+                    auswaerts = _begrenzt_bereich(auswaerts, 0.0, 20.0)
+                if heim is not None or auswaerts is not None:
+                    werte[eintrag["key"]] = (heim, auswaerts)
+        if not werte:
+            continue  # Periode ohne einen einzigen Katalog-Wert: keine Zeile
+        gesehene_perioden.add(periode)
+        for eintrag in katalog:
+            paar = werte.get(eintrag["key"])
+            if paar is None:
+                continue  # Kategorie fehlt in dieser Periode: keine Zeile, nie 0
+            heim, auswaerts = paar
+            rows.append(
+                [
+                    game_id,
+                    periode,
+                    eintrag["gruppe"],
+                    eintrag["gruppe_reihenfolge"],
+                    eintrag["key"],
+                    eintrag["name"],
+                    eintrag["einheit"],
+                    eintrag["ganzzahl"],
+                    eintrag["reihenfolge"],
+                    heim,
+                    auswaerts,
+                    QUELLE,
+                ]
+            )
+    return rows
+
+
 # Vertragliche Vorgaben, falls ein Aufrufer die sofascore-Sektion nicht
 # durchreicht (direkte Step-Aufrufe in Tests). Der Build reicht immer die
 # validierten Werte aus configs/domain.yaml durch (AR-13).
@@ -1180,6 +1409,7 @@ def run_match_stats_step(
     replacements: dict[str, str],
     *,
     config: dict[str, Any],
+    statistik_kategorien: list[dict[str, Any]] | None = None,
     sofascore: dict[str, Any] | None = None,
     strip_fields: dict[str, list[str]] | None = None,
     resolver: EventResolver | None = None,
@@ -1235,6 +1465,19 @@ def run_match_stats_step(
             "xg_heim DOUBLE, xg_auswaerts DOUBLE, "
             "xg_quelle VARCHAR, quelle VARCHAR)"
         )
+        # Lang-Tabelle der vollen Team-Kategorien (Story 10.4): eine Zeile je
+        # (game_id, periode, Kategorie), gruppiert und geordnet ueber die
+        # Config (statistik_kategorien). Die schmale stats.match_stats bleibt
+        # unveraendert (Kern-Kategorien, DQ, Backward-compat); diese Tabelle
+        # traegt zusaetzlich alle geparsten Kategorien mit Anzeige-Gruppe.
+        con.execute(
+            "CREATE TABLE stats.match_stats_kategorie ("
+            "game_id BIGINT, periode VARCHAR, "
+            "gruppe VARCHAR, gruppe_reihenfolge INTEGER, "
+            "kategorie VARCHAR, label VARCHAR, einheit VARCHAR, "
+            "ganzzahl BOOLEAN, reihenfolge INTEGER, "
+            "heim DOUBLE, auswaerts DOUBLE, quelle VARCHAR)"
+        )
         # Zielmenge (Datenparitaet 2026-07-13): ALLE beendeten Spiele,
         # juengste zuerst — kickoff_utc ist kein Filter mehr, gematchte
         # Spiele ohne Anstosszeit bekommen sie per Backfill nachgetragen.
@@ -1250,6 +1493,7 @@ def run_match_stats_step(
             "spiele_kandidaten": len(raw_games),
             "spiele_mit_statistik": 0,
             "zeilen": 0,
+            "kategorie_zeilen": 0,
             "requests": 0,
             "cache_treffer": 0,
             "unzuordenbar": 0,
@@ -1353,6 +1597,7 @@ def run_match_stats_step(
         events_payloads: dict[tuple[int, int, int], Any] = {}
         kickoff_backfills: dict[int, tuple[str, int]] = {}
         rows: list[list[Any]] = []
+        kategorie_rows: list[list[Any]] = []
         geschriebene_spiele: set[int] = set()
         letztes_spiel: int | None = None
 
@@ -1473,6 +1718,14 @@ def run_match_stats_step(
                     summary["quell_fehler"] += 1
                     continue
                 game_rows = parse_statistics_rows(payload, game.game_id)
+                # Volle Kategorien in die Lang-Tabelle (Story 10.4), aus
+                # demselben Cache-Payload, ohne zusaetzlichen Request.
+                if statistik_kategorien:
+                    kategorie_rows.extend(
+                        parse_statistik_kategorie_rows(
+                            payload, game.game_id, statistik_kategorien
+                        )
+                    )
                 if game_rows:
                     rows.extend(game_rows)
                     geschriebene_spiele.add(game.game_id)
@@ -1496,6 +1749,9 @@ def run_match_stats_step(
             entwertet = geschriebene_spiele & resolver.kollidierte_spiele
             if entwertet:
                 rows = [row for row in rows if row[0] not in entwertet]
+                kategorie_rows = [
+                    row for row in kategorie_rows if row[0] not in entwertet
+                ]
                 summary["spiele_mit_statistik"] -= len(entwertet)
                 log.warning(
                     "Match-Stats: %d Spiel(e) verlieren ihre Statistik wieder, "
@@ -1513,7 +1769,14 @@ def run_match_stats_step(
             con.executemany(
                 f"INSERT INTO stats.match_stats VALUES ({placeholders})", rows
             )
+        if kategorie_rows:
+            kat_placeholders = ", ".join("?" for _ in range(KATEGORIE_SPALTEN))
+            con.executemany(
+                f"INSERT INTO stats.match_stats_kategorie VALUES ({kat_placeholders})",
+                kategorie_rows,
+            )
         summary["zeilen"] = len(rows)
+        summary["kategorie_zeilen"] = len(kategorie_rows)
         summary["kickoff_backfill"] = apply_kickoff_backfill(
             con, kickoff_backfills, "Match-Stats"
         )

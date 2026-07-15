@@ -79,9 +79,11 @@ from .match_stats import (
     fenster_kombinationen,
     load_teamname_replacements,
     run_match_stats_step,
+    validate_bild_templates_config,
     validate_cache_config,
     validate_match_stats_config,
     validate_sofascore_config,
+    validate_statistik_kategorien_config,
 )
 from .momentum_calibration import run_momentum_calibration_step
 from .player_stats import (
@@ -179,6 +181,11 @@ def load_domain_config() -> dict[str, Any]:
     validate_mapping_config(data)
     # Match-Statistiken (Story 2.3): Budget und Join-Schwelle, gleiche Haerte.
     validate_match_stats_config(data)
+    # Team-Statistik-Kategorien und Bild-Hotlink-Vorlagen (Story 10.4): der
+    # volle Kategorie-Katalog mit Gruppen und die Foto-/Wappen-URL-Vorlagen,
+    # gleiche Haerte (AR-13/AR-12).
+    validate_statistik_kategorien_config(data)
+    validate_bild_templates_config(data)
     # Event-Timeline und Momentum (Story 2.4): Budget bzw. Fenster/Gewichte/
     # Glaettung, gleiche Haerte.
     validate_game_events_config(data)
@@ -523,6 +530,10 @@ def _write_snapshot_db(
             mapping_json = json.dumps(domain["mapping"], ensure_ascii=False)
             competitions_json = json.dumps(domain["competitions"], ensure_ascii=False)
             match_stats_json = json.dumps(domain["match_stats"], ensure_ascii=False)
+            statistik_kategorien_json = json.dumps(
+                domain["statistik_kategorien"], ensure_ascii=False
+            )
+            bild_templates_json = json.dumps(domain["bild_templates"], ensure_ascii=False)
             game_events_json = json.dumps(domain["game_events"], ensure_ascii=False)
             momentum_json = json.dumps(domain["momentum"], ensure_ascii=False)
             sofascore_json = json.dumps(domain["sofascore"], ensure_ascii=False)
@@ -535,9 +546,9 @@ def _write_snapshot_db(
         except (TypeError, ValueError) as exc:
             raise SnapshotError(
                 f"configs/domain.yaml: dq-/mapping-/competitions-/match_stats-/"
-                f"game_events-/momentum-/sofascore-/cache-/positionsgruppen-/"
-                f"pools-/spalten_klassen-/rating-/feature_views-Sektion nicht "
-                f"JSON-serialisierbar: {exc}"
+                f"statistik_kategorien-/bild_templates-/game_events-/momentum-/"
+                f"sofascore-/cache-/positionsgruppen-/pools-/spalten_klassen-/"
+                f"rating-/feature_views-Sektion nicht JSON-serialisierbar: {exc}"
             ) from exc
         con.executemany(
             "INSERT INTO meta.parameters (key, value_json) VALUES (?, ?)",
@@ -552,6 +563,10 @@ def _write_snapshot_db(
                 ["competitions", competitions_json],
                 # Statistik-Budget und Join-Schwelle (Story 2.3, AR-13).
                 ["match_stats", match_stats_json],
+                # Voller Team-Kategorie-Katalog mit Gruppen und die Bild-
+                # Hotlink-Vorlagen (Foto/Wappen, Story 10.4, AR-13/AR-12).
+                ["statistik_kategorien", statistik_kategorien_json],
+                ["bild_templates", bild_templates_json],
                 # Event-Budget und Momentum-Parameter (Story 2.4, AR-13).
                 ["game_events", game_events_json],
                 ["momentum", momentum_json],
@@ -826,6 +841,12 @@ def _entferne_kollidierte_stats(db_path: Path, resolver: EventResolver) -> int:
         loeschungen = (
             (f"DELETE FROM stats.match_stats WHERE game_id IN ({platzhalter})",
              list(kollidiert)),
+            # Volle Team-Kategorien (Story 10.4) stammen ebenfalls nur aus
+            # Sofascore und muessen mit der schmalen Tabelle verschwinden, sonst
+            # bliebe die Statistik eines fremden Events ueber den Lang-Pfad
+            # sichtbar (die API bevorzugt die Lang-Tabelle).
+            (f"DELETE FROM stats.match_stats_kategorie "
+             f"WHERE game_id IN ({platzhalter})", list(kollidiert)),
             (f"DELETE FROM stats.game_event WHERE quelle = 'sofascore' "
              f"AND game_id IN ({platzhalter})", list(kollidiert)),
             (f"DELETE FROM stats.game_momentum WHERE quelle = 'sofascore' "
@@ -989,6 +1010,7 @@ def build_snapshot(
             data_dir,
             replacements,
             config=domain["match_stats"],
+            statistik_kategorien=validate_statistik_kategorien_config(domain),
             sofascore=domain["sofascore"],
             strip_fields=strip_fields,
             resolver=resolver,
@@ -1205,6 +1227,8 @@ def build_snapshot(
                 "mapping": domain["mapping"],
                 "competitions": domain["competitions"],
                 "match_stats": domain["match_stats"],
+                "statistik_kategorien": domain["statistik_kategorien"],
+                "bild_templates": domain["bild_templates"],
                 "game_events": domain["game_events"],
                 "momentum": domain["momentum"],
                 "sofascore": domain["sofascore"],

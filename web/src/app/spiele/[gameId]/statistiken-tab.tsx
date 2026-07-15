@@ -21,18 +21,6 @@ const PERIODEN_LABELS: Record<StatsPeriodeName, string> = {
   "2hz": "2. Halbzeit",
 };
 
-/** Anzeige-Zusätze je Kategorie: Einheit und feste Nachkommastellen,
- * getippt gegen die generierte Kategorie-Union (kein freier String). */
-const KATEGORIE_FORMAT: Partial<
-  Record<
-    StatsKategorie["kategorie"],
-    { einheit?: string; nachkommastellen?: number }
-  >
-> = {
-  ballbesitz_pct: { einheit: "%" },
-  xg: { nachkommastellen: 2 },
-};
-
 /**
  * Perioden-Filter-Chips nach dem status-filter.tsx-Muster (aria-pressed,
  * rounded-full, sofort wirksam), aber Einfachauswahl: genau eine Periode
@@ -78,16 +66,35 @@ function PeriodenFilter({
 }
 
 function alsBalkenKategorie(kategorie: StatsKategorie): BalkenKategorie {
-  const format = KATEGORIE_FORMAT[kategorie.kategorie] ?? {};
   return {
     key: kategorie.kategorie,
     label: kategorie.label,
     heim: kategorie.heim ?? null,
     auswaerts: kategorie.auswaerts ?? null,
-    einheit: format.einheit,
-    nachkommastellen: format.nachkommastellen,
+    // Einheit und Nachkommastellen kommen seit Story 10.4 aus der API
+    // (meta.parameters-getrieben), nicht mehr aus einer Frontend-Konstante.
+    einheit: kategorie.einheit ?? undefined,
+    nachkommastellen: kategorie.nachkommastellen ?? undefined,
     quelle: kategorie.quelle,
   };
+}
+
+/** Kategorien einer Periode in ihre benannten Gruppen bündeln, in der von der
+ * API gelieferten Reihenfolge (Story 10.4). Nur vorhandene Kategorien landen
+ * hier, keine mit 0 — leere Gruppen entstehen gar nicht erst. */
+function gruppiere(
+  kategorien: StatsKategorie[]
+): { gruppe: string; kategorien: StatsKategorie[] }[] {
+  const gruppen: { gruppe: string; kategorien: StatsKategorie[] }[] = [];
+  for (const kategorie of kategorien) {
+    let eintrag = gruppen.find((g) => g.gruppe === kategorie.gruppe);
+    if (!eintrag) {
+      eintrag = { gruppe: kategorie.gruppe, kategorien: [] };
+      gruppen.push(eintrag);
+    }
+    eintrag.kategorien.push(kategorie);
+  }
+  return gruppen;
 }
 
 /**
@@ -131,10 +138,13 @@ export function StatistikenTab({ data }: { data: GameDetailData }) {
     perioden.find((periode) => periode.periode === auswahl) ?? perioden[0];
   const heimName = data.spiel.home_name ?? "Heim";
   const auswaertsName = data.spiel.away_name ?? "Auswärts";
-  const xg = aktiv.kategorien.find((kategorie) => kategorie.kategorie === "xg");
-  const quellen = [
-    ...new Set(aktiv.kategorien.map((kategorie) => kategorie.quelle)),
-  ];
+  // xG-Reihe: neuer Snapshot führt den Sofascore-Key expectedGoals, der
+  // Alt-Snapshot-Fallback den Stamm "xg" — beide Kennungen zulassen.
+  const xg = aktiv.kategorien.find(
+    (kategorie) =>
+      kategorie.kategorie === "expectedGoals" || kategorie.kategorie === "xg"
+  );
+  const gruppen = gruppiere(aktiv.kategorien);
 
   return (
     <section aria-label="Match-Statistiken" className="flex flex-col gap-s6">
@@ -143,14 +153,28 @@ export function StatistikenTab({ data }: { data: GameDetailData }) {
         auswahl={aktiv.periode}
         onWechsel={setAuswahl}
       />
-      <BalkenVergleich
-        heimName={heimName}
-        auswaertsName={auswaertsName}
-        kategorien={aktiv.kategorien.map(alsBalkenKategorie)}
-        ariaLabel={`Statistik-Gegenüberstellung ${heimName} gegen ${auswaertsName}, ${PERIODEN_LABELS[aktiv.periode]}`}
-        datenbasis={`Match-Statistiken (${PERIODEN_LABELS[aktiv.periode]}) aus dem aktiven Snapshot`}
-        quelle={quellen.join(", ")}
-      />
+      {/* Kategorien in benannten Gruppen statt einer langen Liste (Story 10.4):
+          je Gruppe eine eigene Balken-Gegenüberstellung mit Überschrift, in
+          der von der API gelieferten Reihenfolge. Nur vorhandene Kategorien
+          werden gerendert, keine mit 0. */}
+      {gruppen.map((gruppe) => {
+        const quellen = [
+          ...new Set(gruppe.kategorien.map((kategorie) => kategorie.quelle)),
+        ];
+        return (
+          <div key={gruppe.gruppe} className="flex flex-col gap-s3">
+            <h3 className="text-heading-panel">{gruppe.gruppe}</h3>
+            <BalkenVergleich
+              heimName={heimName}
+              auswaertsName={auswaertsName}
+              kategorien={gruppe.kategorien.map(alsBalkenKategorie)}
+              ariaLabel={`${gruppe.gruppe}: Gegenüberstellung ${heimName} gegen ${auswaertsName}, ${PERIODEN_LABELS[aktiv.periode]}`}
+              datenbasis={`Match-Statistiken (${PERIODEN_LABELS[aktiv.periode]}, ${gruppe.gruppe}) aus dem aktiven Snapshot`}
+              quelle={quellen.join(", ")}
+            />
+          </div>
+        );
+      })}
       {xg ? (
         <p className="text-meta text-text-muted">
           xG-Quelle: {xg.quelle}. xG-Werte stammen immer aus genau einer

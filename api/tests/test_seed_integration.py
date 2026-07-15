@@ -423,7 +423,7 @@ def test_alt_seed_v1_bleibt_unter_gebumpter_schema_version_bedienbar(seed_data_d
         SNAPSHOT_SCHEMA_VERSION,
     )
 
-    assert SNAPSHOT_SCHEMA_VERSION == 3
+    assert SNAPSHOT_SCHEMA_VERSION == 4
     assert MIN_SUPPORTED_SCHEMA_VERSION <= 1 <= SNAPSHOT_SCHEMA_VERSION
     # Der Seed selbst traegt weiterhin Schema-Version 1 (kein Neu-Build).
     seed_dir = next(p for p in default_seed_dir().iterdir() if p.is_dir())

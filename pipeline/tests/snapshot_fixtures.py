@@ -166,12 +166,46 @@ feature_views:
     - endstand
 """
 
+# Team-Statistik-Kategorien und Bild-Hotlink-Vorlagen (Story 10.4): der Build
+# validiert den Kategorie-Katalog mit Gruppen und die Foto-/Wappen-Vorlagen.
+STATISTIK_KATEGORIEN_SECTION_YAML = """\
+statistik_kategorien:
+  gruppen: [Spielübersicht, Schüsse]
+  kategorien:
+    - {key: ballPossession, name: Ballbesitz, gruppe: Spielübersicht, ganzzahl: true, einheit: "%"}
+    - {key: expectedGoals, name: Expected Goals (xG), gruppe: Spielübersicht, ganzzahl: false}
+    - {key: totalShotsOnGoal, name: Torschüsse, gruppe: Spielübersicht, ganzzahl: true}
+    - {key: shotsOnGoal, name: Schüsse aufs Tor, gruppe: Schüsse, ganzzahl: true}
+    - {key: cornerKicks, name: Ecken, gruppe: Spielübersicht, ganzzahl: true}
+    - {key: fouls, name: Fouls, gruppe: Spielübersicht, ganzzahl: true}
+bild_templates:
+  aktiv: true
+  spielerfoto: "https://api.sofascore.com/api/v1/player/{id}/image"
+  wappen: "https://tmssl.akamaized.net/images/wappen/{groesse}/{id}.png"
+"""
+
 # Validierte match_stats-Sektion als dict (fuer direkte Step-Tests).
 MATCH_STATS_CONFIG = {
     "request_budget": 40,
     "fuzzy_threshold": 0.80,
     "tournaments": {"L1": 35, "GB1": 17},
 }
+
+# Validierter Kategorie-Katalog als Liste (fuer direkte run_match_stats-Tests).
+STATISTIK_KATEGORIEN_CONFIG = [
+    {"key": "ballPossession", "name": "Ballbesitz", "gruppe": "Spielübersicht",
+     "gruppe_reihenfolge": 0, "einheit": "%", "ganzzahl": True, "reihenfolge": 0},
+    {"key": "expectedGoals", "name": "Expected Goals (xG)", "gruppe": "Spielübersicht",
+     "gruppe_reihenfolge": 0, "einheit": None, "ganzzahl": False, "reihenfolge": 1},
+    {"key": "totalShotsOnGoal", "name": "Torschüsse", "gruppe": "Spielübersicht",
+     "gruppe_reihenfolge": 0, "einheit": None, "ganzzahl": True, "reihenfolge": 2},
+    {"key": "shotsOnGoal", "name": "Schüsse aufs Tor", "gruppe": "Schüsse",
+     "gruppe_reihenfolge": 1, "einheit": None, "ganzzahl": True, "reihenfolge": 3},
+    {"key": "cornerKicks", "name": "Ecken", "gruppe": "Spielübersicht",
+     "gruppe_reihenfolge": 0, "einheit": None, "ganzzahl": True, "reihenfolge": 4},
+    {"key": "fouls", "name": "Fouls", "gruppe": "Spielübersicht",
+     "gruppe_reihenfolge": 0, "einheit": None, "ganzzahl": True, "reihenfolge": 5},
+]
 
 # Validierte sofascore-Sektion als dict (fuer direkte Step-/Backfill-Tests).
 SOFASCORE_CONFIG = {
@@ -250,6 +284,7 @@ def domain_yaml(
     mapping_section: str = MAPPING_SECTION_YAML,
     competitions_section: str = COMPETITIONS_SECTION_YAML,
     match_stats_section: str = MATCH_STATS_SECTION_YAML,
+    statistik_kategorien_section: str = STATISTIK_KATEGORIEN_SECTION_YAML,
     game_events_section: str = GAME_EVENTS_SECTION_YAML,
     sofascore_section: str = SOFASCORE_SECTION_YAML,
     player_stats_section: str = PLAYER_STATS_SECTION_YAML,
@@ -269,6 +304,7 @@ def domain_yaml(
         + mapping_section
         + competitions_section
         + match_stats_section
+        + statistik_kategorien_section
         + game_events_section
         + sofascore_section
         + player_stats_section

@@ -24,8 +24,11 @@ from squadvector_pipeline.snapshot.match_stats import (
     load_teamname_replacements,
     match_event,
     parse_statistics_rows,
+    parse_statistik_kategorie_rows,
     run_match_stats_step,
+    validate_bild_templates_config,
     validate_match_stats_config,
+    validate_statistik_kategorien_config,
 )
 from squadvector_pipeline.snapshot.zuordnung import EventResolver
 
@@ -978,3 +981,191 @@ def test_validate_sofascore_fenster_ohne_tournaments_ist_fehler():
     }
     with pytest.raises(SnapshotError, match="tournaments ist leer"):
         validate_sofascore_config(domain)
+
+
+# --- Story 10.4: volle Team-Kategorien (Lang-Tabelle) und Bild-Vorlagen ------
+
+KATALOG_DOMAIN = {
+    "statistik_kategorien": {
+        "gruppen": ["Spielübersicht", "Schüsse"],
+        "kategorien": [
+            {"key": "ballPossession", "name": "Ballbesitz",
+             "gruppe": "Spielübersicht", "ganzzahl": True, "einheit": "%"},
+            {"key": "expectedGoals", "name": "xG",
+             "gruppe": "Spielübersicht", "ganzzahl": False},
+            {"key": "shotsOnGoal", "name": "Schüsse aufs Tor",
+             "gruppe": "Schüsse", "ganzzahl": True},
+            # Gesamt-only-Kategorie (die Quelle fuehrt sie nur in ALL).
+            {"key": "touchesInOppBox", "name": "Ballkontakte Strafraum",
+             "gruppe": "Spielübersicht", "ganzzahl": True},
+        ],
+    }
+}
+KATALOG = validate_statistik_kategorien_config(KATALOG_DOMAIN)
+
+
+def _kat_rows(db_path):
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        return con.execute(
+            "SELECT game_id, periode, gruppe, gruppe_reihenfolge, kategorie, "
+            "label, einheit, ganzzahl, reihenfolge, heim, auswaerts, quelle "
+            "FROM stats.match_stats_kategorie "
+            "ORDER BY game_id, periode, gruppe_reihenfolge, reihenfolge"
+        ).fetchall()
+    finally:
+        con.close()
+
+
+def test_kategorie_parse_volle_kategorien_und_gruppen():
+    """Volle Kategorien je Periode in Config-Reihenfolge und Gruppe; die nur
+    als Gesamtwert vorliegende Kategorie taucht nur unter gesamt auf."""
+    payload = {
+        "statistics": [
+            _period(
+                "ALL",
+                [
+                    _item("ballPossession", 55, 45),
+                    _item("expectedGoals", 0.98, 1.37),
+                    _item("shotsOnGoal", 5, 6),
+                    _item("touchesInOppBox", 20, 8),
+                ],
+            ),
+            _period("1ST", [_item("ballPossession", 60, 40), _item("shotsOnGoal", 3, 2)]),
+        ]
+    }
+    rows = parse_statistik_kategorie_rows(payload, 7, KATALOG)
+    per_gesamt = [r for r in rows if r[1] == "gesamt"]
+    per_1hz = [r for r in rows if r[1] == "1hz"]
+    # gesamt traegt alle vier in Config-Reihenfolge, 1hz nur die zwei
+    # vorhandenen (nie 0).
+    assert [r[4] for r in per_gesamt] == [
+        "ballPossession", "expectedGoals", "shotsOnGoal", "touchesInOppBox",
+    ]
+    assert [r[4] for r in per_1hz] == ["ballPossession", "shotsOnGoal"]
+    # Gesamt-only: touchesInOppBox nie in einer Halbzeit.
+    assert not any(r[4] == "touchesInOppBox" and r[1] != "gesamt" for r in rows)
+    # Gruppe, Reihenfolge, Einheit und heim/auswaerts der ersten Zeile.
+    bp = per_gesamt[0]
+    assert (bp[2], bp[3], bp[6], bp[9], bp[10], bp[11]) == (
+        "Spielübersicht", 0, "%", 55, 45, "sofascore",
+    )
+
+
+def test_kategorie_parse_fehlende_kategorie_ohne_zeile():
+    """Eine im Payload fehlende Kategorie erzeugt keine Zeile (NULL, nie 0)."""
+    payload = {"statistics": [_period("ALL", [_item("shotsOnGoal", 4, 2)])]}
+    rows = parse_statistik_kategorie_rows(payload, 7, KATALOG)
+    keys = {r[4] for r in rows}
+    assert keys == {"shotsOnGoal"}  # ballPossession/xG/touches fehlen -> keine Zeile
+
+
+def test_kategorie_parse_prozent_ausserhalb_wird_null():
+    """Ein Prozentwert ausserhalb 0..100 wird NULL (unbekannt), nie geklemmt."""
+    payload = {
+        "statistics": [_period("ALL", [_item("ballPossession", 155, 45)])]
+    }
+    rows = parse_statistik_kategorie_rows(payload, 7, KATALOG)
+    bp = next(r for r in rows if r[4] == "ballPossession")
+    assert (bp[9], bp[10]) == (None, 45)  # heim NULL, auswaerts bleibt
+
+
+def test_run_schreibt_lang_tabelle_mit_katalog(tmp_path):
+    """run_match_stats_step fuellt stats.match_stats_kategorie aus demselben
+    Payload wie die schmale Tabelle, ohne zusaetzlichen Request."""
+    db = _staging_db(tmp_path, [GAME])
+    fetcher = _happy_fetcher()
+    summary = _run(db, tmp_path / "data", fetcher)  # ohne Katalog
+    assert summary["kategorie_zeilen"] == 0  # kein Katalog -> Tabelle leer
+    # Mit Katalog: dieselben drei Perioden, jede mit den vorhandenen Kategorien.
+    db2 = _staging_db(tmp_path / "z", [GAME])
+    fetcher2 = _happy_fetcher()
+    summary2 = run_match_stats_step(
+        db2, tmp_path / "z" / "data", {},
+        config=CONFIG, statistik_kategorien=KATALOG,
+        fetch_json=fetcher2, throttle=Throttle(0),
+    )
+    assert summary2["kategorie_zeilen"] > 0
+    rows = _kat_rows(db2)
+    perioden = {r[1] for r in rows}
+    assert perioden == {"gesamt", "1hz", "2hz"}
+    # ballPossession und shotsOnGoal liegen in allen drei Perioden vor.
+    bp = [r for r in rows if r[4] == "ballPossession"]
+    assert {r[1] for r in bp} == {"gesamt", "1hz", "2hz"}
+
+
+def test_validate_statistik_kategorien_normiert_reihenfolge():
+    """Der Validator liefert den Katalog in Config-Reihenfolge mit aufgeloester
+    gruppe_reihenfolge und globaler reihenfolge."""
+    assert [e["key"] for e in KATALOG][:2] == ["ballPossession", "expectedGoals"]
+    assert KATALOG[0]["gruppe_reihenfolge"] == 0
+    assert KATALOG[2]["gruppe"] == "Schüsse" and KATALOG[2]["gruppe_reihenfolge"] == 1
+    assert [e["reihenfolge"] for e in KATALOG] == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "section, fehler",
+    [
+        ({"gruppen": [], "kategorien": []}, "gruppen muss eine nicht-leere"),
+        (
+            {"gruppen": ["A"], "kategorien": [
+                {"key": "x", "name": "X", "gruppe": "B", "ganzzahl": True}]},
+            "keine der in statistik_kategorien.gruppen",
+        ),
+        (
+            {"gruppen": ["A"], "kategorien": [
+                {"key": "x", "name": "X", "gruppe": "A", "ganzzahl": True},
+                {"key": "x", "name": "Y", "gruppe": "A", "ganzzahl": True}]},
+            "ist doppelt",
+        ),
+        (
+            {"gruppen": ["A"], "kategorien": [
+                {"key": "x", "name": "X", "gruppe": "A", "ganzzahl": "ja"}]},
+            "ganzzahl muss true oder false",
+        ),
+    ],
+)
+def test_validate_statistik_kategorien_deutsche_fehler(section, fehler):
+    with pytest.raises(SnapshotError, match=fehler):
+        validate_statistik_kategorien_config({"statistik_kategorien": section})
+
+
+@pytest.mark.parametrize(
+    "section, fehler",
+    [
+        ({"aktiv": True, "spielerfoto": "x", "wappen": "w/{id}/{groesse}"}, "spielerfoto muss die Platzhalter"),
+        ({"aktiv": True, "spielerfoto": "p/{id}", "wappen": "w/{id}"}, "wappen muss die Platzhalter"),
+        ({"aktiv": "ja", "spielerfoto": "p/{id}", "wappen": "w/{id}/{groesse}"}, "aktiv muss true oder false"),
+    ],
+)
+def test_validate_bild_templates_deutsche_fehler(section, fehler):
+    with pytest.raises(SnapshotError, match=fehler):
+        validate_bild_templates_config({"bild_templates": section})
+
+
+def test_validate_bild_templates_akzeptiert_gueltige_vorlagen():
+    section = {
+        "aktiv": True,
+        "spielerfoto": "https://api.sofascore.com/api/v1/player/{id}/image",
+        "wappen": "https://tmssl.akamaized.net/images/wappen/{groesse}/{id}.png",
+    }
+    assert validate_bild_templates_config({"bild_templates": section}) == section
+
+
+def test_dq_config_hat_duplikat_ziel_fuer_lang_tabelle():
+    """H4: Die Lang-Tabelle braucht ein DQ-Duplikat-Gate auf
+    (game_id, periode, kategorie) — sonst rendern doppelte Build-Zeilen still
+    als doppelte Balken (der API-Reader haette keinen Bestand-Schutz)."""
+    from pathlib import Path
+
+    import yaml
+
+    domain = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / "configs" / "domain.yaml").read_text(
+            "utf-8"
+        )
+    )
+    ziele = {
+        t["table"]: t["key_columns"] for t in domain["dq"]["duplicates"]["targets"]
+    }
+    assert ziele["stats.match_stats_kategorie"] == ["game_id", "periode", "kategorie"]

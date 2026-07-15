@@ -16,7 +16,9 @@ export function AufstellungenTabSkeleton() {
       <div aria-hidden>
         <Skeleton className="h-[14px] w-64" />
         <Skeleton className="mt-s2 h-[14px] w-48" />
-        <Skeleton className="mt-s4 aspect-[105/68] w-full rounded-md" />
+        {/* Identischer Breiten-Deckel wie in pitch.tsx (Story 10.4): 64rem,
+            zentriert — sonst springt das Layout beim Übergang zum Feld. */}
+        <Skeleton className="mx-auto mt-s4 aspect-[105/68] w-full max-w-[64rem] rounded-md" />
         <div className="mt-s6 grid gap-s6 sm:grid-cols-2">
           {[0, 1].map((spalte) => (
             <div key={spalte} className="space-y-s2">

@@ -93,6 +93,93 @@ match_stats:
     IT1: 23  # Serie A
     FR1: 34  # Ligue 1
 
+# Team-Statistik-Kategorien (Story 10.4): der volle Katalog der Sofascore-
+# Team-Statistik plus die sieben Quell-Gruppen, genau eine Quelle (AR-15,
+# keine Kategorien-Liste im Code). Die Kategorien liegen im Cache
+# (event/{id}/statistics, groups[].statisticsItems[]) und werden ohne einen
+# zusaetzlichen Request nachgeparst. Die schmale stats.match_stats-Tabelle
+# (fixe Spalten je Kategorie) bleibt fuer ihre sechs Kern-Kategorien und die
+# DQ-Checks unveraendert; dieser Katalog speist die zusaetzliche
+# Lang-Tabelle stats.match_stats_kategorie (eine Zeile je Kategorie), die die
+# API gruppiert ausliefert. Fliesst als meta.parameters aus (AR-13).
+# gruppen: Anzeige-Reihenfolge der sieben benannten Gruppen. Jede Kategorie
+#   zeigt ueber gruppe genau auf einen dieser Namen (Anzeige-Gruppierung; die
+#   Quell-Payload kann denselben Key in mehreren groups[] fuehren, der erste
+#   gefundene Wert gewinnt, die Anzeige-Gruppe legt allein die Config fest).
+# kategorien: key ist der Sofascore-Key, name der deutsche Stamm, ganzzahl das
+#   Anzeige-Flag (true -> 0 Nachkommastellen, false -> 2), einheit optional
+#   ("%"). Kategorien, die die Quelle nur als Gesamtwert fuehrt (keine
+#   Halbzeit), erscheinen unter "Gesamt" und nie als tote Halbzeit-Option.
+# Die sechs Kern-Kategorien (ballPossession, totalShotsOnGoal, shotsOnGoal,
+# cornerKicks, fouls, expectedGoals) spiegelt der API-Fallback _STATS_KATEGORIEN
+# fuer Alt-Snapshots ohne die Lang-Tabelle bewusst noch einmal (M1): name und
+# gruppe hier und dort MUESSEN gleich bleiben (ein pytest bindet beide).
+statistik_kategorien:
+  gruppen: [Spielübersicht, Schüsse, Angriff, Pässe, Zweikämpfe, Defensive, Torwart]
+  kategorien:
+    # Spielübersicht
+    - {key: ballPossession, name: Ballbesitz, gruppe: Spielübersicht, ganzzahl: true, einheit: "%"}
+    - {key: expectedGoals, name: Expected Goals (xG), gruppe: Spielübersicht, ganzzahl: false}
+    - {key: bigChanceCreated, name: Großchancen, gruppe: Spielübersicht, ganzzahl: true}
+    - {key: cornerKicks, name: Ecken, gruppe: Spielübersicht, ganzzahl: true}
+    - {key: fouls, name: Fouls, gruppe: Spielübersicht, ganzzahl: true}
+    - {key: yellowCards, name: Gelbe Karten, gruppe: Spielübersicht, ganzzahl: true}
+    - {key: redCards, name: Rote Karten, gruppe: Spielübersicht, ganzzahl: true}
+    # Schüsse
+    - {key: totalShotsOnGoal, name: Torschüsse, gruppe: Schüsse, ganzzahl: true}
+    - {key: shotsOnGoal, name: Schüsse aufs Tor, gruppe: Schüsse, ganzzahl: true}
+    - {key: shotsOffGoal, name: Schüsse daneben, gruppe: Schüsse, ganzzahl: true}
+    - {key: blockedScoringAttempt, name: Geblockte Schüsse, gruppe: Schüsse, ganzzahl: true}
+    - {key: totalShotsInsideBox, name: Schüsse im Strafraum, gruppe: Schüsse, ganzzahl: true}
+    - {key: totalShotsOutsideBox, name: Schüsse außerhalb, gruppe: Schüsse, ganzzahl: true}
+    - {key: hitWoodwork, name: Pfostentreffer, gruppe: Schüsse, ganzzahl: true}
+    # Angriff
+    - {key: bigChanceScored, name: Großchancen genutzt, gruppe: Angriff, ganzzahl: true}
+    - {key: bigChanceMissed, name: Großchancen vergeben, gruppe: Angriff, ganzzahl: true}
+    - {key: accurateThroughBall, name: Steckpässe, gruppe: Angriff, ganzzahl: true}
+    - {key: touchesInOppBox, name: Ballkontakte im gegn. Strafraum, gruppe: Angriff, ganzzahl: true}
+    - {key: fouledFinalThird, name: Fouls im letzten Drittel, gruppe: Angriff, ganzzahl: true}
+    - {key: offsides, name: Abseits, gruppe: Angriff, ganzzahl: true}
+    # Pässe
+    - {key: passes, name: Pässe gesamt, gruppe: Pässe, ganzzahl: true}
+    - {key: accuratePasses, name: Angekommene Pässe, gruppe: Pässe, ganzzahl: true}
+    - {key: accurateLongBalls, name: Lange Bälle, gruppe: Pässe, ganzzahl: true}
+    - {key: accurateCross, name: Flanken, gruppe: Pässe, ganzzahl: true}
+    - {key: throwIns, name: Einwürfe, gruppe: Pässe, ganzzahl: true}
+    - {key: finalThirdEntries, name: Vorstöße ins letzte Drittel, gruppe: Pässe, ganzzahl: true}
+    - {key: freeKicks, name: Freistöße, gruppe: Pässe, ganzzahl: true}
+    # Zweikämpfe
+    - {key: duelWonPercent, name: Zweikämpfe gewonnen, gruppe: Zweikämpfe, ganzzahl: true, einheit: "%"}
+    - {key: groundDuelsPercentage, name: Bodenzweikämpfe, gruppe: Zweikämpfe, ganzzahl: true, einheit: "%"}
+    - {key: aerialDuelsPercentage, name: Luftzweikämpfe, gruppe: Zweikämpfe, ganzzahl: true, einheit: "%"}
+    - {key: dribblesPercentage, name: Dribblings, gruppe: Zweikämpfe, ganzzahl: true, einheit: "%"}
+    - {key: dispossessed, name: Ballverluste, gruppe: Zweikämpfe, ganzzahl: true}
+    # Defensive
+    - {key: totalTackle, name: Tacklings, gruppe: Defensive, ganzzahl: true}
+    - {key: wonTacklePercent, name: Tacklings gewonnen, gruppe: Defensive, ganzzahl: true, einheit: "%"}
+    - {key: interceptionWon, name: Abgefangene Bälle, gruppe: Defensive, ganzzahl: true}
+    - {key: totalClearance, name: Klärungen, gruppe: Defensive, ganzzahl: true}
+    - {key: ballRecovery, name: Balleroberungen, gruppe: Defensive, ganzzahl: true}
+    # Torwart
+    - {key: goalkeeperSaves, name: Paraden, gruppe: Torwart, ganzzahl: true}
+    - {key: goalsPrevented, name: Verhinderte Tore, gruppe: Torwart, ganzzahl: false}
+    - {key: goalKicks, name: Abstöße, gruppe: Torwart, ganzzahl: true}
+
+# Bild-Hotlink-Vorlagen (Story 10.4, AR-12 neue Fassung): Spielerfoto und
+# Vereinswappen werden direkt im Browser des Nutzers von der Drittanbieter-CDN
+# geladen, kein Byte Bilddaten liegt im Repo, im Snapshot oder unter seed/.
+# Die Vorlagen stehen genau einmal hier (kein Bild-Host im Frontend-Code) und
+# fliessen als meta.parameters aus. {id} ist die Quell-ID (Spielerfoto: die
+# Sofascore-Spieler-ID aus core.source_map_player; Wappen: die kanonische
+# club_id), {groesse} beim Wappen die CDN-Stufe (big/small). aktiv false
+# schaltet beide Hotlinks ab: das Foto zeigt dann nur den Initialen-Avatar,
+# das Wappen die leere Box (Degradation, kein Bruch). Verifiziert 2026-07-14:
+# player/{id}/image -> 200, image/webp, ~4,2 KB, cache-control max-age=86400.
+bild_templates:
+  aktiv: true
+  spielerfoto: "https://api.sofascore.com/api/v1/player/{id}/image"
+  wappen: "https://tmssl.akamaized.net/images/wappen/{groesse}/{id}.png"
+
 # Event-Timeline (Story 2.4): TM-game_events als Massenbasis (cache-first,
 # 1 Download), Sofascore-incidents als Anreicherung je gemapptem Spiel;
 # der Sofascore-graph ist die Momentum-Primaerquelle je gemapptem Spiel
@@ -340,6 +427,10 @@ dq:
       # Match-Statistiken (Story 2.3): genau eine Zeile je Spiel und Periode.
       - table: stats.match_stats
         key_columns: [game_id, periode]
+      # Team-Statistik-Kategorien (Story 10.4, Lang-Tabelle): genau eine Zeile
+      # je Spiel, Periode und Kategorie — sonst rendern doppelte Balken.
+      - table: stats.match_stats_kategorie
+        key_columns: [game_id, periode, kategorie]
       # Event-Timeline (Story 2.4): sort-stabile event_id je Spiel eindeutig.
       - table: stats.game_event
         key_columns: [game_id, event_id]

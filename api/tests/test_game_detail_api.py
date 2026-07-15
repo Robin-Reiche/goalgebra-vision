@@ -915,3 +915,247 @@ def test_aufstellungen_slot_schema_erzwingt_genau_eines():
         AufstellungenSlot(
             data=leer, absence=Absence(code="not_covered", erklaerung="x")
         )
+
+
+# --- Story 10.4: Foto-ID, volle Kategorien in Gruppen, Bild-Vorlagen ---------
+
+
+def _open_snapshot_db(isolated_data_dir):
+    import duckdb
+
+    return duckdb.connect(
+        str(isolated_data_dir / "snapshots" / VERSION / "squadvector.duckdb")
+    )
+
+
+def test_aufstellung_foto_id_aus_source_map_player(isolated_data_dir):
+    """Ein Startelf-Spieler mit Sofascore-Bruecke traegt die foto_id (die
+    Quell-ID, keine URL); ohne Bruecke bleibt sie NULL (Initialen-Avatar)."""
+    _activate(isolated_data_dir)
+    con = _open_snapshot_db(isolated_data_dir)
+    try:
+        con.execute(
+            "CREATE TABLE core.source_map_player (source VARCHAR, "
+            "source_entity_id VARCHAR, canonical_id BIGINT, status VARCHAR, "
+            "method VARCHAR, score DOUBLE)"
+        )
+        con.execute(
+            "INSERT INTO core.source_map_player VALUES "
+            "('sofascore', '831788', 501, 'auto', 'reep', NULL), "
+            # andere Quelle darf die Foto-ID nicht liefern
+            "('espn', '42', 503, 'auto', 'fuzzy', 0.9)"
+        )
+    finally:
+        con.close()
+    data = _detail(1001).json()["data"]
+    startelf = {s["player_id"]: s for s in data["aufstellungen"]["data"]["startelf_heim"]}
+    assert startelf[501]["foto_id"] == 831788  # Ganzzahl-ID, keine URL
+    assert startelf[503]["foto_id"] is None  # nur espn -> keine Sofascore-Bruecke
+
+
+def test_alt_snapshot_ohne_source_map_player_foto_id_null(isolated_data_dir):
+    """Alt-Snapshot ohne core.source_map_player: foto_id NULL, kein Fehler,
+    die Aufstellung rendert unveraendert."""
+    _activate(isolated_data_dir)  # Fixture ohne source_map_player
+    response = _detail(1001)
+    assert response.status_code == 200
+    startelf = response.json()["data"]["aufstellungen"]["data"]["startelf_heim"]
+    assert startelf  # Aufstellung rendert
+    assert all(s["foto_id"] is None for s in startelf)
+
+
+def test_statistiken_volle_kategorien_in_gruppen(isolated_data_dir):
+    """Lang-Tabelle stats.match_stats_kategorie: volle Kategorien in Anzeige-
+    Reihenfolge mit Gruppe und Einheit; die nur-Gesamt-Kategorie fehlt im
+    Halbzeit-Filter (keine tote Option)."""
+    _activate(isolated_data_dir)
+    con = _open_snapshot_db(isolated_data_dir)
+    try:
+        con.execute(
+            "CREATE TABLE stats.match_stats_kategorie (game_id BIGINT, "
+            "periode VARCHAR, gruppe VARCHAR, gruppe_reihenfolge INTEGER, "
+            "kategorie VARCHAR, label VARCHAR, einheit VARCHAR, "
+            "ganzzahl BOOLEAN, reihenfolge INTEGER, heim DOUBLE, "
+            "auswaerts DOUBLE, quelle VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO stats.match_stats_kategorie VALUES "
+            "(1001,'gesamt','Spielübersicht',0,'ballPossession','Ballbesitz','%',true,0,55,45,'sofascore'),"
+            "(1001,'gesamt','Schüsse',1,'shotsOnGoal','Schüsse aufs Tor',NULL,true,1,5,6,'sofascore'),"
+            "(1001,'gesamt','Spielübersicht',0,'touchesInOppBox','Ballkontakte',NULL,true,2,20,8,'sofascore'),"
+            "(1001,'1hz','Spielübersicht',0,'ballPossession','Ballbesitz','%',true,0,60,40,'sofascore')"
+        )
+    finally:
+        con.close()
+    perioden = _detail(1001).json()["data"]["statistiken"]["data"]["perioden"]
+    assert [p["periode"] for p in perioden] == ["gesamt", "1hz"]
+    # Reihenfolge nach (gruppe_reihenfolge, reihenfolge): ballPossession(0,0),
+    # touchesInOppBox(0,2), shotsOnGoal(1,1).
+    gesamt = perioden[0]["kategorien"]
+    assert [k["kategorie"] for k in gesamt] == [
+        "ballPossession", "touchesInOppBox", "shotsOnGoal",
+    ]
+    bp = gesamt[0]
+    assert (bp["gruppe"], bp["einheit"], bp["nachkommastellen"]) == (
+        "Spielübersicht", "%", 0,
+    )
+    # touchesInOppBox liegt nur als Gesamtwert vor: nie in der Halbzeit.
+    hz = perioden[1]["kategorien"]
+    assert all(k["kategorie"] != "touchesInOppBox" for k in hz)
+
+
+def test_alt_snapshot_ohne_kategorie_tabelle_faellt_auf_schmale_stats(isolated_data_dir):
+    """Alt-Snapshot ohne die Lang-Tabelle: die schmale stats.match_stats
+    liefert die sechs Kern-Kategorien weiter, jetzt mit Anzeige-Gruppe."""
+    _activate(isolated_data_dir)  # Fixture ohne stats.match_stats_kategorie
+    perioden = _detail(1001).json()["data"]["statistiken"]["data"]["perioden"]
+    gesamt = {k["kategorie"]: k for k in perioden[0]["kategorien"]}
+    assert list(gesamt) == [
+        "ballbesitz_pct", "schuesse", "schuesse_aufs_tor", "ecken", "fouls", "xg",
+    ]
+    assert gesamt["ballbesitz_pct"]["gruppe"] == "Spielübersicht"
+    assert gesamt["ballbesitz_pct"]["einheit"] == "%"
+    assert gesamt["xg"]["nachkommastellen"] == 2
+
+
+def test_meta_traegt_bild_templates_aus_parameters(isolated_data_dir):
+    """/api/meta reicht die Bild-Hotlink-Vorlagen aus meta.parameters durch
+    (AR-12); ohne den Parameter bleibt das Feld null (kein Bruch)."""
+    from squadvector_api.main import app
+
+    _activate(isolated_data_dir)
+    # Ohne den Parameter: null (Fixture schreibt nur 'competitions').
+    ohne = client.get("/api/meta").json()["data"]["bild_templates"]
+    assert ohne is None
+    con = _open_snapshot_db(isolated_data_dir)
+    try:
+        con.execute(
+            "INSERT INTO meta.parameters VALUES "
+            "('bild_templates', '{\"aktiv\": true, "
+            "\"spielerfoto\": \"https://api.sofascore.com/api/v1/player/{id}/image\", "
+            "\"wappen\": \"https://tmssl.akamaized.net/images/wappen/{groesse}/{id}.png\"}')"
+        )
+    finally:
+        con.close()
+    # get_meta liest meta.parameters bei jedem Aufruf frisch aus dem aktiven
+    # Snapshot — die neue Zeile ist sofort sichtbar.
+    from fastapi.testclient import TestClient
+
+    body = TestClient(app).get("/api/meta").json()
+    templates = body["data"]["bild_templates"]
+    assert templates["aktiv"] is True
+    assert templates["spielerfoto"] == "https://api.sofascore.com/api/v1/player/{id}/image"
+    assert "{groesse}" in templates["wappen"]
+
+
+def _make_kategorie_tabelle(con):
+    con.execute(
+        "CREATE TABLE stats.match_stats_kategorie (game_id BIGINT, "
+        "periode VARCHAR, gruppe VARCHAR, gruppe_reihenfolge INTEGER, "
+        "kategorie VARCHAR, label VARCHAR, einheit VARCHAR, "
+        "ganzzahl BOOLEAN, reihenfolge INTEGER, heim DOUBLE, "
+        "auswaerts DOUBLE, quelle VARCHAR)"
+    )
+
+
+def test_leere_kategorie_tabelle_faellt_auf_schmale_stats(isolated_data_dir):
+    """H2: Die Lang-Tabelle existiert (v4-Snapshot), traegt aber 0 Zeilen fuer
+    dieses Spiel, waehrend die schmale stats.match_stats die sechs Kern-
+    Kategorien haelt — die API faellt auf die schmale Tabelle zurueck statt
+    leere Statistiken zu liefern."""
+    _activate(isolated_data_dir)
+    con = _open_snapshot_db(isolated_data_dir)
+    try:
+        _make_kategorie_tabelle(con)
+        # Zeile fuer ein ANDERES Spiel: fuer 1001 bleibt die Lang-Tabelle leer.
+        con.execute(
+            "INSERT INTO stats.match_stats_kategorie VALUES "
+            "(9999,'gesamt','Spielübersicht',0,'ballPossession','Ballbesitz','%',true,0,50,50,'sofascore')"
+        )
+    finally:
+        con.close()
+    perioden = _detail(1001).json()["data"]["statistiken"]["data"]["perioden"]
+    gesamt = {k["kategorie"]: k for k in perioden[0]["kategorien"]}
+    assert list(gesamt) == [
+        "ballbesitz_pct", "schuesse", "schuesse_aufs_tor", "ecken", "fouls", "xg",
+    ]
+
+
+def test_doppelte_kategorie_zeile_degradiert_nur_den_slot(isolated_data_dir):
+    """H4: Eine doppelte (periode, kategorie)-Zeile ist kaputter Bestand (das
+    DQ-Gate laesst sie nie durch) und wuerde sonst als doppelter Balken
+    rendern — der Statistiken-Slot degradiert ehrlich zu source_failed."""
+    _activate(isolated_data_dir)
+    con = _open_snapshot_db(isolated_data_dir)
+    try:
+        _make_kategorie_tabelle(con)
+        con.execute(
+            "INSERT INTO stats.match_stats_kategorie VALUES "
+            "(1001,'gesamt','Spielübersicht',0,'ballPossession','Ballbesitz','%',true,0,55,45,'sofascore'),"
+            "(1001,'gesamt','Spielübersicht',0,'ballPossession','Ballbesitz','%',true,0,55,45,'sofascore')"
+        )
+    finally:
+        con.close()
+    slot = _detail(1001).json()["data"]["statistiken"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "source_failed"
+
+
+def test_doppelte_canonical_id_und_review_status_geben_kein_foto(isolated_data_dir):
+    """H3: canonical_id ist in core.source_map_player nicht eindeutig. Zwei
+    Sofascore-Profile auf denselben kanonischen Spieler sind mehrdeutig und
+    geben kein Foto (Initialen-Avatar, ehrlicher als das willkuerlich letzte
+    Profil). Ein nur als 'review' gemapptes Profil zaehlt gar nicht mit."""
+    _activate(isolated_data_dir)
+    con = _open_snapshot_db(isolated_data_dir)
+    try:
+        con.execute(
+            "CREATE TABLE core.source_map_player (source VARCHAR, "
+            "source_entity_id VARCHAR, canonical_id BIGINT, status VARCHAR, "
+            "method VARCHAR, score DOUBLE)"
+        )
+        con.execute(
+            "INSERT INTO core.source_map_player VALUES "
+            # 501: zwei Sofascore-Profile -> mehrdeutig -> kein Foto
+            "('sofascore', '111', 501, 'auto', 'reep', NULL), "
+            "('sofascore', '222', 501, 'auto', 'reep', NULL), "
+            # 503: einzelnes Profil, aber nur review -> nicht auto/manual
+            "('sofascore', '333', 503, 'review', 'fuzzy', 0.85)"
+        )
+    finally:
+        con.close()
+    startelf = {
+        s["player_id"]: s
+        for s in _detail(1001).json()["data"]["aufstellungen"]["data"]["startelf_heim"]
+    }
+    assert startelf[501]["foto_id"] is None  # mehrdeutig -> kein falsches Foto
+    assert startelf[503]["foto_id"] is None  # review -> nicht auto/manual
+
+
+def test_fallback_katalog_deckt_sich_mit_config():
+    """M1: Die sechs Kern-Kategorien im API-Fallback _STATS_KATEGORIEN muessen
+    in Label und Anzeige-Gruppe deckungsgleich mit configs/domain.yaml sein
+    (die sechs sind eine Teilmenge). Bricht bei einer Gruppen-/Label-Drift
+    zwischen Config, Pipeline-Bruecke und API-Fallback."""
+    from pathlib import Path
+
+    import yaml
+
+    from squadvector_api.main import _STATS_KATEGORIEN
+    from squadvector_pipeline.snapshot.match_stats import KATEGORIEN
+
+    domain = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / "configs" / "domain.yaml").read_text(
+            "utf-8"
+        )
+    )
+    sektion = domain["statistik_kategorien"]
+    gruppen = set(sektion["gruppen"])
+    config_je_key = {e["key"]: e for e in sektion["kategorien"]}
+    # Spalten-Stamm -> Sofascore-Key aus der Pipeline-Bruecke (schmale Tabelle).
+    stamm_zu_key = {stamm: key for key, stamm, _ in KATEGORIEN}
+    for stamm, label, gruppe, _einheit, _nk in _STATS_KATEGORIEN:
+        assert gruppe in gruppen  # verwaiste Gruppe (Gruppen-Rename) bricht hier
+        eintrag = config_je_key[stamm_zu_key[stamm]]
+        assert eintrag["name"] == label
+        assert eintrag["gruppe"] == gruppe

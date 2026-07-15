@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowLeftRight, RectangleVertical } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { scaleLinear } from "d3-scale";
 
 import { cn } from "@/lib/utils";
+import { SpielerFoto } from "@/components/spielerfoto";
 
 import {
   ChartRahmen,
@@ -26,7 +28,21 @@ import {
  * Feld — nie an erfundener Position.
  */
 
-/** Ein Startelf-Spieler auf dem Feld; Koordinaten in Metern (105 x 68). */
+/** Minute im Tupel-Format der Quelle (45+2): minuteAdded null heißt keine
+ * Nachspielzeit, minute null heißt unbekannt (nie 0, AR-17). */
+export type PitchMinute = { minute: number | null; minuteAdded: number | null };
+
+/** Eine Karte am Spieler-Marker (Story 10.4), zweikanalig über Icon-Farbe und
+ * aria-Text mit Minute. */
+export type PitchKarte = {
+  typ: "gelb" | "rot" | "gelbrot";
+  minute: number | null;
+  minuteAdded: number | null;
+};
+
+/** Ein Startelf-Spieler auf dem Feld; Koordinaten in Metern (105 x 68).
+ * ``fotoId`` ist die Sofascore-Spieler-ID fürs Hotlink-Foto (null: Initialen),
+ * ``karten`` und ``ausMinute`` speisen die Marker-Icons (Story 10.4). */
 export type PitchSpieler = {
   playerId: number | null;
   name: string | null;
@@ -35,7 +51,32 @@ export type PitchSpieler = {
   positionLabel: string | null;
   x: number | null;
   y: number | null;
+  fotoId?: number | null;
+  karten?: PitchKarte[];
+  ausMinute?: PitchMinute | null;
 };
+
+const KARTEN_LABEL: Record<PitchKarte["typ"], string> = {
+  gelb: "Gelbe Karte",
+  rot: "Rote Karte",
+  gelbrot: "Gelb-Rote Karte",
+};
+
+// Kartenfarbe als zweiter Kanal neben dem Text (Muster aus details-tab.tsx):
+// gelb/gelbrot auf r-mid (Goldton), rot auf r-bad, nie Farbe allein.
+const KARTEN_ICON_CLASS: Record<PitchKarte["typ"], string> = {
+  gelb: "fill-r-mid text-r-mid",
+  rot: "fill-r-bad text-r-bad",
+  gelbrot: "fill-r-mid text-r-bad",
+};
+
+/** Minute im Format "45+2" (mit Nachspielzeit) bzw. "45"; "?" bei unbekannt. */
+function minuteText(m: PitchMinute): string {
+  if (m.minute === null) {
+    return "?";
+  }
+  return m.minuteAdded !== null ? `${m.minute}+${m.minuteAdded}` : `${m.minute}`;
+}
 
 // D3-Scales: Meter -> Prozent der Spielfeld-Fläche. Die y-Achse ist
 // invertiert (Snapshot-Ursprung unten links, CSS-Ursprung oben links).
@@ -64,6 +105,14 @@ function markerLabel(spieler: PitchSpieler, teamName: string): string {
   if (spieler.kapitaen) {
     teile.push("Kapitän");
   }
+  // Karten- und Wechsel-Info als zweiter Kanal im aria-Text (nie Farbe/Icon
+  // allein), Minute im Tupel-Format 45+2 (Story 10.4).
+  for (const karte of spieler.karten ?? []) {
+    teile.push(`${KARTEN_LABEL[karte.typ]} in Minute ${minuteText(karte)}`);
+  }
+  if (spieler.ausMinute) {
+    teile.push(`ausgewechselt in Minute ${minuteText(spieler.ausMinute)}`);
+  }
   return `${teile.join(", ")} (${teamName})`;
 }
 
@@ -89,6 +138,10 @@ function SpielerMarker({
 }) {
   const [offen, setOffen] = useState(false);
   const label = markerLabel(spieler, teamName);
+  const karten = spieler.karten ?? [];
+  // Nummer-Kreis in Team-Optik (Heim gefüllt Akzent, Auswärts offen mit
+  // Stroke, nie Team-Farben). Mit Foto (Story 10.4) wird der Kreis das Foto,
+  // die Nummer bleibt als kleines Badge erhalten (Identität nie verloren).
   const kreis = (
     <span
       aria-hidden
@@ -102,12 +155,61 @@ function SpielerMarker({
       {spieler.nummer ?? "–"}
     </span>
   );
+  const basis =
+    spieler.fotoId != null ? (
+      <span className="relative inline-flex">
+        {/* Dekorativ im Marker (aria-hidden): der Anker trägt Name/Info per
+            aria-label. Echter Name (nullable) statt Synthese "Spieler 123":
+            fehlt er, zeigt der Fallback "?" statt "S1" (N2). */}
+        <SpielerFoto
+          fotoId={spieler.fotoId}
+          name={spieler.name}
+          groesse={24}
+          className={heim ? "border-accent" : "border-text-primary"}
+          dekorativ
+        />
+        {spieler.nummer !== null ? (
+          <span
+            aria-hidden
+            className="num absolute -bottom-1 -right-1 flex min-w-[13px] items-center justify-center rounded-full border border-surface-1 bg-surface-2 px-[2px] text-[8px] font-medium leading-none text-text-primary"
+          >
+            {spieler.nummer}
+          </span>
+        ) : null}
+      </span>
+    ) : (
+      kreis
+    );
   const inhalt = (
     <>
-      {kreis}
+      {basis}
       {/* Rating-Chip-Slot (Epic 4): die Position am Marker ist vorgesehen
           und bleibt bis dahin leer — Epic 4 füllt sie ohne UI-Umbau. */}
       <span data-slot="rating-chip" aria-hidden className="absolute -right-s2 -top-s2" />
+      {/* Karten am Marker (Story 10.4), oben rechts, Farbe als zweiter Kanal
+          zum aria-Text im Marker-Label. */}
+      {karten.length > 0 ? (
+        <span
+          aria-hidden
+          className="absolute -top-1.5 right-0 flex translate-x-1/2 gap-[1px]"
+        >
+          {karten.map((karte, index) => (
+            <RectangleVertical
+              key={index}
+              className={cn("size-3", KARTEN_ICON_CLASS[karte.typ])}
+            />
+          ))}
+        </span>
+      ) : null}
+      {/* Auswechsel-Icon am Marker (Story 10.4), oben links. */}
+      {spieler.ausMinute ? (
+        <span
+          aria-hidden
+          className="absolute -top-1.5 left-0 flex -translate-x-1/2 items-center rounded-full bg-surface-1 text-text-secondary"
+        >
+          <ArrowLeftRight className="size-3" />
+        </span>
+      ) : null}
       {offen ? (
         <span
           aria-hidden
@@ -121,6 +223,16 @@ function SpielerMarker({
               ) : null}
               {spieler.kapitaen ? (
                 <span className="text-text-muted">Kapitän</span>
+              ) : null}
+              {karten.map((karte, index) => (
+                <span key={index} className="text-text-secondary">
+                  {KARTEN_LABEL[karte.typ]} · {minuteText(karte)}&apos;
+                </span>
+              ))}
+              {spieler.ausMinute ? (
+                <span className="text-text-secondary">
+                  Ausgewechselt · {minuteText(spieler.ausMinute)}&apos;
+                </span>
               ) : null}
             </span>
           </ChartTooltipPanel>
@@ -293,7 +405,13 @@ export function Pitch({
       }}
     >
       <div className="flex flex-col gap-s4">
-        <div className="relative aspect-[105/68] w-full overflow-visible rounded-md bg-pitch">
+        {/* Breiten-Deckel (Story 10.4, UX-DR18): unter der Arbeitsbreite von
+            ~1280px, gedeckelt auf 64rem (1024px) und zentriert. Bei 64rem ist
+            das Feld im Verhältnis 105:68 rund 663px hoch — gut lesbar statt der
+            früheren >1000px auf breiten Viewports. Unter 1024px greift w-full,
+            das Feld bleibt einspaltig. Das Skeleton trägt denselben Deckel in
+            derselben Geometrie (kein Layout-Sprung). */}
+        <div className="relative mx-auto aspect-[105/68] w-full max-w-[64rem] overflow-visible rounded-md bg-pitch">
           <Spielfeldlinien />
           {platziert(startelfHeim).map((spieler, index) => (
             <SpielerMarker

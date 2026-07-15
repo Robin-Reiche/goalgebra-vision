@@ -260,11 +260,17 @@ export interface components {
          *     ``angriffsrichtung`` weist die Konvention der Grafik je Zeile aus
          *     (Heim greift nach rechts an). ``rating`` ist ein typisiertes
          *     Absence-Objekt (AR-11): Epic 4 fuellt den vorgesehenen Chip-Slot am
-         *     Marker ohne UI-Umbau.
+         *     Marker ohne UI-Umbau. ``foto_id`` ist die Sofascore-Spieler-ID aus
+         *     core.source_map_player (Story 10.4), NIE eine Bild-URL und nie ein Blob:
+         *     das Frontend setzt sie in das Foto-URL-Template aus meta.parameters ein
+         *     und hotlinkt das Bild direkt. Fehlt die Bruecke, steht sie auf NULL
+         *     (unbekannt, nie 0), das UI zeigt den Initialen-Avatar (AR-17).
          */
         AufstellungSpieler: {
             /** Angriffsrichtung */
             angriffsrichtung: ("rechts" | "links") | null;
+            /** Foto Id */
+            foto_id: number | null;
             /** Kapitaen */
             kapitaen: boolean;
             /** Name */
@@ -897,10 +903,21 @@ export interface components {
             /** Status Text */
             status_text: string;
         };
-        /** MetaData */
+        /**
+         * MetaData
+         * @description App- und Datenstand. ``bild_templates`` traegt die Foto-/Wappen-Hotlink-
+         *     Vorlagen aus meta.parameters (Story 10.4, AR-12): das Frontend liest den
+         *     Bild-Host nur von hier, nicht aus dem Code. Null (Alt-Snapshot ohne die
+         *     Vorlagen oder kein aktiver Snapshot): das UI zeigt Initialen-Avatar bzw.
+         *     leeres Wappen, kein Bruch.
+         */
         MetaData: {
             /** App Version */
             app_version: string;
+            /** Bild Templates */
+            bild_templates?: {
+                [key: string]: unknown;
+            } | null;
             /** Schema Version */
             schema_version: number;
         };
@@ -1037,28 +1054,36 @@ export interface components {
         /**
          * StatsKategorie
          * @description Eine Kategorien-Reihe der Gegenueberstellung: heim/auswaerts plus
-         *     Herkunft. Die xG-Reihe traegt ihre eigene Quelle (``xg_quelle`` der
-         *     Tabelle, AR-15) — Quellen werden nie innerhalb einer Kennzahl gemischt.
+         *     Anzeige-Gruppe (Story 10.4) und Herkunft. Die xG-Reihe traegt ihre eigene
+         *     Quelle (``xg_quelle`` der Tabelle, AR-15) — Quellen werden nie innerhalb
+         *     einer Kennzahl gemischt. ``einheit`` und ``nachkommastellen`` steuern die
+         *     Anzeige (z. B. "%" bzw. 2 fuer xG), null heisst Standard (ganze Zahl ohne
+         *     Einheit).
          */
         StatsKategorie: {
             /** Auswaerts */
             auswaerts: number | null;
+            /** Einheit */
+            einheit?: string | null;
+            /** Gruppe */
+            gruppe: string;
             /** Heim */
             heim: number | null;
-            /**
-             * Kategorie
-             * @enum {string}
-             */
-            kategorie: "ballbesitz_pct" | "schuesse" | "schuesse_aufs_tor" | "ecken" | "fouls" | "xg";
+            /** Kategorie */
+            kategorie: string;
             /** Label */
             label: string;
+            /** Nachkommastellen */
+            nachkommastellen?: number | null;
             /** Quelle */
             quelle: string;
         };
         /**
          * StatsPeriode
-         * @description Kategorien-Reihen einer Periode; Perioden ohne Daten fehlen in der
-         *     Response (keine toten Filter-Optionen).
+         * @description Kategorien-Reihen einer Periode in Anzeige-Reihenfolge (nach Gruppe
+         *     gebuendelt); Perioden ohne Daten fehlen in der Response (keine toten
+         *     Filter-Optionen). Eine nur als Gesamtwert vorliegende Kategorie erscheint
+         *     allein unter "gesamt" und nie im Halbzeit-Filter.
          */
         StatsPeriode: {
             /** Kategorien */

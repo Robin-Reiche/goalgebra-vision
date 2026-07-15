@@ -548,6 +548,15 @@ def test_entferne_kollidierte_stats_raeumt_sofascore_zeilen(tmp_path):
     con.executemany(
         "INSERT INTO stats.match_stats VALUES (?, 'sofascore')", [[500], [600]]
     )
+    # Volle Team-Kategorien (Story 10.4): auch sie fallen fuer kollidierte
+    # Spiele weg, sonst bliebe die Statistik eines fremden Events sichtbar.
+    con.execute(
+        "CREATE TABLE stats.match_stats_kategorie (game_id BIGINT, quelle VARCHAR)"
+    )
+    con.executemany(
+        "INSERT INTO stats.match_stats_kategorie VALUES (?, 'sofascore')",
+        [[500], [500], [600]],
+    )
     con.execute("CREATE TABLE stats.game_event (game_id BIGINT, quelle VARCHAR)")
     con.executemany(
         "INSERT INTO stats.game_event VALUES (?, ?)",
@@ -563,12 +572,18 @@ def test_entferne_kollidierte_stats_raeumt_sofascore_zeilen(tmp_path):
     resolver = EventResolver(tmp_path / "data")
     resolver.kollidierte_spiele = {500}
     entfernt = _entferne_kollidierte_stats(db, resolver)
-    assert entfernt == 3  # match_stats 1 + game_event sofascore 1 + momentum sofascore 1
+    # match_stats 1 + match_stats_kategorie 2 + game_event sofascore 1 +
+    # momentum sofascore 1.
+    assert entfernt == 5
 
     con = duckdb.connect(str(db), read_only=True)
     try:
         assert con.execute(
             "SELECT game_id FROM stats.match_stats ORDER BY game_id"
+        ).fetchall() == [(600,)]
+        # Die Kategorie-Zeilen von 500 fallen weg, 600 bleibt.
+        assert con.execute(
+            "SELECT game_id FROM stats.match_stats_kategorie ORDER BY game_id"
         ).fetchall() == [(600,)]
         # Die TM-Zeile von 500 bleibt, nur die Sofascore-Zeile faellt weg.
         assert con.execute(

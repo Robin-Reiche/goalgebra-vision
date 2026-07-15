@@ -40,6 +40,37 @@ function anteil(wert: number | null, maximum: number): number | null {
   return maximum > 0 ? wert / maximum : 0;
 }
 
+/** Ein eigener 0-100-Balken je Team (M2): für nicht-komplementäre Prozentwerte,
+ * die keinen geteilten Anteil suggerieren dürfen. Heim gefüllt in Akzent,
+ * Auswärts offen mit Stroke — dieselbe Team-Optik wie der geteilte Balken. Rein
+ * dekorativ: die Werte stehen als Text darüber, die Zugänglichkeit trägt die
+ * Zeile plus sr-only-Tabelle. */
+function ProzentBalken({
+  wert,
+  variante,
+}: {
+  wert: number | null;
+  variante: "heim" | "auswaerts";
+}) {
+  const breite = wert === null ? 0 : Math.max(0, Math.min(100, wert));
+  return (
+    <div className="h-[6px] w-full overflow-hidden rounded-full bg-hairline">
+      <div
+        className="h-full rounded-full"
+        style={{
+          width: `${breite}%`,
+          backgroundColor:
+            variante === "heim" ? CHART_FARBEN.accent : "transparent",
+          border:
+            variante === "auswaerts"
+              ? `1.5px solid ${CHART_FARBEN.textPrimary}`
+              : undefined,
+        }}
+      />
+    </div>
+  );
+}
+
 function KategorieZeile({
   kategorie,
   heimName,
@@ -49,12 +80,24 @@ function KategorieZeile({
   heimName: string;
   auswaertsName: string;
 }) {
+  const istProzent = kategorie.einheit === "%";
   // Prozent-Kategorien skalieren gegen die feste 100er-Skala (55 % ist nie
   // ein voller Balken); Zähl-Kategorien weiter gegen das Zeilen-Maximum.
-  const maximum =
-    kategorie.einheit === "%"
-      ? 100
-      : Math.max(kategorie.heim ?? 0, kategorie.auswaerts ?? 0);
+  const maximum = istProzent
+    ? 100
+    : Math.max(kategorie.heim ?? 0, kategorie.auswaerts ?? 0);
+  // Ein Prozent-Paar ist nur dann ein echter Anteil (geteilter Balken), wenn
+  // beide Seiten zusammen 100 kacheln (Ballbesitz, Zweikampf-Quoten). Nicht-
+  // komplementäre Prozente (Dribbling-/Tackling-Erfolgsquote) summieren sich
+  // nicht zu 100 und dürfen keinen Anteil suggerieren — sie bekommen je Team
+  // einen eigenen 0-100-Balken (M2). Aus den Werten abgeleitet (kein Config-
+  // Flag): pro Spiel ehrlich, statt einer statischen Annahme je Kategorie.
+  const komplementaer =
+    istProzent &&
+    kategorie.heim !== null &&
+    kategorie.auswaerts !== null &&
+    Math.abs(kategorie.heim + kategorie.auswaerts - 100) <= 1;
+  const getrennteBalken = istProzent && !komplementaer;
   const heimText = formatWert(
     kategorie.heim,
     kategorie.einheit,
@@ -102,39 +145,46 @@ function KategorieZeile({
         </span>
       </div>
       <div className="mt-s1">
-        <BarChart
-          width="100%"
-          height={14}
-          data={daten}
-          layout="vertical"
-          stackOffset="sign"
-          margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
-          // Eigene fokussierbare Zeile plus sr-only-Tabelle übernehmen die
-          // Zugänglichkeit: kein zweiter Tab-Stopp je Mini-Chart.
-          accessibilityLayer={false}
-        >
-          <XAxis type="number" domain={[-1, 1]} hide />
-          <YAxis type="category" dataKey="name" hide />
-          <ReferenceLine x={0} stroke={CHART_FARBEN.hairlineStrong} />
-          <Bar
-            dataKey="heim"
-            stackId="zeile"
-            fill={CHART_FARBEN.accent}
-            radius={[2, 0, 0, 2]}
-            minPointSize={2}
-            isAnimationActive={false}
-          />
-          <Bar
-            dataKey="auswaerts"
-            stackId="zeile"
-            fill="transparent"
-            stroke={CHART_FARBEN.textPrimary}
-            strokeWidth={1.5}
-            radius={[0, 2, 2, 0]}
-            minPointSize={2}
-            isAnimationActive={false}
-          />
-        </BarChart>
+        {getrennteBalken ? (
+          <div aria-hidden className="flex flex-col gap-s1">
+            <ProzentBalken wert={kategorie.heim} variante="heim" />
+            <ProzentBalken wert={kategorie.auswaerts} variante="auswaerts" />
+          </div>
+        ) : (
+          <BarChart
+            width="100%"
+            height={14}
+            data={daten}
+            layout="vertical"
+            stackOffset="sign"
+            margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
+            // Eigene fokussierbare Zeile plus sr-only-Tabelle übernehmen die
+            // Zugänglichkeit: kein zweiter Tab-Stopp je Mini-Chart.
+            accessibilityLayer={false}
+          >
+            <XAxis type="number" domain={[-1, 1]} hide />
+            <YAxis type="category" dataKey="name" hide />
+            <ReferenceLine x={0} stroke={CHART_FARBEN.hairlineStrong} />
+            <Bar
+              dataKey="heim"
+              stackId="zeile"
+              fill={CHART_FARBEN.accent}
+              radius={[2, 0, 0, 2]}
+              minPointSize={2}
+              isAnimationActive={false}
+            />
+            <Bar
+              dataKey="auswaerts"
+              stackId="zeile"
+              fill="transparent"
+              stroke={CHART_FARBEN.textPrimary}
+              strokeWidth={1.5}
+              radius={[0, 2, 2, 0]}
+              minPointSize={2}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        )}
       </div>
     </FokusTooltip>
   );

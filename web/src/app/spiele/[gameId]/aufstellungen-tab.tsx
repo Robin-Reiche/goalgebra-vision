@@ -4,12 +4,17 @@ import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
-import { Pitch, type PitchSpieler } from "@/components/charts/pitch";
+import {
+  Pitch,
+  type PitchKarte,
+  type PitchSpieler,
+} from "@/components/charts/pitch";
 import type {
   AufstellungenData,
   AufstellungSpieler,
   BankSpieler,
   GameDetailData,
+  TimelineEvent,
 } from "@/lib/api/use-games";
 
 /** Herkunfts-Label der Datenbasis-Zeile (AR-15): technische quelle-Kennung
@@ -29,15 +34,70 @@ function herkunftLabel(quelle: string): string {
     .join(", ");
 }
 
-function alsPitchSpieler(spieler: AufstellungSpieler): PitchSpieler {
+/** Karten und Auswechsel-Minute je Spieler, gejoint über die player_id aus
+ * den Timeline-Events, die schon im selben API-Response liegen (Story 10.4,
+ * kein zweiter Request, keine API-Änderung). ``ausMinute`` ist der Wechsel,
+ * bei dem der Spieler das Feld verlässt (``spieler`` der Wechsel-Zeile). */
+type SpielerMarkerEreignis = {
+  karten: PitchKarte[];
+  ausMinute: { minute: number | null; minuteAdded: number | null } | null;
+};
+
+function baueEreignisse(
+  events: TimelineEvent[]
+): Map<number, SpielerMarkerEreignis> {
+  const je = new Map<number, SpielerMarkerEreignis>();
+  const eintrag = (pid: number): SpielerMarkerEreignis => {
+    let e = je.get(pid);
+    if (!e) {
+      e = { karten: [], ausMinute: null };
+      je.set(pid, e);
+    }
+    return e;
+  };
+  for (const event of events) {
+    const pid = event.spieler?.player_id ?? null;
+    if (pid === null) {
+      continue;
+    }
+    if (event.typ === "karte" && event.karten_typ !== null) {
+      eintrag(pid).karten.push({
+        typ: event.karten_typ,
+        minute: event.minute ?? null,
+        minuteAdded: event.minute_added ?? null,
+      });
+    } else if (event.typ === "wechsel") {
+      // Bei Wechsel-Zeilen ist ``spieler`` der abgehende Spieler (der
+      // eingewechselte steht in spieler_ein und wird auf der Bank gezeigt).
+      const e = eintrag(pid);
+      if (e.ausMinute === null) {
+        e.ausMinute = {
+          minute: event.minute ?? null,
+          minuteAdded: event.minute_added ?? null,
+        };
+      }
+    }
+  }
+  return je;
+}
+
+function alsPitchSpieler(
+  spieler: AufstellungSpieler,
+  ereignisse: Map<number, SpielerMarkerEreignis>
+): PitchSpieler {
+  const pid = spieler.player_id ?? null;
+  const e = pid !== null ? ereignisse.get(pid) : undefined;
   return {
-    playerId: spieler.player_id ?? null,
+    playerId: pid,
     name: spieler.name ?? null,
     nummer: spieler.nummer ?? null,
     kapitaen: spieler.kapitaen,
     positionLabel: spieler.position_label ?? null,
     x: spieler.x ?? null,
     y: spieler.y ?? null,
+    fotoId: spieler.foto_id ?? null,
+    karten: e?.karten ?? [],
+    ausMinute: e?.ausMinute ?? null,
   };
 }
 
@@ -111,10 +171,12 @@ function BankSpalte({ titel, bank }: { titel: string; bank: BankSpieler[] }) {
 
 function GeladeneAufstellung({
   aufstellung,
+  events,
   heimName,
   auswaertsName,
 }: {
   aufstellung: AufstellungenData;
+  events: TimelineEvent[];
   heimName: string;
   auswaertsName: string;
 }) {
@@ -123,6 +185,7 @@ function GeladeneAufstellung({
   const angriffsrichtungHeim =
     aufstellung.startelf_heim.find((s) => s.angriffsrichtung !== null)
       ?.angriffsrichtung ?? null;
+  const ereignisse = baueEreignisse(events);
   const formationen = [
     aufstellung.formation_heim
       ? `${heimName}: ${aufstellung.formation_heim}`
@@ -136,8 +199,12 @@ function GeladeneAufstellung({
       <Pitch
         heimName={heimName}
         auswaertsName={auswaertsName}
-        startelfHeim={aufstellung.startelf_heim.map(alsPitchSpieler)}
-        startelfAuswaerts={aufstellung.startelf_auswaerts.map(alsPitchSpieler)}
+        startelfHeim={aufstellung.startelf_heim.map((s) =>
+          alsPitchSpieler(s, ereignisse)
+        )}
+        startelfAuswaerts={aufstellung.startelf_auswaerts.map((s) =>
+          alsPitchSpieler(s, ereignisse)
+        )}
         angriffsrichtungHeim={angriffsrichtungHeim}
         legendeZusatz={
           formationen.length > 0 ? (
@@ -204,6 +271,7 @@ export function AufstellungenTab({ data }: { data: GameDetailData }) {
   return (
     <GeladeneAufstellung
       aufstellung={slot.data}
+      events={data.timeline.data?.events ?? []}
       heimName={data.spiel.home_name ?? "Heim"}
       auswaertsName={data.spiel.away_name ?? "Auswärts"}
     />

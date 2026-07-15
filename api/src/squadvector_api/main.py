@@ -103,8 +103,15 @@ class ResponseMeta(BaseModel):
 
 
 class MetaData(BaseModel):
+    """App- und Datenstand. ``bild_templates`` traegt die Foto-/Wappen-Hotlink-
+    Vorlagen aus meta.parameters (Story 10.4, AR-12): das Frontend liest den
+    Bild-Host nur von hier, nicht aus dem Code. Null (Alt-Snapshot ohne die
+    Vorlagen oder kein aktiver Snapshot): das UI zeigt Initialen-Avatar bzw.
+    leeres Wappen, kein Bruch."""
+
     app_version: str
     schema_version: int
+    bild_templates: dict[str, Any] | None = None
 
 
 class MetaResponse(BaseModel):
@@ -383,7 +390,11 @@ class AufstellungSpieler(BaseModel):
     ``angriffsrichtung`` weist die Konvention der Grafik je Zeile aus
     (Heim greift nach rechts an). ``rating`` ist ein typisiertes
     Absence-Objekt (AR-11): Epic 4 fuellt den vorgesehenen Chip-Slot am
-    Marker ohne UI-Umbau."""
+    Marker ohne UI-Umbau. ``foto_id`` ist die Sofascore-Spieler-ID aus
+    core.source_map_player (Story 10.4), NIE eine Bild-URL und nie ein Blob:
+    das Frontend setzt sie in das Foto-URL-Template aus meta.parameters ein
+    und hotlinkt das Bild direkt. Fehlt die Bruecke, steht sie auf NULL
+    (unbekannt, nie 0), das UI zeigt den Initialen-Avatar (AR-17)."""
 
     player_id: int | None
     name: str | None
@@ -394,6 +405,7 @@ class AufstellungSpieler(BaseModel):
     y: float | None
     angriffsrichtung: Literal["rechts", "links"] | None
     rating: Absence
+    foto_id: int | None
 
 
 class BankSpieler(BaseModel):
@@ -439,40 +451,56 @@ class AufstellungenSlot(BaseModel):
         return self
 
 
-# --- Match-Statistiken (Story 2.3): Perioden mit Kategorien-Reihen ----------
+# --- Match-Statistiken (Story 2.3/10.4): Perioden mit Kategorien-Reihen ------
 
-# Feste Kategorie-Reihenfolge und deutsche Labels der Balken-Gegenueberstellung;
-# Kategorien ohne Wert fehlen in der Response, nie 0 (AR-17).
-_STATS_KATEGORIEN: tuple[tuple[str, str], ...] = (
-    ("ballbesitz_pct", "Ballbesitz"),
-    ("schuesse", "Schüsse"),
-    ("schuesse_aufs_tor", "Schüsse aufs Tor"),
-    ("ecken", "Ecken"),
-    ("fouls", "Fouls"),
-    ("xg", "xG"),
+# Fallback-Katalog der schmalen stats.match_stats (sechs Kern-Kategorien je
+# feste Spalte): Key, Label, Anzeige-Gruppe, Einheit und Nachkommastellen. Er
+# greift nur fuer Alt-Snapshots OHNE die Lang-Tabelle stats.match_stats_kategorie
+# (Story 10.4); neue Snapshots liefern den vollen Katalog aus der Lang-Tabelle
+# (Auswahl und Gruppen stehen in configs/domain.yaml, nicht hier). Kategorien
+# ohne Wert fehlen in der Response, nie 0 (AR-17).
+#
+# Bewusste Duplikation (M1): Label und Anzeige-Gruppe der sechs Kern-Kategorien
+# stehen hier UND in configs/domain.yaml (statistik_kategorien), damit dieser
+# API-Fallback Alt-Snapshots ohne Config-Zugriff bedienen kann. Die sechs sind
+# eine Teilmenge des Config-Katalogs — Label und Gruppe MUESSEN deckungsgleich
+# bleiben, sonst gruppieren Alt- und Neu-Snapshots dieselbe Kennzahl anders.
+# test_fallback_katalog_deckt_sich_mit_config bindet beide Stellen gegen die
+# Config (bricht bei einer Gruppen- oder Label-Umbenennung).
+_STATS_KATEGORIEN: tuple[tuple[str, str, str, str | None, int], ...] = (
+    ("ballbesitz_pct", "Ballbesitz", "Spielübersicht", "%", 0),
+    ("schuesse", "Torschüsse", "Schüsse", None, 0),
+    ("schuesse_aufs_tor", "Schüsse aufs Tor", "Schüsse", None, 0),
+    ("ecken", "Ecken", "Spielübersicht", None, 0),
+    ("fouls", "Fouls", "Spielübersicht", None, 0),
+    ("xg", "Expected Goals (xG)", "Spielübersicht", None, 2),
 )
 _STATS_PERIODEN = ("gesamt", "1hz", "2hz")
-
-StatsKategorieName = Literal[
-    "ballbesitz_pct", "schuesse", "schuesse_aufs_tor", "ecken", "fouls", "xg"
-]
 
 
 class StatsKategorie(BaseModel):
     """Eine Kategorien-Reihe der Gegenueberstellung: heim/auswaerts plus
-    Herkunft. Die xG-Reihe traegt ihre eigene Quelle (``xg_quelle`` der
-    Tabelle, AR-15) — Quellen werden nie innerhalb einer Kennzahl gemischt."""
+    Anzeige-Gruppe (Story 10.4) und Herkunft. Die xG-Reihe traegt ihre eigene
+    Quelle (``xg_quelle`` der Tabelle, AR-15) — Quellen werden nie innerhalb
+    einer Kennzahl gemischt. ``einheit`` und ``nachkommastellen`` steuern die
+    Anzeige (z. B. "%" bzw. 2 fuer xG), null heisst Standard (ganze Zahl ohne
+    Einheit)."""
 
-    kategorie: StatsKategorieName
+    kategorie: str
     label: str
+    gruppe: str
     heim: float | None
     auswaerts: float | None
+    einheit: str | None = None
+    nachkommastellen: int | None = None
     quelle: str
 
 
 class StatsPeriode(BaseModel):
-    """Kategorien-Reihen einer Periode; Perioden ohne Daten fehlen in der
-    Response (keine toten Filter-Optionen)."""
+    """Kategorien-Reihen einer Periode in Anzeige-Reihenfolge (nach Gruppe
+    gebuendelt); Perioden ohne Daten fehlen in der Response (keine toten
+    Filter-Optionen). Eine nur als Gesamtwert vorliegende Kategorie erscheint
+    allein unter "gesamt" und nie im Halbzeit-Filter."""
 
     periode: Literal["gesamt", "1hz", "2hz"]
     kategorien: list[StatsKategorie]
@@ -980,8 +1008,36 @@ def get_meta() -> MetaResponse:
     schema_version = (
         state.manifest.schema_version if state.manifest else SNAPSHOT_SCHEMA_VERSION
     )
+    # Bild-Hotlink-Vorlagen (Story 10.4) aus meta.parameters des aktiven
+    # Snapshots. Ein Alt-Snapshot ohne den Parameter oder ein Lesefehler
+    # degradiert nur die Vorlagen zu null (Initialen-Avatar/leeres Wappen), nie
+    # die meta-Response.
+    # Bewusst einfach (N1): je meta-Aufruf eine frische Verbindung fuer diesen
+    # statischen Parameter. /api/meta ist kein Hot-Path (der Datenstand-Chip
+    # fragt es einmal je Seitenaufruf) und die Query ist ein Einzelzeilen-Lookup
+    # — ein Cache in SnapshotState waere Kopplung ohne messbaren Gewinn.
+    bild_templates: dict[str, Any] | None = None
+    if state.is_active:
+        try:
+            con = snapshot.open_connection(state)
+            try:
+                raw = con.execute(
+                    "SELECT value_json FROM meta.parameters WHERE key = 'bild_templates'"
+                ).fetchone()
+            finally:
+                con.close()
+            if raw:
+                parsed = json.loads(raw[0])
+                if isinstance(parsed, dict):
+                    bild_templates = parsed
+        except (duckdb.Error, ValueError, TypeError):
+            bild_templates = None
     return MetaResponse(
-        data=MetaData(app_version=__version__, schema_version=schema_version),
+        data=MetaData(
+            app_version=__version__,
+            schema_version=schema_version,
+            bild_templates=bild_templates,
+        ),
         meta=_response_meta(state),
     )
 
@@ -1486,7 +1542,9 @@ def _stats_perioden(rows: list[tuple]) -> list[StatsPeriode]:
             raise ValueError(f"doppelte periode {periode!r}")
         xg_quelle, quelle = row[13], row[14]
         kategorien: list[StatsKategorie] = []
-        for index, (key, label) in enumerate(_STATS_KATEGORIEN):
+        for index, (key, label, gruppe, einheit, nachkomma) in enumerate(
+            _STATS_KATEGORIEN
+        ):
             heim = _finite_or_none(row[1 + index * 2])
             auswaerts = _finite_or_none(row[2 + index * 2])
             if heim is None and auswaerts is None:
@@ -1498,13 +1556,71 @@ def _stats_perioden(rows: list[tuple]) -> list[StatsPeriode]:
                 StatsKategorie(
                     kategorie=key,
                     label=label,
+                    gruppe=gruppe,
                     heim=heim,
                     auswaerts=auswaerts,
+                    einheit=einheit,
+                    nachkommastellen=nachkomma,
                     quelle=str(herkunft),
                 )
             )
         if kategorien:
             je_periode[periode] = kategorien
+    return [
+        StatsPeriode(periode=periode, kategorien=je_periode[periode])
+        for periode in _STATS_PERIODEN
+        if periode in je_periode
+    ]
+
+
+def _stats_perioden_kategorie(rows: list[tuple]) -> list[StatsPeriode]:
+    """StatsPeriode-Liste aus der Lang-Tabelle stats.match_stats_kategorie (Story 10.4).
+
+    Volle Team-Kategorien in Anzeige-Reihenfolge (nach Gruppe gebuendelt); die
+    SQL liefert bereits nach (gruppe_reihenfolge, reihenfolge) sortiert. Feste
+    Perioden-Reihenfolge gesamt/1hz/2hz; Perioden und Kategorien ohne Wert
+    fehlen (nie 0). Unfug (unbekannte Periode, kaputte Zellen, fehlende
+    Herkunft) wirft ValueError/TypeError — der Aufrufer degradiert dann nur den
+    Slot. Zeilenlayout: periode, gruppe, kategorie, label, einheit, ganzzahl,
+    heim, auswaerts, quelle.
+    """
+    je_periode: dict[str, list[StatsKategorie]] = {}
+    gesehen: set[tuple[str, str]] = set()
+    for row in rows:
+        periode, gruppe, kategorie, label, einheit, ganzzahl, heim, auswaerts, quelle = row
+        if periode not in _STATS_PERIODEN:
+            raise ValueError(f"unbekannte periode {periode!r}")
+        # Das DQ-Gate garantiert genau eine Zeile je (game_id, periode,
+        # kategorie); ein Duplikat waere kaputter Bestand und wuerde sonst als
+        # doppelter Balken rendern — wie im schmalen Pfad degradiert der
+        # Aufrufer dann nur den Slot (source_failed).
+        schluessel = (periode, str(kategorie))
+        if schluessel in gesehen:
+            raise ValueError(
+                f"doppelte Kategorie {kategorie!r} in Periode {periode!r}"
+            )
+        gesehen.add(schluessel)
+        heim_f = _finite_or_none(heim)
+        auswaerts_f = _finite_or_none(auswaerts)
+        if heim_f is None and auswaerts_f is None:
+            continue  # Kategorie ohne Wert fehlt in der Response (nie 0)
+        if quelle is None:
+            raise ValueError(f"Kategorie {kategorie} ohne Herkunfts-Angabe")
+        # ganzzahl steuert nur die Anzeige-Nachkommastellen (0 vs 2); die
+        # Werte selbst bleiben unveraendert.
+        nachkomma = 0 if bool(ganzzahl) else 2
+        je_periode.setdefault(periode, []).append(
+            StatsKategorie(
+                kategorie=str(kategorie),
+                label=str(label),
+                gruppe=str(gruppe),
+                heim=heim_f,
+                auswaerts=auswaerts_f,
+                einheit=None if einheit is None else str(einheit),
+                nachkommastellen=nachkomma,
+                quelle=str(quelle),
+            )
+        )
     return [
         StatsPeriode(periode=periode, kategorien=je_periode[periode])
         for periode in _STATS_PERIODEN
@@ -1627,6 +1743,7 @@ def _aufstellungen_data(
     rows: list[tuple],
     formationen: tuple[Any, Any],
     wechsel_minuten: dict[int, int],
+    foto_ids: dict[int, int] | None = None,
 ) -> AufstellungenData:
     """AufstellungenData aus stats.game_lineup-Zeilen (mit Namens-Join).
 
@@ -1639,6 +1756,7 @@ def _aufstellungen_data(
     """
     startelf: dict[bool, list[AufstellungSpieler]] = {True: [], False: []}
     bank: dict[bool, list[BankSpieler]] = {True: [], False: []}
+    foto_ids = foto_ids or {}
     quellen: list[str] = []
     gesehen: set[tuple[bool, int]] = set()
     for row in rows:
@@ -1704,6 +1822,7 @@ def _aufstellungen_data(
                 y=y_f,
                 angriffsrichtung=richtung,
                 rating=_rating_absence(),
+                foto_id=foto_ids.get(pid) if pid is not None else None,
             )
         )
     # Stabile Reihenfolge: Startelf je Team vom eigenen Tor zur Spitze —
@@ -1938,28 +2057,56 @@ def get_game_detail(
                 ).fetchone()
             except (duckdb.CatalogException, duckdb.BinderException):
                 weather_row = None
-            # Match-Statistiken (Story 2.3) einzeln abfangen: ein
-            # Alt-Snapshot ohne stats.match_stats degradiert nur den
-            # Statistiken-Slot zur Absence, nie die Seite.
+            # Match-Statistiken einzeln abfangen: ein Alt-Snapshot ohne die
+            # Tabellen degradiert nur den Statistiken-Slot zur Absence, nie die
+            # Seite. Story 10.4: die volle Lang-Tabelle stats.match_stats_kategorie
+            # (alle Kategorien in Gruppen) ist der Primaerpfad; fehlt sie
+            # (Alt-Snapshot vor 10.4), faellt es auf die schmale stats.match_stats
+            # mit ihren sechs Kern-Kategorien zurueck (AR-11).
+            stats_rows: list[tuple] = []
+            stats_use_kategorie = False
             try:
                 stats_rows = con.execute(
-                    "SELECT periode, "
-                    "ballbesitz_pct_heim, ballbesitz_pct_auswaerts, "
-                    "schuesse_heim, schuesse_auswaerts, "
-                    "schuesse_aufs_tor_heim, schuesse_aufs_tor_auswaerts, "
-                    "ecken_heim, ecken_auswaerts, "
-                    "fouls_heim, fouls_auswaerts, "
-                    "xg_heim, xg_auswaerts, xg_quelle, quelle "
-                    "FROM stats.match_stats WHERE game_id = ?",
+                    "SELECT periode, gruppe, kategorie, label, einheit, "
+                    "ganzzahl, heim, auswaerts, quelle "
+                    "FROM stats.match_stats_kategorie WHERE game_id = ? "
+                    "ORDER BY gruppe_reihenfolge, reihenfolge",
                     [game_id],
                 ).fetchall()
+                # Nur wirklich vorhandene Lang-Zeilen aktivieren den Lang-Pfad:
+                # existiert die Tabelle (v4-Snapshot), traegt aber 0 Zeilen fuer
+                # dieses Spiel, faellt es unten auf die schmale stats.match_stats
+                # zurueck (die die sechs Kern-Kategorien traegt) — sonst laege
+                # eine leere Statistik vor, obwohl die schmale Tabelle Werte hat.
+                stats_use_kategorie = bool(stats_rows)
             except (duckdb.CatalogException, duckdb.BinderException):
-                stats_rows = []
+                stats_use_kategorie = False
+            if not stats_use_kategorie:
+                # Lang-Tabelle fehlt ODER traegt 0 Zeilen fuers Spiel: schmale
+                # stats.match_stats mit ihren sechs Kern-Kategorien (AR-11).
+                try:
+                    stats_rows = con.execute(
+                        "SELECT periode, "
+                        "ballbesitz_pct_heim, ballbesitz_pct_auswaerts, "
+                        "schuesse_heim, schuesse_auswaerts, "
+                        "schuesse_aufs_tor_heim, schuesse_aufs_tor_auswaerts, "
+                        "ecken_heim, ecken_auswaerts, "
+                        "fouls_heim, fouls_auswaerts, "
+                        "xg_heim, xg_auswaerts, xg_quelle, quelle "
+                        "FROM stats.match_stats WHERE game_id = ?",
+                        [game_id],
+                    ).fetchall()
+                except (duckdb.CatalogException, duckdb.BinderException):
+                    stats_rows = []
             # Kaputte Zeilen degradieren nur diesen Slot — als source_failed
             # (Bestand vorhanden, aber nicht lesbar), nie als not_covered.
             stats_kaputt = False
             try:
-                stats_perioden = _stats_perioden(stats_rows)
+                stats_perioden = (
+                    _stats_perioden_kategorie(stats_rows)
+                    if stats_use_kategorie
+                    else _stats_perioden(stats_rows)
+                )
             except (ValueError, TypeError):
                 stats_perioden = []
                 stats_kaputt = bool(stats_rows)
@@ -2086,6 +2233,51 @@ def get_game_detail(
                 ).fetchall()
             except (duckdb.CatalogException, duckdb.BinderException):
                 lineup_rows = []
+            # Foto-ID je Aufstellungs-Spieler (Story 10.4): die Sofascore-
+            # Spieler-ID aus der Bruecke von 10.2 (core.source_map_player,
+            # source=sofascore). Getrennte Abfrage statt Join, damit ein
+            # Alt-Snapshot ohne die Mapping-Tabelle nur die Fotos verliert, nie
+            # die Aufstellung. Null Zusatz-Requests: die ID kommt aus dem
+            # Snapshot, das Frontend hotlinkt das Bild direkt (AR-12).
+            foto_ids: dict[int, int] = {}
+            try:
+                foto_rows = con.execute(
+                    """
+                    SELECT smp.canonical_id, smp.source_entity_id
+                    FROM core.source_map_player smp
+                    JOIN stats.game_lineup l ON l.player_id = smp.canonical_id
+                    WHERE l.game_id = ? AND smp.source = 'sofascore'
+                      AND smp.canonical_id IS NOT NULL
+                      AND smp.status IN ('auto', 'manual')
+                    """,
+                    [game_id],
+                ).fetchall()
+                # core.source_map_player garantiert nur (source, source_entity_id)
+                # eindeutig, NICHT canonical_id: zwei Sofascore-Profile koennen
+                # auf denselben kanonischen Spieler zeigen. Mehrdeutigkeit wie in
+                # der 10.2-Bruecke (map_reep_sofascore_players) als "kein Foto"
+                # behandeln — der Initialen-Avatar ist ehrlicher als das
+                # willkuerlich letzte Profil-Foto. Der status-Filter spiegelt die
+                # Schwester-Bruecke (_reep_sofascore_map).
+                kandidaten: dict[int, set[int]] = {}
+                for canonical_id, sofascore_id in foto_rows:
+                    if canonical_id is None or sofascore_id is None:
+                        continue
+                    try:
+                        kandidaten.setdefault(int(canonical_id), set()).add(
+                            int(sofascore_id)
+                        )
+                    except (TypeError, ValueError):
+                        # Nicht-numerische Quell-ID: kein Foto (Degradation auf
+                        # Initialen-Avatar), nie ein Fehler.
+                        continue
+                foto_ids = {
+                    cid: next(iter(ids))
+                    for cid, ids in kandidaten.items()
+                    if len(ids) == 1
+                }
+            except (duckdb.CatalogException, duckdb.BinderException):
+                foto_ids = {}
             # "Verfügbar: …" fuer den Aufstellungen-Slot (UX-DR3), nie fuer
             # anstehende Spiele (deren Prognose-Text steht allein). Auch
             # mit Lineup-Zeilen holen: der zusammengesetzte Slot kann
@@ -2223,6 +2415,7 @@ def get_game_detail(
                     lineup_rows,
                     formation_row if formation_row is not None else (None, None),
                     wechsel_minuten,
+                    foto_ids,
                 )
                 if lineup_rows
                 else None

@@ -37,3 +37,40 @@ export function useMeta() {
     refetchOnWindowFocus: false,
   });
 }
+
+/** Bild-Hotlink-Vorlagen aus meta.parameters (Story 10.4, AR-12): der einzige
+ * Ort, an dem das Frontend den Bild-Host kennt. aktiv=false oder eine fehlende
+ * Vorlage schaltet den jeweiligen Hotlink ab (Foto -> Initialen, Wappen ->
+ * leere Box). */
+export type BildTemplates = {
+  aktiv?: boolean;
+  spielerfoto?: string;
+  wappen?: string;
+};
+
+// Kopplung an /api/meta ist harmlos (M3): der persistente Datenstand-Chip in
+// der Sidebar (app/layout.tsx -> DatenstandChip) ruft useMeta auf JEDER Seite
+// beim ersten Render auf. Wappen und Foto teilen sich denselben Query-Cache
+// (queryKey ["meta"]), lösen also keinen zweiten und keinen späteren Request
+// aus — meta ist bereits in Flight, bevor die Tagesliste ihre Bilder rendert.
+export function useBildTemplates(): BildTemplates | null {
+  const { data } = useMeta();
+  const templates = data?.data?.bild_templates as BildTemplates | null | undefined;
+  return templates ?? null;
+}
+
+/** {id}/{groesse}-Platzhalter einer Vorlage füllen; null, wenn die Vorlage
+ * fehlt, abgeschaltet ist oder keine Quell-ID vorliegt (Degradation). */
+export function fuelleBildVorlage(
+  vorlage: string | undefined,
+  ersetzungen: Record<string, string | number>
+): string | null {
+  if (!vorlage) {
+    return null;
+  }
+  let url = vorlage;
+  for (const [schluessel, wert] of Object.entries(ersetzungen)) {
+    url = url.split(`{${schluessel}}`).join(String(wert));
+  }
+  return url;
+}

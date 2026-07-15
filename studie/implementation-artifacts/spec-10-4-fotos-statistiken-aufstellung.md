@@ -5,6 +5,7 @@ created: '2026-07-15'
 status: 'done'
 baseline_revision: 'b411fb7f09b94d404d8c752114201fed3d712670'
 review_loop_iteration: 0
+final_revision: '428feac6fbcfc31767efaaa27a07e25d90def8fc'
 followup_review_recommended: false
 context:
   - '{project-root}/studie/implementation-artifacts/epic-10-context.md'

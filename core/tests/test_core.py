@@ -2,7 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from squadvector_core import SNAPSHOT_SCHEMA_VERSION, get_data_dir
+from squadvector_core import PRODUCT_NAME, SNAPSHOT_SCHEMA_VERSION, get_data_dir
+
+
+def test_product_name_is_goalgebra():
+    assert PRODUCT_NAME == "Goalgebra"
 
 
 def test_snapshot_schema_version_is_four():

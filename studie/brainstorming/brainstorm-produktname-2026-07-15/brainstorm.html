@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Namenslabor — Forecast-first Fußballanalyse</title>
+  <style>
+    :root{--bg:#07110f;--panel:#0d1b18;--panel2:#11231f;--line:#25463e;--ink:#eef8f3;--muted:#91aaa1;--lime:#b9f45f;--cyan:#4ce0d2;--red:#ef756f;--gold:#ffd477}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(circle at 75% 0,#15352c 0,transparent 36%),var(--bg);color:var(--ink);font:15px/1.55 Inter,ui-sans-serif,system-ui,sans-serif}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.18;background:linear-gradient(90deg,transparent 49.8%,var(--line) 50%,transparent 50.2%),radial-gradient(circle at 50% 50%,transparent 0 118px,var(--line) 120px 121px,transparent 123px)}
+    main{width:min(1120px,calc(100% - 32px));margin:auto;padding:64px 0 80px;position:relative}.eyebrow,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;text-transform:uppercase;letter-spacing:.12em;font-size:11px}.eyebrow{color:var(--lime)}
+    h1{font-size:clamp(42px,9vw,104px);line-height:.88;letter-spacing:-.065em;margin:18px 0 28px;max-width:950px}h2{font-size:clamp(28px,5vw,54px);line-height:1;letter-spacing:-.045em;margin:0 0 22px}h3{margin:0;font-size:22px}.lead{font-size:clamp(18px,2.4vw,27px);color:#c9ddd6;max-width:760px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:44px 0}.stat,.card,.lab,.collision,.winner{border:1px solid var(--line);background:linear-gradient(145deg,#10231fdd,#0a1714dd);border-radius:18px}.stat{padding:18px}.stat b{display:block;font-size:32px;color:var(--cyan)}.stat span{color:var(--muted);font-size:12px}
+    section{margin-top:88px}.winner{padding:clamp(24px,5vw,58px);position:relative;overflow:hidden}.winner:after{content:"x";position:absolute;right:-20px;bottom:-95px;font:280px/1 Georgia,serif;color:#b9f45f0c}.winner-name{font-size:clamp(58px,11vw,132px);line-height:.8;letter-spacing:-.075em;margin:28px 0 30px}.winner-name em{font-style:normal;color:var(--lime)}.modules{display:flex;flex-wrap:wrap;gap:10px}.pill{border:1px solid #4d766b;padding:8px 13px;border-radius:999px;color:#d9eee7;background:#102a24}
+    .shortlist{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{padding:22px;min-height:170px;transition:.2s transform,.2s border-color}.card:hover{transform:translateY(-4px);border-color:var(--cyan)}.card .role{color:var(--cyan);margin-bottom:36px}.card p{color:var(--muted);margin:8px 0 0}.card.alt{border-color:#5c4f2b;background:linear-gradient(145deg,#211f13,#101713)}
+    .techniques{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.lab{padding:20px}.lab b{color:var(--lime)}.lab p{color:var(--muted);font-size:13px;margin-bottom:0}
+    .searchbar{display:flex;gap:10px;margin:26px 0 16px}.searchbar input{width:100%;background:#07110f;border:1px solid var(--line);border-radius:12px;padding:13px 15px;color:var(--ink);font:inherit;outline:none}.searchbar input:focus{border-color:var(--cyan)}
+    #names{display:flex;flex-wrap:wrap;gap:7px;max-height:330px;overflow:auto;padding-right:6px}.name-chip{font:12px ui-monospace,monospace;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#0b1815;color:#b9cec7}.name-chip.hit{border-color:var(--gold);color:var(--gold)}
+    .collisions{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.collision{padding:18px;border-color:#673c38}.collision s{display:block;color:var(--red);font-size:18px;font-weight:700}.collision small{color:#c69590}.note{color:var(--muted);max-width:800px}.footer{border-top:1px solid var(--line);margin-top:80px;padding-top:22px;color:var(--muted);display:flex;justify-content:space-between;gap:20px}
+    @media(max-width:800px){.stats,.shortlist{grid-template-columns:repeat(2,1fr)}.techniques,.collisions{grid-template-columns:1fr 1fr}}
+    @media(max-width:520px){main{width:min(100% - 20px,1120px);padding-top:36px}.stats,.shortlist,.techniques,.collisions{grid-template-columns:1fr}.footer{display:block}}
+  </style>
+</head>
+<body><main>
+  <header>
+    <div class="eyebrow">Werkzeug Namenslabor · 15. Juli 2026</div>
+    <h1>Fußball.<br>Mathematik.<br>Eine Marke.</h1>
+    <p class="lead">Forecast-first heute. Computer Vision und Scouting morgen. Gesucht war kein Feature-Name, sondern ein Dach, das alle drei Richtungen glaubwürdig trägt.</p>
+    <div class="stats"><div class="stat"><b>130</b><span>eindeutige Namen</span></div><div class="stat"><b>4</b><span>kreative Linsen</span></div><div class="stat"><b>6</b><span>Finalisten</span></div><div class="stat"><b>1</b><span>Dachmarke</span></div></div>
+  </header>
+
+  <section class="winner">
+    <div class="eyebrow">Vom Projektinhaber gewählt · neue Dachmarke</div>
+    <div class="winner-name">Goal<em>gebra</em></div>
+    <p class="lead">„Goal“ verankert die Marke im Fußball. „Algebra“ steht für Mathematik, Modelle und nachvollziehbare Berechnungen — offen genug für Forecasting, Computer Vision und Scouting.</p>
+    <div class="modules"><span class="pill">Goalgebra Forecast</span><span class="pill">Goalgebra Vision</span><span class="pill">Goalgebra Scout</span></div>
+  </section>
+
+  <section><div class="eyebrow">NUF-Shortlist</div><h2>Sechs Namen, sechs Charaktere</h2>
+    <div class="shortlist">
+      <article class="card"><div class="role mono">Frühere Coach-Empfehlung</div><h3>NinetySigma</h3><p>Seriös, international, modular und visuell stark als 90Σ.</p></article>
+      <article class="card"><div class="role mono">Forecast-Fokus</div><h3>FairNinety</h3><p>Verbindet 90 Minuten mit fairen Wahrscheinlichkeiten und fair odds.</p></article>
+      <article class="card"><div class="role mono">Mutige Wortmarke</div><h3>MATHCH</h3><p>Math + Match in einem Blick. Sehr merkfähig, braucht aber Erklärung beim Aussprechen.</p></article>
+      <article class="card"><div class="role mono">Technisch</div><h3>CalibraXI</h3><p>Kalibrierte Modelle plus Fußball-Elf. Präzise, aber deutlich nerdiger.</p></article>
+      <article class="card alt"><div class="role mono">Gewählte Dachmarke</div><h3>Goalgebra</h3><p>Charmanter Mix aus Goal und Algebra; fußballnah, mathematisch und modular.</p></article>
+      <article class="card"><div class="role mono">Minimalistisch</div><h3>xOutcome</h3><p>Data-Science-Codierung im Stil von xG; kompakt, kühl und offen.</p></article>
+    </div>
+  </section>
+
+  <section><div class="eyebrow">Divergenz</div><h2>Vier Wege ins Namensfeld</h2>
+    <div class="techniques"><article class="lab"><b>One Feature Only</b><p>Forecasting radikal zum einzigen Kern gemacht.</p></article><article class="lab"><b>Concept Blending</b><p>Fußballbegriffe mit Mathematik und Modellen verschmolzen.</p></article><article class="lab"><b>Metaphor Mapping</b><p>Kompass, Prisma, Labor, Orbit und Signal als Markenbilder.</p></article><article class="lab"><b>Morphological Analysis</b><p>Wortstämme systematisch neu kombiniert.</p></article></div>
+    <div class="searchbar"><input id="q" type="search" placeholder="130 Rohideen durchsuchen …" aria-label="Namensideen durchsuchen"></div><div id="names"></div>
+  </section>
+
+  <section><div class="eyebrow">Collision Scanner</div><h2>Gut, aber bereits belegt</h2>
+    <div class="collisions"><div class="collision"><s>MatchSignal</s><small>aktives Prediction-Angebot</small></div><div class="collision"><s>ScoreSignal</s><small>aktives Fußballanalyse-Angebot</small></div><div class="collision"><s>MatchPrism</s><small>aktive Fußball-/Analysemarke</small></div><div class="collision"><s>QuantXI</s><small>bereits im Finanzbereich genutzt</small></div></div>
+    <p class="note">Der Check war eine grobe Web-Kollisionsprüfung, keine verbindliche Marken-, Unternehmensregister- oder Domainprüfung.</p>
+  </section>
+
+  <footer class="footer"><span>Entscheidung: <strong>Goalgebra</strong></span><span>Frühere Coach-Empfehlung: <strong>NinetySigma</strong></span></footer>
+</main>
+<script>
+const names = ['MatchSignal','ScoreSignal','GoalSignal','MatchForecast','GoalForecast','FixtureForecast','ScoreCast','MatchCast','GoalCast','ForecastXI','NinetyForecast','FairNinety','NinetyProb','Probable90','MatchProbability','OutcomeIQ','FixtureIQ','MatchModel','GoalModel','OutcomeModel','MatchEdge','GoalEdge','FairEdge','TrueOdds Football','FairOdds Lab','MatchMath','FootballMath','ScoreScience','MatchScience','OutcomeEngine','MATHCH','Matchmatics','Goalgebra','Probaball','Forescore','QuantPitch','PitchQuant','QuantXI','SigmaXI','NinetySigma','Goalmetry','Matchometry','Statadium','PredictaXI','Predixi','xOutcome','xMatch','xNinety','Expected90','ExpectedMatch','BayesXI','GoalBayes','MatchBayes','PoissonPitch','FormulaFootball','MatchFormula','PitchFormula','TactiCast','ScoutCast','VisionCast','MatchCompass','OutcomeCompass','PitchCompass','MatchRadar','ScoreRadar','GoalBeacon','MatchBeacon','MatchAtlas','GoalAtlas','PitchAtlas','MatchLens','GoalLens','PitchLens','MatchPrism','FootballPrism','GoalPrism','SignalForge','MatchForge','ForecastForge','QuantForge','GoalFoundry','MatchFoundry','NinetyLab','ForecastLab','MatchLab','FootballObservatory','MatchObservatory','PitchOrbit','MatchOrbit','OutcomePulse','NinetyIQ','NinetyLens','NinetyPulse','NinetyLogic','NinetyScope','XIGrid','XILens','XILogic','FixtureLens','FixtureLogic','FixtureFlow','OutcomeLogic','OutcomeGrid','OutcomeFlow','FormLens','FormLogic','FormIQ','MetricPitch','MetricMatch','ModelPitch','ModelNinety','ProbPitch','ProbMatch','ProbGoal','ForecastPitch','ForecastNinety','SignalNinety','SignalPitch','InsightXI','InsightPitch','NextNinety','NinetyAhead','PitchAlpha','MatchAlpha','FootballAlpha','CalibraXI','The Fair Line','EdgeLine','ModelLine','Probora'];
+const favorites = new Set(['NinetySigma','FairNinety','MATHCH','CalibraXI','Goalgebra','xOutcome']);
+const box=document.querySelector('#names'),q=document.querySelector('#q');
+function draw(){const term=q.value.trim().toLowerCase();box.innerHTML='';names.filter(n=>n.toLowerCase().includes(term)).forEach(n=>{const s=document.createElement('span');s.className='name-chip'+(favorites.has(n)?' hit':'');s.textContent=n;box.appendChild(s)})}
+q.addEventListener('input',draw);draw();
+</script></body></html>

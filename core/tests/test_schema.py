@@ -3,6 +3,7 @@ import json
 import pytest
 
 from squadvector_core.schema import (
+    MIN_SUPPORTED_SCHEMA_VERSION,
     SNAPSHOT_SCHEMA_VERSION,
     ManifestError,
     PointerError,
@@ -105,19 +106,27 @@ def test_ensure_supported_schema_rejects_mismatch_with_german_message():
 
 
 def test_schema_mismatch_message_depends_on_direction():
-    """P11: neuerer Snapshot -> App aktualisieren, aelterer -> neu bauen."""
+    """P11: zu neuer Snapshot -> App aktualisieren, zu alter -> neu bauen."""
     newer = _valid_manifest()
     newer["schema_version"] = SNAPSHOT_SCHEMA_VERSION + 1
     with pytest.raises(SchemaVersionMismatchError, match="App-Version aktualisieren"):
         ensure_supported_schema(parse_manifest(newer))
     older = _valid_manifest()
-    older["schema_version"] = SNAPSHOT_SCHEMA_VERSION - 1
+    older["schema_version"] = MIN_SUPPORTED_SCHEMA_VERSION - 1
     with pytest.raises(SchemaVersionMismatchError, match="neu bauen"):
         ensure_supported_schema(parse_manifest(older))
 
 
 def test_ensure_supported_schema_accepts_current_version():
     ensure_supported_schema(parse_manifest(_valid_manifest()))
+
+
+def test_ensure_supported_schema_accepts_min_supported_version():
+    """Story 10.2: ein Alt-Snapshot im kompatiblen Bereich (Version 1, ohne die
+    neuen Tabellen) bleibt bedienbar — nicht verweigert, nur mit Absenz."""
+    data = _valid_manifest()
+    data["schema_version"] = MIN_SUPPORTED_SCHEMA_VERSION
+    ensure_supported_schema(parse_manifest(data))
 
 
 def test_load_manifest_missing_file_raises_german_error(tmp_path):

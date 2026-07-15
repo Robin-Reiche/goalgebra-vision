@@ -553,7 +553,7 @@ def _check_completeness(
     *,
     fenster: set[tuple[str, int]],
     tournaments: set[str],
-    quellseitig_leer: set[int] | None = None,
+    quellseitig_leer: dict[str, set[int]] | None = None,
 ) -> tuple[list[DqFinding], list[DqScopeEntry]]:
     """Mindest-Abdeckung je Ziel-Tabelle, Liga und Saison (Story 10.1).
 
@@ -565,12 +565,14 @@ def _check_completeness(
     Alles ausserhalb des Fensters wird gar nicht erst geprueft — sonst stuende
     das Gate fuer jede Altsaison dauerhaft rot.
 
-    ``quellseitig_leer`` sind Spiele, fuer die die Quelle strukturell nichts
-    hat (404-Marker): sie koennen NIE eine Zeile bekommen und fallen aus dem
-    Nenner, sonst stuende ein Fenster mit ueber 10 % solcher Spiele dauerhaft
-    rot, ohne dass ein Backfill das je heben koennte (M3). Spiele ohne
-    Teamnamen sind nie Backfill-Ziel und stehen ueber ``_NENNER_WHERE``
-    ebenfalls nicht im Nenner.
+    ``quellseitig_leer`` ist ENDPUNKT-spezifisch (Tabelle -> game_ids): Spiele,
+    fuer die die Quelle des jeweiligen Ziels strukturell nichts hat (404- oder
+    error-Marker des passenden Endpunkts — statistics fuer stats.match_stats,
+    lineups fuer stats.player_match_stats). Sie koennen NIE eine Zeile bekommen
+    und fallen aus dem Nenner, sonst stuende ein Fenster mit ueber 10 % solcher
+    Spiele dauerhaft rot, ohne dass ein Backfill das je heben koennte (M3, H3).
+    Spiele ohne Teamnamen sind nie Backfill-Ziel und stehen ueber
+    ``_NENNER_WHERE`` ebenfalls nicht im Nenner.
     """
     table = target["table"]
     game_column = target["game_column"]
@@ -580,9 +582,9 @@ def _check_completeness(
     findings: list[DqFinding] = []
     scope: list[DqScopeEntry] = []
 
-    # Quellseitig leere Spiele aus dem Nenner nehmen (dieselbe Klausel in
-    # Zaehler und Nenner, sonst verschoebe sich das Verhaeltnis).
-    leer_ids = sorted(quellseitig_leer or ())
+    # Quellseitig leere Spiele DIESES Ziels aus dem Nenner nehmen (dieselbe
+    # Klausel in Zaehler und Nenner, sonst verschoebe sich das Verhaeltnis).
+    leer_ids = sorted((quellseitig_leer or {}).get(table) or ())
     leer_klausel = ""
     leer_params: list[Any] = []
     if leer_ids:
@@ -720,14 +722,15 @@ def run_dq_checks(
     *,
     fenster: set[tuple[str, int]] | None = None,
     tournaments: set[str] | None = None,
-    quellseitig_leer: set[int] | None = None,
+    quellseitig_leer: dict[str, set[int]] | None = None,
 ) -> DqResult:
     """Fuehrt alle konfigurierten Checks gegen die Staging-DB aus.
 
     ``fenster`` (Liga, Saison) und ``tournaments`` (Ligen mit Sofascore-
     Turnier-ID) speisen den Vollstaendigkeits-Check; ohne sie meldet er
-    "nicht anwendbar" statt eines Befunds. ``quellseitig_leer`` nimmt Spiele,
-    fuer die die Quelle strukturell nichts hat (404-Marker), aus dem Nenner.
+    "nicht anwendbar" statt eines Befunds. ``quellseitig_leer`` (Tabelle ->
+    game_ids) nimmt je Ziel-Tabelle die Spiele aus dem Nenner, fuer die die
+    Quelle des passenden Endpunkts strukturell nichts hat (H3).
     """
     findings: list[DqFinding] = []
     scope: list[DqScopeEntry] = []
@@ -899,7 +902,7 @@ def run_dq_gate(
     *,
     fenster: set[tuple[str, int]] | None = None,
     tournaments: set[str] | None = None,
-    quellseitig_leer: set[int] | None = None,
+    quellseitig_leer: dict[str, set[int]] | None = None,
 ) -> DqResult:
     """DQ-Lauf gegen die Staging-DB: Checks ausfuehren, Bericht schreiben.
 

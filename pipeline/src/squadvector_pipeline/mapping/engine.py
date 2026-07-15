@@ -50,6 +50,7 @@ METHOD_GAME_INDEX = "game_index"
 SOURCE_TRANSFERMARKT = "transfermarkt"
 SOURCE_REEP = "reep"
 SOURCE_ESPN = "espn"
+SOURCE_SOFASCORE = "sofascore"
 
 
 @dataclass
@@ -421,6 +422,55 @@ def map_reep_players(
                 entity_type="player",
                 source_entity_id=str(row["reep_id"]),
                 canonical_id=tm_id,
+                status=STATUS_AUTO,
+                method=METHOD_REEP,
+            )
+        )
+    return apply_decisions(entries, decisions, register_player_ids, stats)
+
+
+def map_reep_sofascore_players(
+    reep_players: pl.DataFrame,
+    register_player_ids: set[int],
+    decisions: Mapping[DecisionKey, MappingDecision],
+    stats: DecisionStats | None = None,
+) -> list[MapEntry]:
+    """Deterministische Bruecke Sofascore-Spieler-ID -> kanonisches Register.
+
+    reep traegt je Person die kanonische Transfermarkt-ID (key_transfermarkt)
+    UND die Sofascore-ID (key_sofascore): eine Zeile mit beiden ergibt eine
+    direkte Sofascore -> Transfermarkt-Zuordnung (Story 10.2, Weg 1 der
+    Spieler-Bruecke). Nur Zeilen, die ins Register zeigen, werden Eintraege
+    (status auto, method reep) — analog zu ``map_reep_players`` mit
+    key_transfermarkt. Zeigen zwei reep-Zeilen dieselbe Sofascore-ID auf
+    VERSCHIEDENE kanonische Spieler, ist das ein Widerspruch: keine der beiden
+    wird persistiert (nie eine stille Fehlbruecke, AR-5). Die Sofascore-ID ist
+    der source_entity_id, damit jede genau einmal in core.source_map_player
+    steht (DQ-Duplikat-Schluessel source, source_entity_id).
+    """
+    kandidaten: dict[str, set[int]] = {}
+    for row in _dedupe_reep_rows(reep_players, "people.csv"):
+        sofascore_id = _non_empty(row.get("key_sofascore"))
+        tm_id = _as_int(row.get("key_transfermarkt"))
+        if sofascore_id is None or tm_id is None or tm_id not in register_player_ids:
+            continue
+        kandidaten.setdefault(sofascore_id, set()).add(tm_id)
+    entries: list[MapEntry] = []
+    for sofascore_id, ziele in sorted(kandidaten.items()):
+        if len(ziele) != 1:
+            log.warning(
+                "Mapping: reep bildet die Sofascore-Spieler-ID %s auf %d "
+                "verschiedene kanonische Spieler ab — keine Bruecke persistiert.",
+                sofascore_id,
+                len(ziele),
+            )
+            continue
+        entries.append(
+            MapEntry(
+                source=SOURCE_SOFASCORE,
+                entity_type="player",
+                source_entity_id=sofascore_id,
+                canonical_id=next(iter(ziele)),
                 status=STATUS_AUTO,
                 method=METHOD_REEP,
             )

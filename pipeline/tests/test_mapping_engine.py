@@ -461,3 +461,70 @@ def test_map_espn_games_ambiguous_register_key_is_no_auto_join(caplog):
     assert by_id["900"].status == STATUS_UNMATCHED
     assert by_id["900"].canonical_id is None
     assert any("mehrdeutige" in rec.message for rec in caplog.records)
+
+
+# --- Sofascore-Spieler-Bruecke (Story 10.2) ----------------------------------
+
+from squadvector_pipeline.mapping.engine import (  # noqa: E402
+    SOURCE_SOFASCORE,
+    map_reep_sofascore_players,
+)
+
+
+def _reep_people(rows):
+    return pl.DataFrame(
+        rows,
+        schema={
+            "reep_id": pl.Utf8,
+            "type": pl.Utf8,
+            "name": pl.Utf8,
+            "date_of_birth": pl.Utf8,
+            "key_transfermarkt": pl.Utf8,
+            "key_espn": pl.Utf8,
+            "key_sofascore": pl.Utf8,
+        },
+    )
+
+
+def test_map_reep_sofascore_bridges_registered_players():
+    frame = _reep_people(
+        [
+            {"reep_id": "p1", "type": "player", "name": "Musiala",
+             "date_of_birth": "2003-02-26", "key_transfermarkt": "10",
+             "key_espn": None, "key_sofascore": "934099"},
+            # key_sofascore vorhanden, aber TM-ID nicht im Register -> keine Zeile.
+            {"reep_id": "p2", "type": "player", "name": "Fremd",
+             "date_of_birth": None, "key_transfermarkt": "999", "key_espn": None,
+             "key_sofascore": "555"},
+            # ohne key_sofascore -> keine Sofascore-Bruecke.
+            {"reep_id": "p3", "type": "player", "name": "Ohne SS",
+             "date_of_birth": None, "key_transfermarkt": "11", "key_espn": None,
+             "key_sofascore": None},
+        ]
+    )
+    entries = map_reep_sofascore_players(frame, {10, 11}, {}, None)
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry.source == SOURCE_SOFASCORE
+    assert entry.entity_type == "player"
+    assert entry.source_entity_id == "934099"
+    assert entry.canonical_id == 10
+    assert entry.status == STATUS_AUTO
+    assert entry.method == METHOD_REEP
+
+
+def test_map_reep_sofascore_drops_conflicting_key():
+    """Zeigt eine Sofascore-ID auf zwei kanonische Spieler, wird keine Bruecke
+    persistiert (nie eine stille Fehlbruecke)."""
+    frame = _reep_people(
+        [
+            {"reep_id": "p1", "type": "player", "name": "A",
+             "date_of_birth": None, "key_transfermarkt": "10", "key_espn": None,
+             "key_sofascore": "777"},
+            {"reep_id": "p2", "type": "player", "name": "B",
+             "date_of_birth": None, "key_transfermarkt": "11", "key_espn": None,
+             "key_sofascore": "777"},
+        ]
+    )
+    entries = map_reep_sofascore_players(frame, {10, 11}, {}, None)
+    assert entries == []

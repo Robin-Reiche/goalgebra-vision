@@ -323,6 +323,10 @@ def test_build_phase_contract_dq_gate_is_point_of_no_return(data_dir):
         ("events", True),
         ("wetter", True),
         ("lineups", True),
+        # Spieler-Match-Statistik und Feature-Views (Story 10.2) nach den
+        # Lineups (Trikotnummern-Join), vor dem DQ-Gate.
+        ("spieler-statistik", True),
+        ("feature-views", True),
         ("dq-gate", True),
         ("aktivierung", False),
     ]

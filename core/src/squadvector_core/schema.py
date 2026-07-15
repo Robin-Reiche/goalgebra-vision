@@ -16,7 +16,19 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-SNAPSHOT_SCHEMA_VERSION = 1
+# Aktuelle Schema-Version, die die Pipeline in neue Snapshots schreibt. Story
+# 10.2 hebt sie von 1 auf 2 (neue Tabellen stats.player_match_stats,
+# stats.player_match_rating_ref, ml-Feature-Views).
+SNAPSHOT_SCHEMA_VERSION = 2
+
+# Aelteste noch bediente Schema-Version. Ein Snapshot in
+# [MIN_SUPPORTED_SCHEMA_VERSION, SNAPSHOT_SCHEMA_VERSION] gilt als kompatibel:
+# die neuen Tabellen fehlen dort zwar, aber die API liefert dafuer eine
+# typisierte Absenz (not_covered) statt eines 500ers oder einer 0 (AR-11).
+# Erst eine Version DARUNTER wird definiert verweigert (deutscher Klartext).
+# So bleibt der Story-2.6-Beispiel-Snapshot (Version 1) bedienbar, bis ein
+# Build ihn neu erzeugt.
+MIN_SUPPORTED_SCHEMA_VERSION = 1
 
 # Snapshot-Layout (AD-2): data/snapshots/<laufnr>_<datum>/ mit genau einer
 # DuckDB, models/-Ordner und manifest.json; Pointer liegen daneben.
@@ -187,12 +199,16 @@ def load_manifest(snapshot_dir: Path) -> SnapshotManifest:
 def ensure_supported_schema(manifest: SnapshotManifest) -> None:
     """Verweigert definiert bei Schema-Mismatch (AD-2, geteilte Meldung).
 
-    Die Handlungsanleitung haengt an der Richtung: ein aelterer Snapshot
-    laesst sich neu bauen, ein neuerer braucht eine neuere App-Version.
+    Kompatibel ist jede Version im Bereich [MIN_SUPPORTED_SCHEMA_VERSION,
+    SNAPSHOT_SCHEMA_VERSION]: einem Snapshot ohne die neuen Tabellen fehlen
+    dort nur Zeilen, die API liefert dafuer eine typisierte Absenz statt
+    eines Fehlers (AR-11). Ausserhalb des Bereichs wird definiert verweigert.
+    Die Handlungsanleitung haengt an der Richtung: ein zu alter Snapshot
+    laesst sich neu bauen, ein zu neuer braucht eine neuere App-Version.
     """
-    if manifest.schema_version == SNAPSHOT_SCHEMA_VERSION:
+    if MIN_SUPPORTED_SCHEMA_VERSION <= manifest.schema_version <= SNAPSHOT_SCHEMA_VERSION:
         return
-    if manifest.schema_version < SNAPSHOT_SCHEMA_VERSION:
+    if manifest.schema_version < MIN_SUPPORTED_SCHEMA_VERSION:
         hinweis = (
             "Der Snapshot ist aelter als diese App-Version: bitte neu bauen "
             "(squadvector-pipeline build)."

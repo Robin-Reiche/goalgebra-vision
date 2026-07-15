@@ -5,8 +5,9 @@ import pytest
 from squadvector_core import SNAPSHOT_SCHEMA_VERSION, get_data_dir
 
 
-def test_snapshot_schema_version_is_one():
-    assert SNAPSHOT_SCHEMA_VERSION == 1
+def test_snapshot_schema_version_is_two():
+    # Story 10.2 hebt die Schema-Version auf 2 (neue Spieler-Statistik-Tabellen).
+    assert SNAPSHOT_SCHEMA_VERSION == 2
 
 
 def test_get_data_dir_uses_env(monkeypatch):

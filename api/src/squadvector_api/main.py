@@ -952,8 +952,16 @@ def _finite_or_none(value: Any) -> float | None:
 )
 def get_meta() -> MetaResponse:
     state = snapshot.get_state()
+    # schema_version ist die Version des AKTIVEN Snapshots, nicht die von der App
+    # unterstuetzte Konstante (M3): ein v1-Seed meldet 1, nicht 2 — sonst leitet
+    # ein Konsument aus der 2 faelschlich ab, die neuen Tabellen existierten.
+    # Ohne aktiven Snapshot faellt sie auf die App-Version zurueck (es gibt dann
+    # keine Snapshot-Version zu melden).
+    schema_version = (
+        state.manifest.schema_version if state.manifest else SNAPSHOT_SCHEMA_VERSION
+    )
     return MetaResponse(
-        data=MetaData(app_version=__version__, schema_version=SNAPSHOT_SCHEMA_VERSION),
+        data=MetaData(app_version=__version__, schema_version=schema_version),
         meta=_response_meta(state),
     )
 

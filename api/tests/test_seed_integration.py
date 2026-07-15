@@ -325,6 +325,9 @@ def test_meta_endpoint_traegt_snapshot_und_datenstand(seed_data_dir):
     body = client.get("/api/meta").json()
     assert body["meta"]["snapshot_id"] == seed_data_dir
     assert body["meta"]["cutoff_utc"]
+    # schema_version meldet die Version des AKTIVEN Snapshots (M3): der Seed
+    # traegt 1, nicht die von der App unterstuetzte 2 — sonst leitet ein
+    # Konsument aus der 2 faelschlich ab, die neuen Tabellen existierten.
     assert body["data"]["schema_version"] == 1
 
 
@@ -398,3 +401,36 @@ def test_vor_10_1_snapshot_bleibt_voll_bedienbar(seed_data_dir):
     check_typen = {eintrag["check_type"] for eintrag in dq["scope"]}
     assert "completeness" not in check_typen
     assert check_typen  # der Pruefumfang bleibt sichtbar, nie leer
+
+
+def test_alt_seed_v1_bleibt_unter_gebumpter_schema_version_bedienbar(seed_data_dir):
+    """Story 10.2: der Bump auf Schema-Version 2 verweigert den v1-Seed NICHT.
+
+    Der Seed traegt Schema-Version 1 und kennt die neuen Spieler-Statistik-
+    Tabellen nicht. Er liegt aber im kompatiblen Bereich
+    [MIN_SUPPORTED_SCHEMA_VERSION, SNAPSHOT_SCHEMA_VERSION]: die API bedient ihn
+    voll (200), statt ihn wegen Schema-Mismatch zu verweigern oder mit 500 zu
+    scheitern (AR-11). Der Seed ist offline nicht neu baubar (kein Roh-Bestand
+    im Repo), deshalb ist der Kompatibilitaets-Bereich der saubere Pfad.
+    """
+    from squadvector_core.schema import (
+        MIN_SUPPORTED_SCHEMA_VERSION,
+        SNAPSHOT_SCHEMA_VERSION,
+    )
+
+    assert SNAPSHOT_SCHEMA_VERSION == 2
+    assert MIN_SUPPORTED_SCHEMA_VERSION <= 1 <= SNAPSHOT_SCHEMA_VERSION
+    # Der Seed selbst traegt weiterhin Schema-Version 1 (kein Neu-Build).
+    seed_dir = next(p for p in default_seed_dir().iterdir() if p.is_dir())
+    manifest = json.loads((seed_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["schema_version"] == 1
+    # Er wird trotzdem aktiviert und bedient, nicht wegen Schema-Mismatch
+    # verweigert (kompatibler Bereich).
+    body = client.get("/api/meta").json()
+    assert body["meta"]["snapshot_id"] == seed_data_dir
+    # meta.data.schema_version meldet die Version des SERVIERTEN Snapshots (1),
+    # nicht die App-Konstante (2) — so weiss ein Konsument, dass die neuen
+    # Tabellen hier fehlen (M3).
+    assert body["data"]["schema_version"] == 1
+    # Detail-Endpunkt voll bedienbar trotz fehlender player_match_stats-Tabelle.
+    assert client.get(f"/api/games/{BEENDET_GAME_ID}").status_code == 200

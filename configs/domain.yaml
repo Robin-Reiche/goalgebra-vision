@@ -110,8 +110,12 @@ game_events:
 # nur fuer den Backfill — sie stehen hier, weil der Backfill die einzige
 # dokumentierte Ausnahme vom Tagesbudget ist und alles Quellen-Verhalten an
 # genau einer Stelle steht (AR-13).
-# request_budget: eigenes Budget des Backfills, getrennt vom Tagesbudget der
-#   Build-Phasen (match_stats/game_events bleiben bei 400 je Phase).
+# lineups: Tagesbudget der In-Build-Spieler-Statistik-Phase (Story 10.2),
+#   analog zu match_stats/game_events und AUSDRUECKLICH getrennt vom
+#   Backfill-Budget (NFR-7). request_budget deckelt die echten Netz-Requests je
+#   Build-Lauf, throttle_seconds ist die Fair-Use-Untergrenze (NFR-2, >= 1.0).
+# backfill.request_budget: eigenes Budget des Backfills, getrennt vom
+#   Tagesbudget der Build-Phasen (match_stats/game_events/lineups je 400).
 # throttle_seconds: Fair-Use-Untergrenze (NFR-2), mindestens 1.0.
 # abort_on_status: 403/429 sind Sperren — die Phase dieser Quelle stoppt
 #   sofort, ohne weiteren Request, ohne Retry, ohne Drossel-Absenkung.
@@ -124,6 +128,9 @@ game_events:
 #   meldet "nicht anwendbar" statt eines Befunds. Ligen brauchen eine
 #   Sofascore-Turnier-ID (match_stats.tournaments) — L2/L3 haben keine Quelle.
 sofascore:
+  lineups:
+    request_budget: 400
+    throttle_seconds: 1.0
   backfill:
     request_budget: 2000
     throttle_seconds: 1.0
@@ -141,6 +148,115 @@ sofascore:
 cache:
   strip_fields:
     lineups: [missingPlayers]
+
+# Spieler-Match-Statistik (Story 10.2): kanonisches 8er-Positionsgruppen-Enum,
+# Pool-Definitionen, Zero-vs-NULL-Vertrag, Rating-Minuten-Schwelle und die
+# Feature-View-Sperrliste. Genau eine Quelle, kein Hardcoding (AR-13); alles
+# fliesst als meta.parameters aus. Epic 4 nutzt diese Sektionen unveraendert.
+
+# 8er-Positionsgruppen (kanonisch fuer Feature-Views und das Rating aus
+# Epic 4). Verfeinert die grobe Sofascore-Position (G/D/M/F) ueber Stichworte
+# im position_label (Transfermarkt-Freitext); kein Stichwort-Treffer faellt auf
+# den default der groben Position zurueck.
+positionsgruppen:
+  enum: [TW, IV, AV, DM, ZM, OM, FL, ST]
+  zuordnung:
+    G:
+      default: TW
+    D:
+      default: IV
+      stichworte:
+        AV: [left-back, right-back, wing-back, wingback, full-back, fullback, "left back", "right back"]
+    M:
+      default: ZM
+      stichworte:
+        DM: [defensive, holding, anchor]
+        OM: [attacking, playmaker]
+    F:
+      default: ST
+      stichworte:
+        FL: [winger, wing, flank]
+
+# Pool-Definitionen: ein Pool ist eine Kombination Liga x Saison x
+# Positionsgruppe (Epic 4 normiert Features innerhalb des Pools). min_pool_size
+# ist die Untergrenze, ab der ein Pool statistisch tragfaehig ist; Epic 4 nutzt
+# sie bei der Normierung. ml.feature_report weist heute nur die wegen ohne-xg
+# ausgeschlossenen Zeilen je Pool aus, nicht die Pool-Groesse.
+pools:
+  dimensionen: [competition_id, season, positionsgruppe]
+  min_pool_size: 20
+
+# Zero-vs-NULL-Vertrag (AR-17 neue Fassung) als Spalten-Klassifikation von
+# stats.player_match_stats. R1 Ereigniszaehler: ein im sparse Payload
+# fehlender Zaehler ist eine gemessene 0 (das Ereignis trat 0-mal ein), nie
+# unbekannt. R2 Messgroessen: fehlend heisst NULL (unbekannt), nie 0. R3
+# xG-Familie: 0 bei keinem Schuss in einer xG-tragenden Saison, NULL in einer
+# Saison ohne xG-Abdeckung (2021/22 traegt kein xG). Je Spalte genau eine
+# Klasse, die Vereinigung deckt alle Statistik-Spalten ab (zwei pytest
+# erzwingen die vollstaendige und disjunkte Zuordnung, plus die leere
+# Schnittmenge mit dq.null_semantics.targets).
+spalten_klassen:
+  r1_ereigniszaehler:
+    - tore
+    - vorlagen
+    - schuesse_aufs_tor
+    - schuesse_daneben
+    - schuesse_geblockt
+    - paesse_gesamt
+    - paesse_angekommen
+    - schluesselpaesse
+    - flanken_gesamt
+    - flanken_angekommen
+    - lange_baelle_gesamt
+    - lange_baelle_angekommen
+    - zweikaempfe_gewonnen
+    - zweikaempfe_verloren
+    - luftzweikaempfe_gewonnen
+    - luftzweikaempfe_verloren
+    - dribblings_versucht
+    - dribblings_gewonnen
+    - tacklings
+    - interceptions
+    - klaerungen
+    - geblockte_schuesse
+    - ballkontakte
+    - ballverluste
+    - fouls_begangen
+    - gefoult
+    - grosschancen_kreiert
+    - grosschancen_vergeben
+    - paraden
+  r2_messgroessen:
+    - minuten_gespielt
+    - verhinderte_tore
+  r3_xg_familie:
+    - xg
+    - xa
+  # Saisons (Startjahr) ohne xG-Abdeckung: die xG-Familie ist dort NULL statt
+  # 0, die Datenbasis-Spalte steht auf ohne-xg.
+  ohne_xg_saisons: [2021]
+
+# Sofascore-Match-Rating physisch getrennt in stats.player_match_rating_ref
+# (nie Trainingssignal, nur Vergleichsmassstab fuer den Validierungs-Report aus
+# Epic 4). Die Minuten-Schwelle markiert Kurzeinsaetze, deren Rating statistisch
+# zu duenn ist.
+rating:
+  min_minutes: 20
+
+# Feature-View-Sperrliste (Anti-Leakage): Groessen, die keine Feature-View im
+# ml-Namensraum je referenzieren darf. Das Sofascore-Rating und alle
+# Ergebnisgroessen (Endstand, Gegentore, Tordifferenz und Ableitungen)
+# korrelieren mit dem Spielergebnis und wuerden das Rating-Modell aus Epic 4
+# auf das Ergebnis statt die Leistung trainieren. Ein pytest bricht den Build,
+# sobald eine View eine dieser Groessen oder die rating_ref-Tabelle joint.
+feature_views:
+  sperrliste:
+    - rating
+    - home_goals
+    - away_goals
+    - gegentore
+    - tordifferenz
+    - endstand
 
 # Momentum (Story 2.4): Parameter der EIGENEN Event-Berechnung. Seit der
 # Produktentscheidung 2026-07-12 ist der Sofascore-graph die Primaerquelle
@@ -212,6 +328,10 @@ dq:
       # Aufstellungen (Story 2.5): genau eine Zeile je Spiel und Spieler.
       - table: stats.game_lineup
         key_columns: [game_id, player_id]
+      # Spieler-Match-Statistik (Story 10.2): genau eine Zeile je Spiel und
+      # kanonischem Spieler.
+      - table: stats.player_match_stats
+        key_columns: [game_id, player_id]
   # Minuten-Summen je Spieler-Saison gegen ein Plausibilitaetsband.
   # Die Ziel-Tabelle entsteht in spaeteren Epics: bis dahin laeuft der
   # Check im Realbestand als "nicht anwendbar" (Pruefumfang bleibt sichtbar).
@@ -245,6 +365,11 @@ dq:
     severity: kritisch
     targets:
       - table: stats.match_stats
+        game_column: game_id
+        min_coverage: 0.90
+      # Spieler-Match-Statistik (Story 10.2): Abdeckung je Liga und Saison im
+      # Backfill-Fenster, gleicher Nenner (strukturell erreichbare Spiele).
+      - table: stats.player_match_stats
         game_column: game_id
         min_coverage: 0.90
   # Ausreisser: numerische Spalten gegen konfigurierte Wertebereiche.

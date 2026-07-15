@@ -3,14 +3,17 @@
 import gzip
 import json
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from snapshot_fixtures import MAPPING_CONFIG, _espn_event, espn_status, seed_mapping_raw
 
+import polars as pl
+
 from squadvector_pipeline.snapshot import SnapshotError
 from squadvector_pipeline.mapping import ingest as ingest_mod
 from squadvector_pipeline.mapping.ingest import (
+    _ensure_date,
     enrich_games,
     fetch_reep,
     fetch_transfermarkt,
@@ -720,3 +723,77 @@ def test_load_tm_competitions_display_names_override(data_dir):
     rows = {r["code"]: r for r in frame.iter_rows(named=True)}
     assert rows["GB1"]["name"] == "Premier League (England)"
     assert rows["L1"]["name"] == "Bundesliga"  # ohne Override bleibt De-Slug
+
+
+# --- Geburtsdatum-Fix (Story 10.2) -------------------------------------------
+
+
+def test_ensure_date_datetime_pfad_wird_datum_nicht_null():
+    """try_parse_dates kann date_of_birth als Datetime erkennen: der Fix castet
+    direkt auf Date, statt ueber cast(Utf8).str.to_date alles zu NULL zu machen."""
+    frame = pl.DataFrame(
+        {"date_of_birth": [datetime(1987, 6, 24, 0, 0, 0)]},
+        schema={"date_of_birth": pl.Datetime(time_unit="us")},
+    )
+    out = _ensure_date(frame, "date_of_birth")
+    assert out.schema["date_of_birth"] == pl.Date
+    assert str(out.get_column("date_of_birth")[0]) == "1987-06-24"  # nicht NULL
+
+
+def test_ensure_date_string_pfad_wird_datum():
+    frame = pl.DataFrame({"date_of_birth": ["1987-06-24"]}, schema={"date_of_birth": pl.Utf8})
+    out = _ensure_date(frame, "date_of_birth")
+    assert out.schema["date_of_birth"] == pl.Date
+    assert str(out.get_column("date_of_birth")[0]) == "1987-06-24"
+
+
+def test_ensure_date_bereits_date_bleibt():
+    frame = pl.DataFrame({"date_of_birth": [date(1987, 6, 24)]}, schema={"date_of_birth": pl.Date})
+    out = _ensure_date(frame, "date_of_birth")
+    assert str(out.get_column("date_of_birth")[0]) == "1987-06-24"
+
+
+def test_load_tm_players_datetime_geburtsdatum_gefuellt(tmp_path):
+    """Integrationspfad: date_of_birth mit Zeitanteil (Datetime-Inferenz) bleibt
+    nach dem Ingest gefuellt statt NULL (der Bug: 0 von 7.989 gefuellt)."""
+    path = tmp_path / "players.csv.gz"
+    path.write_bytes(
+        gzip.compress(
+            b"player_id,name,current_club_domestic_competition_id,last_season,"
+            b"date_of_birth,height_in_cm,foot\n"
+            b"10,Jamal Musiala,L1,2024,1987-06-24 00:00:00,180,right\n"
+        )
+    )
+    players = load_tm_players(path, COMPETITIONS, MIN_SEASON)
+    row = players.row(0, named=True)
+    assert str(row["date_of_birth"]) == "1987-06-24"
+    assert row["height_in_cm"] == 180
+    assert row["foot"] == "right"
+
+
+def test_load_tm_players_height_und_foot_default_null(data_dir):
+    """Fehlen height/foot in der Quelle, bleiben sie NULL (nie 0/leer)."""
+    players = load_tm_players(
+        data_dir / "raw" / "transfermarkt" / "players.csv.gz", COMPETITIONS, MIN_SEASON
+    )
+    row = players.row(0, named=True)
+    assert row["height_in_cm"] is None and row["foot"] is None
+
+
+def test_load_reep_players_liest_key_sofascore(data_dir):
+    frame = load_reep_players(data_dir / "raw" / "reep" / "people.csv")
+    by_id = {r["reep_id"]: r for r in frame.iter_rows(named=True)}
+    assert by_id["reep_p1"]["key_sofascore"] == "934099"
+
+
+def test_load_reep_players_toleriert_fehlendes_key_sofascore(tmp_path):
+    """Ein aelterer reep-Spiegel ohne key_sofascore bricht den Ingest nicht."""
+    path = tmp_path / "people.csv"
+    path.write_text(
+        "reep_id,type,name,date_of_birth,key_transfermarkt,key_espn\n"
+        "reep_p1,player,Jamal Musiala,2003-02-26,10,\n",
+        encoding="utf-8",
+    )
+    frame = load_reep_players(path)
+    assert "key_sofascore" in frame.columns
+    assert frame.row(0, named=True)["key_sofascore"] is None

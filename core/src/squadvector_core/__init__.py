@@ -1,5 +1,6 @@
 from squadvector_core.config import get_configs_dir, get_data_dir
 from squadvector_core.schema import (
+    MIN_SUPPORTED_SCHEMA_VERSION,
     SNAPSHOT_SCHEMA_VERSION,
     ManifestError,
     PointerError,
@@ -12,6 +13,7 @@ from squadvector_core.schema import (
 )
 
 __all__ = [
+    "MIN_SUPPORTED_SCHEMA_VERSION",
     "SNAPSHOT_SCHEMA_VERSION",
     "ManifestError",
     "PointerError",

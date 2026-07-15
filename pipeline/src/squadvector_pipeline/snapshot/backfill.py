@@ -56,6 +56,7 @@ from . import SnapshotError
 from .activate import snapshots_dir
 from .cache_sweep import sweep_cache
 from .game_events import is_valid_graph, is_valid_incidents
+from .player_stats import is_valid_lineups
 from .match_stats import (
     REPLACEMENTS_FILENAME,
     SOFASCORE_API,
@@ -81,12 +82,15 @@ QUELLE = "sofascore"
 
 # Genau die Endpunkte, die der Build je Spiel braucht (Cache-Praefix,
 # Validator). statistics und graph holt die Match-Stats- bzw. Events-Phase,
-# incidents die Events-Phase — fehlt einer, kostet das Spiel im Folge-Build
-# weiter einen Request.
+# incidents und lineups die Events- bzw. Spieler-Statistik-Phase (Story 10.2) —
+# fehlt einer, kostet das Spiel im Folge-Build weiter einen Request. incidents
+# gilt nur fuer Spiele mit TM-Timeline (Filter unten), lineups fuer jedes
+# Fenster-Spiel (jede Aufstellung ist ein moegliches Ziel).
 BACKFILL_ENDPUNKTE: tuple[tuple[str, Callable[[Any], bool]], ...] = (
     ("statistics", is_valid_statistics),
     ("graph", is_valid_graph),
     ("incidents", is_valid_incidents),
+    ("lineups", is_valid_lineups),
 )
 
 
@@ -448,7 +452,7 @@ def _bilanz_text(summary: dict[str, Any]) -> str:
     return (
         f"{summary.get('spiele_gewaermt', 0)} von "
         f"{summary.get('spiele_gesamt', 0)} Spiel(en) vollstaendig gewaermt "
-        f"(statistics, graph, incidents); {summary.get('requests', 0)} "
+        f"(statistics, graph, incidents, lineups); {summary.get('requests', 0)} "
         f"Request(s), {summary.get('cache_treffer', 0)} Cache-Treffer, "
         f"{summary.get('spiele_budget_offen', 0)} Spiel(e) wegen Budget offen, "
         f"{summary.get('quell_fehler', 0)} Quell-Fehler, "

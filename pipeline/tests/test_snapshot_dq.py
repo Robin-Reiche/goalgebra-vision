@@ -16,6 +16,7 @@ from snapshot_fixtures import (
     GAME_EVENTS_SECTION_YAML,
     MAPPING_SECTION_YAML,
     MATCH_STATS_SECTION_YAML,
+    PLAYER_STATS_SECTION_YAML,
     SOFASCORE_SECTION_YAML,
     seed_mapping_raw,
 )
@@ -51,6 +52,7 @@ def _write_domain(cfg_dir, dq) -> None:
         + MATCH_STATS_SECTION_YAML
         + GAME_EVENTS_SECTION_YAML
         + SOFASCORE_SECTION_YAML
+        + PLAYER_STATS_SECTION_YAML
     )
     if dq is not None:
         base += yaml.safe_dump({"dq": dq}, allow_unicode=True, sort_keys=False)
@@ -768,7 +770,9 @@ def test_completeness_quellseitig_leere_spiele_nicht_im_nenner():
         validate_dq_config({"dq": _default_dq()}),
         fenster=_FENSTER,
         tournaments=_TOURNAMENTS,
-        quellseitig_leer={1009},
+        # Endpunkt-spezifisch je Ziel-Tabelle (H3): der statistics-Leermarker
+        # zaehlt fuer stats.match_stats.
+        quellseitig_leer={"stats.match_stats": {1009}},
     )
     con.close()
     assert [f for f in result.findings if f.check_type == "completeness"] == []
@@ -818,3 +822,54 @@ def test_validate_completeness_deutsche_fehler(target, fehler):
     dq["completeness"]["targets"] = [target]
     with pytest.raises(SnapshotError, match=fehler):
         validate_dq_config({"dq": dq})
+
+
+# --- Zero-vs-NULL-Vertrag (Story 10.2) ---------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from squadvector_pipeline.snapshot.player_stats import (  # noqa: E402
+    pruefe_null_semantics_disjunkt,
+    validate_spalten_klassen_config,
+)
+
+_REPO_DOMAIN = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+
+
+def _repo_domain() -> dict:
+    return yaml.safe_load(_REPO_DOMAIN.read_text(encoding="utf-8"))
+
+
+def test_repo_null_semantics_targets_disjunkt_von_r1_spalten():
+    """Keine R1-Ereigniszaehler-Spalte steht als target in dq.null_semantics."""
+    pruefe_null_semantics_disjunkt(_repo_domain())  # kein Fehler auf dem Repo-Config
+
+
+def test_null_semantics_target_auf_r1_spalte_bricht():
+    domain = {
+        "spalten_klassen": {"r1_ereigniszaehler": ["tore", "paesse_gesamt"]},
+        "dq": {
+            "null_semantics": {
+                "targets": [
+                    {"table": "stats.player_match_stats", "column": "tore"}
+                ]
+            }
+        },
+    }
+    with pytest.raises(SnapshotError, match="R1-Ereigniszaehler"):
+        pruefe_null_semantics_disjunkt(domain)
+
+
+def test_repo_spalten_klassen_deckt_alle_statistik_spalten():
+    validate_spalten_klassen_config(_repo_domain())  # vollstaendig und disjunkt
+
+
+def test_spalten_klassen_bricht_bei_doppelter_klassifikation():
+    domain = _repo_domain()
+    # "tore" zusaetzlich in r2 -> doppelte Klasse.
+    domain["spalten_klassen"]["r2_messgroessen"] = [
+        *domain["spalten_klassen"]["r2_messgroessen"],
+        "tore",
+    ]
+    with pytest.raises(SnapshotError, match="doppelt klassifiziert"):
+        validate_spalten_klassen_config(domain)

@@ -457,6 +457,30 @@ def test_404_ohne_statistik_wird_negativ_gecacht(tmp_path):
     assert STATS_URL not in zweiter.calls
 
 
+def test_error_payload_200_wird_wie_404_negativ_gecacht(tmp_path):
+    """H2: HTTP 200 mit {'error': ...} (Sofascore fuer Events ohne Coverage, z. B.
+    lineups) ist KEIN Struktur-Fehler: Negativ-Marker, Status kein_inhalt, die
+    Fehler-Serie bleibt und der Folge-Lauf holt nichts mehr (kein Budget-Leck,
+    keine falsche Sperre)."""
+    data_dir = tmp_path / "data"
+    url = f"{SOFASCORE_API}/event/111/lineups"
+    summary = {"requests": 0, "cache_treffer": 0, "uebersprungen_404": 0}
+    fetcher = _Fetcher({url: {"error": {"code": 404, "message": "Not found"}}})
+    client = SofascoreClient(data_dir, 10, fetcher, Throttle(0), summary)
+    payload, status = client.get(url, "lineups_111.json", lambda p: "home" in p)
+    assert payload is None and status == "kein_inhalt"
+    assert client.fehler_serie == 0  # kein Struktur-Fehler: Serie bleibt
+    assert client.endpunkte["lineups"]["fehler"] == 0
+    assert client.endpunkte["lineups"]["leer"] == 1
+    marker = data_dir / "raw" / "sofascore" / "lineups_111.leer.json"
+    assert marker.is_file()  # Negativ-Marker geschrieben
+    # Folge-Lauf: der Marker greift, kein zweiter Abruf, kein Budget.
+    payload2, status2 = client.get(url, "lineups_111.json", lambda p: "home" in p)
+    assert payload2 is None and status2 == "kein_inhalt"
+    assert fetcher.calls == [url]  # nur der erste Lauf hat abgerufen
+    assert summary["requests"] == 1
+
+
 def test_teamname_replacements_greifen_vor_dem_fuzzy(tmp_path):
     """Sofascore-Schreibweise wird per teamname_replacements.json auf die
     kanonische gehoben, erst dann laeuft rapidfuzz."""

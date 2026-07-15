@@ -39,6 +39,7 @@ EVENTS_URL = f"{SOFASCORE_API}/unique-tournament/35/season/77333/events/round/33
 STATS_URL = f"{SOFASCORE_API}/event/111/statistics"
 GRAPH_URL = f"{SOFASCORE_API}/event/111/graph"
 INCIDENTS_URL = f"{SOFASCORE_API}/event/111/incidents"
+LINEUPS_URL = f"{SOFASCORE_API}/event/111/lineups"
 
 SEASONS_PAYLOAD = {"seasons": [{"year": "24/25", "id": 77333}]}
 EVENTS_PAYLOAD = {
@@ -97,6 +98,7 @@ def _happy_fetcher():
             STATS_URL: {"statistics": [{"period": "ALL", "groups": []}]},
             GRAPH_URL: {"graphPoints": [{"minute": 1, "value": 10}]},
             INCIDENTS_URL: {"incidents": [{"incidentType": "period"}]},
+            LINEUPS_URL: {"home": {"players": []}, "away": {"players": []}},
         }
     )
 
@@ -174,20 +176,23 @@ def test_cli_without_args_returns_zero():
 # --- Backfill (Story 10.1) ------------------------------------------------
 
 
-def test_backfill_waermt_alle_drei_endpunkte(data_dir, configs_dir):
+def test_backfill_waermt_alle_endpunkte(data_dir, configs_dir):
     """Der Backfill waermt den Bestand FUER DEN BUILD und holt deshalb genau
-    die Endpunkte, die der Build braucht: statistics, graph UND incidents.
-    Ohne incidents kostet jedes Spiel im Folge-Build weiter einen Request."""
+    die Endpunkte, die der Build braucht: statistics, graph, incidents UND
+    lineups (Story 10.2). Ohne einen davon kostet jedes Spiel im Folge-Build
+    weiter einen Request."""
     _aktiver_snapshot(data_dir, [L1_SPIEL])
     fetcher = _happy_fetcher()
     assert _run_backfill(data_dir, fetcher) == 0
     assert STATS_URL in fetcher.calls
     assert GRAPH_URL in fetcher.calls
     assert INCIDENTS_URL in fetcher.calls
+    assert LINEUPS_URL in fetcher.calls
     raw = data_dir / "raw" / "sofascore"
     assert (raw / "statistics_111.json").exists()
     assert (raw / "graph_111.json").exists()
     assert (raw / "incidents_111.json").exists()
+    assert (raw / "lineups_111.json").exists()
     # Persistierte Zuordnung: der Folge-Build liest sie und fuzzt nicht mehr.
     zuordnung = json.loads((raw / "event_map.json").read_text(encoding="utf-8"))
     assert zuordnung["zuordnungen"]["1001"]["event_id"] == 111

@@ -17,9 +17,9 @@ import duckdb
 from squadvector_core.userstore import UserStoreError, read_latest_decisions
 
 from ..snapshot import SnapshotError
-from .engine import SOURCE_ESPN, run_engine
+from .engine import SOURCE_ESPN, map_reep_sofascore_players, run_engine
 from .ingest import enrich_games, run_ingest, write_register_tables
-from .report import build_outputs, write_mapping_tables
+from .report import append_source_map_rows, build_outputs, write_mapping_tables
 
 log = logging.getLogger("squadvector.mapping")
 
@@ -97,9 +97,28 @@ def run_mapping_step(
         raise SnapshotError(
             f"Mapping: Staging-DB {db_path} laesst sich nicht oeffnen: {exc}"
         ) from exc
+    # Sofascore-Spieler-Bruecke (Story 10.2, Weg 1): reep bildet key_sofascore
+    # auf das kanonische Register ab. Als zusaetzliche Quelle an
+    # core.source_map_player angehaengt (INSERT ohne CREATE) — die
+    # Spieler-Statistik-Phase liest sie von dort. Nicht ueber die entries-Map,
+    # damit sie die reep/espn-Report-Zeilen nicht mit einer dritten Quelle
+    # vermischt.
+    sofascore_player_entries = map_reep_sofascore_players(
+        ingest.reep_players,
+        {int(pid) for pid in ingest.players.get_column("player_id").to_list()}
+        if ingest.players.height
+        else set(),
+        decisions,
+        entries.decision_stats,
+    )
     try:
         write_register_tables(con, ingest)
         write_mapping_tables(con, entries, outputs)
+        sofascore_rows = [
+            [e.source, e.source_entity_id, e.canonical_id, e.status, e.method, e.score]
+            for e in sofascore_player_entries
+        ]
+        append_source_map_rows(con, "player", sofascore_rows)
     except duckdb.Error as exc:
         raise SnapshotError(f"Mapping-Tabellen lassen sich nicht schreiben: {exc}") from exc
     finally:
@@ -115,6 +134,8 @@ def run_mapping_step(
     # (Ziel-ID nicht mehr im Register) plus Ingest-Duplikate je Tabelle.
     summary["decisions_applied"] = entries.decision_stats.applied
     summary["decisions_orphaned"] = entries.decision_stats.orphaned
+    # Anteil der Sofascore-Spieler-Bruecke (Weg 1) im Mapping-Report (Story 10.2).
+    summary["sofascore_player_bridge"] = len(sofascore_player_entries)
     summary["duplicates"] = dict(ingest.duplicates)
     summary["raw_files"] = [info.as_dict() for info in ingest.raw_files]
     return summary

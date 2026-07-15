@@ -67,6 +67,7 @@ from .beispiel import (
     run_beispiel_step,
 )
 from .dq import run_dq_gate, validate_dq_config
+from .feature_views import run_feature_views_step, validate_feature_views_config
 from .game_events import (
     run_game_events_step,
     validate_game_events_config,
@@ -81,6 +82,14 @@ from .match_stats import (
     validate_cache_config,
     validate_match_stats_config,
     validate_sofascore_config,
+)
+from .player_stats import (
+    pruefe_null_semantics_disjunkt,
+    run_player_stats_step,
+    validate_pools_config,
+    validate_positionsgruppen_config,
+    validate_rating_config,
+    validate_spalten_klassen_config,
 )
 from .weather import GEOCODES_FILENAME, load_stadion_geocodes, run_weather_step
 from .zuordnung import EventResolver
@@ -178,6 +187,16 @@ def load_domain_config() -> dict[str, Any]:
     # Art.-9-Strip-Felder. Gleiche Haerte.
     validate_sofascore_config(data)
     validate_cache_config(data)
+    # Spieler-Match-Statistik (Story 10.2): Positionsgruppen-Enum, Pools, der
+    # Zero-vs-NULL-Vertrag (je Spalte genau eine Klasse, disjunkt von
+    # dq.null_semantics), die Rating-Minuten-Schwelle und die Feature-View-
+    # Sperrliste. Gleiche Haerte.
+    validate_positionsgruppen_config(data)
+    validate_pools_config(data)
+    validate_spalten_klassen_config(data)
+    validate_rating_config(data)
+    validate_feature_views_config(data)
+    pruefe_null_semantics_disjunkt(data)
     return data
 
 
@@ -506,10 +525,16 @@ def _write_snapshot_db(
             momentum_json = json.dumps(domain["momentum"], ensure_ascii=False)
             sofascore_json = json.dumps(domain["sofascore"], ensure_ascii=False)
             cache_json = json.dumps(domain["cache"], ensure_ascii=False)
+            positionsgruppen_json = json.dumps(domain["positionsgruppen"], ensure_ascii=False)
+            pools_json = json.dumps(domain["pools"], ensure_ascii=False)
+            spalten_klassen_json = json.dumps(domain["spalten_klassen"], ensure_ascii=False)
+            rating_json = json.dumps(domain["rating"], ensure_ascii=False)
+            feature_views_json = json.dumps(domain["feature_views"], ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             raise SnapshotError(
                 f"configs/domain.yaml: dq-/mapping-/competitions-/match_stats-/"
-                f"game_events-/momentum-/sofascore-/cache-Sektion nicht "
+                f"game_events-/momentum-/sofascore-/cache-/positionsgruppen-/"
+                f"pools-/spalten_klassen-/rating-/feature_views-Sektion nicht "
                 f"JSON-serialisierbar: {exc}"
             ) from exc
         con.executemany(
@@ -532,6 +557,13 @@ def _write_snapshot_db(
                 # Art.-9-Strip-Felder (Story 10.1, AR-13).
                 ["sofascore", sofascore_json],
                 ["cache", cache_json],
+                # Spieler-Match-Statistik (Story 10.2): Positionsgruppen, Pools,
+                # Zero-vs-NULL-Vertrag, Rating-Schwelle, Feature-Sperrliste.
+                ["positionsgruppen", positionsgruppen_json],
+                ["pools", pools_json],
+                ["spalten_klassen", spalten_klassen_json],
+                ["rating", rating_json],
+                ["feature_views", feature_views_json],
             ],
         )
 
@@ -979,6 +1011,34 @@ def build_snapshot(
         # TM-Datei degradiert nur die Aufstellungen, bricht nie den Build.
         _phase("lineups", True)
         run_lineups_step(build_dir / SNAPSHOT_DB_FILENAME, data_dir)
+        # Spieler-Match-Statistik (Story 10.2): nach den Lineups (der
+        # Trikotnummern-Join braucht stats.game_lineup), vor dem DQ-Gate —
+        # stats.player_match_stats wird mitgeprueft. Teilt den bereits
+        # aufgeloesten Resolver (kein zweites Fuzzing). Sofascore-Ausfall
+        # degradiert nur die Spieler-Statistik, bricht nie den Build.
+        _phase("spieler-statistik", True)
+        player_stats_summary = run_player_stats_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            data_dir,
+            positionsgruppen=domain["positionsgruppen"],
+            spalten_klassen=domain["spalten_klassen"],
+            rating=domain["rating"],
+            tournaments=tournaments,
+            cutoff=cutoff,
+            sofascore=domain["sofascore"],
+            strip_fields=strip_fields,
+            resolver=resolver,
+        )
+        # Feature-Views (Story 10.2): benannte Views je Positionsgruppe im
+        # ml-Namensraum plus die STATISCHE Leakage-Sperre. Eine Verletzung
+        # (rating_ref oder Ergebnisgroesse in einer View) bricht den Build —
+        # bewusst keine Degradation.
+        _phase("feature-views", True)
+        run_feature_views_step(
+            build_dir / SNAPSHOT_DB_FILENAME,
+            domain["positionsgruppen"],
+            domain["feature_views"],
+        )
         # Beispiel-Fixierung (Story 2.6): NUR bei build --beispiel, nach den
         # Panel-Phasen und vor dem DQ-Gate — die fixierten Spiele werden
         # mitgeprueft, der Raw-Cache bleibt unangetastet.
@@ -991,16 +1051,24 @@ def build_snapshot(
         # DQ-Checks laufen in Staging (FR-48): Befundbericht und Pruefumfang
         # landen als meta-Tabellen im Snapshot, die Zusammenfassung im Manifest.
         _phase("dq-gate", True)
-        # Quellseitig leere Spiele (404 auf statistics): koennen NIE eine
-        # match_stats-Zeile bekommen und gehoeren nicht in den Completeness-
-        # Nenner (M3). Ableitbar aus der Zuordnung plus dem 404-Marker im
-        # Rohbestand.
+        # Quellseitig leere Spiele koennen NIE eine Zeile bekommen und gehoeren
+        # nicht in den Completeness-Nenner (M3, H3). Der Marker ist ENDPUNKT-
+        # spezifisch: statistics fuer stats.match_stats, lineups fuer
+        # stats.player_match_stats — ein Spiel mit lineups-Leermarker darf den
+        # match_stats-Nenner nicht druecken und umgekehrt. Ableitbar aus der
+        # Zuordnung plus dem 404-/error-Marker im Rohbestand.
+        def _leer_ids(endpunkt: str) -> set[int]:
+            return {
+                game_id
+                for game_id, z in resolver.zuordnungen.items()
+                if (
+                    data_dir / "raw" / "sofascore" / f"{endpunkt}_{z.event_id}.leer.json"
+                ).exists()
+            }
+
         quellseitig_leer = {
-            game_id
-            for game_id, z in resolver.zuordnungen.items()
-            if (
-                data_dir / "raw" / "sofascore" / f"statistics_{z.event_id}.leer.json"
-            ).exists()
+            "stats.match_stats": _leer_ids("statistics"),
+            "stats.player_match_stats": _leer_ids("lineups"),
         }
         dq_result = run_dq_gate(
             build_dir / SNAPSHOT_DB_FILENAME,
@@ -1024,6 +1092,7 @@ def build_snapshot(
             "requests": {
                 "match-stats": _phasen_bilanz(match_stats_summary),
                 "events": _phasen_bilanz(events_summary),
+                "spieler-statistik": _phasen_bilanz(player_stats_summary),
             },
             # Zuordnungs-Statistik eine Ebene DANEBEN, nicht in die Phasen-Map
             # gemischt: sie gehoert keiner einzelnen Phase, sie ist geteilt.
@@ -1042,6 +1111,12 @@ def build_snapshot(
                 "momentum": domain["momentum"],
                 "sofascore": domain["sofascore"],
                 "cache": domain["cache"],
+                # Spieler-Match-Statistik (Story 10.2).
+                "positionsgruppen": domain["positionsgruppen"],
+                "pools": domain["pools"],
+                "spalten_klassen": domain["spalten_klassen"],
+                "rating": domain["rating"],
+                "feature_views": domain["feature_views"],
             },
         }
         # Manifest-Ausweis der Fixierung (Story 2.6): nur im Beispiel-Build,

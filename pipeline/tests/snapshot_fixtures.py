@@ -66,6 +66,9 @@ momentum:
 # Backfill-Ziel und damit auch kein Vollstaendigkeits-Befund.
 SOFASCORE_SECTION_YAML = """\
 sofascore:
+  lineups:
+    request_budget: 50
+    throttle_seconds: 1.0
   backfill:
     request_budget: 50
     throttle_seconds: 1.0
@@ -77,6 +80,82 @@ cache:
     lineups: [missingPlayers]
 """
 
+# Spieler-Match-Statistik (Story 10.2): Positionsgruppen, Pools, Zero-vs-NULL-
+# Vertrag, Rating-Schwelle und Feature-Sperrliste. Die spalten_klassen-Listen
+# decken exakt die Statistik-Spalten von stats.player_match_stats ab (der
+# Build validiert Vollstaendigkeit und Disjunktheit).
+PLAYER_STATS_SECTION_YAML = """\
+positionsgruppen:
+  enum: [TW, IV, AV, DM, ZM, OM, FL, ST]
+  zuordnung:
+    G:
+      default: TW
+    D:
+      default: IV
+      stichworte:
+        AV: [left-back, right-back, wing-back]
+    M:
+      default: ZM
+      stichworte:
+        DM: [defensive, holding]
+        OM: [attacking, playmaker]
+    F:
+      default: ST
+      stichworte:
+        FL: [winger, wing]
+pools:
+  dimensionen: [competition_id, season, positionsgruppe]
+  min_pool_size: 20
+spalten_klassen:
+  r1_ereigniszaehler:
+    - tore
+    - vorlagen
+    - schuesse_aufs_tor
+    - schuesse_daneben
+    - schuesse_geblockt
+    - paesse_gesamt
+    - paesse_angekommen
+    - schluesselpaesse
+    - flanken_gesamt
+    - flanken_angekommen
+    - lange_baelle_gesamt
+    - lange_baelle_angekommen
+    - zweikaempfe_gewonnen
+    - zweikaempfe_verloren
+    - luftzweikaempfe_gewonnen
+    - luftzweikaempfe_verloren
+    - dribblings_versucht
+    - dribblings_gewonnen
+    - tacklings
+    - interceptions
+    - klaerungen
+    - geblockte_schuesse
+    - ballkontakte
+    - ballverluste
+    - fouls_begangen
+    - gefoult
+    - grosschancen_kreiert
+    - grosschancen_vergeben
+    - paraden
+  r2_messgroessen:
+    - minuten_gespielt
+    - verhinderte_tore
+  r3_xg_familie:
+    - xg
+    - xa
+  ohne_xg_saisons: [2021]
+rating:
+  min_minutes: 20
+feature_views:
+  sperrliste:
+    - rating
+    - home_goals
+    - away_goals
+    - gegentore
+    - tordifferenz
+    - endstand
+"""
+
 # Validierte match_stats-Sektion als dict (fuer direkte Step-Tests).
 MATCH_STATS_CONFIG = {
     "request_budget": 40,
@@ -86,6 +165,7 @@ MATCH_STATS_CONFIG = {
 
 # Validierte sofascore-Sektion als dict (fuer direkte Step-/Backfill-Tests).
 SOFASCORE_CONFIG = {
+    "lineups": {"request_budget": 50, "throttle_seconds": 1.0},
     "backfill": {
         "request_budget": 50,
         "throttle_seconds": 1.0,
@@ -161,6 +241,7 @@ def domain_yaml(
     match_stats_section: str = MATCH_STATS_SECTION_YAML,
     game_events_section: str = GAME_EVENTS_SECTION_YAML,
     sofascore_section: str = SOFASCORE_SECTION_YAML,
+    player_stats_section: str = PLAYER_STATS_SECTION_YAML,
 ) -> str:
     """domain.yaml-Inhalt fuer Test-Fixtures (Coverage-Grenzen wie im Repo).
 
@@ -179,6 +260,7 @@ def domain_yaml(
         + match_stats_section
         + game_events_section
         + sofascore_section
+        + player_stats_section
     )
 
 
@@ -318,11 +400,14 @@ def seed_mapping_raw(data_dir) -> None:
     reep = data_dir / "raw" / "reep"
     _csv(
         reep / "people.csv",
-        "reep_id,key_wikidata,type,name,date_of_birth,key_transfermarkt,key_espn",
+        "reep_id,key_wikidata,type,name,date_of_birth,key_transfermarkt,key_espn,"
+        "key_sofascore",
         [
-            "reep_p1,Q1,player,Jamal Musiala,2003-02-26,10,",
-            "reep_p2,Q2,coach,Trainer Zehn,1970-01-01,10,",  # Coach-Zeile: gefiltert
-            "reep_p3,Q3,player,Unbekannt Anders,1999-09-09,999999,",  # nicht im Register
+            # key_sofascore (Story 10.2) brueckt die Sofascore-Spieler-ID auf das
+            # kanonische Register (Weg 1 der Spieler-Bruecke): 934099 -> TM 10.
+            "reep_p1,Q1,player,Jamal Musiala,2003-02-26,10,,934099",
+            "reep_p2,Q2,coach,Trainer Zehn,1970-01-01,10,,",  # Coach-Zeile: gefiltert
+            "reep_p3,Q3,player,Unbekannt Anders,1999-09-09,999999,,",  # nicht im Register
         ],
     )
     _csv(

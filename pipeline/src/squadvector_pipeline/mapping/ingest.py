@@ -273,12 +273,27 @@ def _require_columns(frame: pl.DataFrame, columns: list[str], origin: str) -> No
 
 
 def _ensure_date(frame: pl.DataFrame, column: str) -> pl.DataFrame:
-    """Datums-Guard wie in den Probes: String-Spalte tolerant nach Date."""
-    if column in frame.columns and frame.schema[column] != pl.Date:
-        frame = frame.with_columns(
-            pl.col(column).cast(pl.Utf8).str.to_date(format="%Y-%m-%d", strict=False)
-        )
-    return frame
+    """Datums-Guard: die Spalte tolerant nach Date, je nach Eingangstyp.
+
+    ``_read_csv_gz`` liest mit ``try_parse_dates=True``. Ein reines Datum
+    ("1987-06-24") wird dann bereits als ``pl.Date`` erkannt und faellt hier
+    durch. Wo die Inferenz aber einen Zeitanteil sieht, entsteht ein
+    ``pl.Datetime`` — der frueher ueber ``cast(Utf8)`` zu
+    "1987-06-24 00:00:00.000000" wurde und ``str.to_date(%Y-%m-%d)`` daraus
+    NULL machte (0 von 7.989 Geburtsdaten gefuellt). Ein Datetime wird deshalb
+    DIREKT auf Date gecastet (Zeitanteil faellt sauber weg), nur der echte
+    String-/Freitext-Fall geht ueber den toleranten ``str.to_date``-Pfad.
+    """
+    if column not in frame.columns:
+        return frame
+    dtype = frame.schema[column]
+    if dtype == pl.Date:
+        return frame
+    if isinstance(dtype, pl.Datetime):
+        return frame.with_columns(pl.col(column).cast(pl.Date))
+    return frame.with_columns(
+        pl.col(column).cast(pl.Utf8).str.to_date(format="%Y-%m-%d", strict=False)
+    )
 
 
 def _empty_register_error(origin: str) -> SnapshotError:
@@ -332,6 +347,10 @@ def load_tm_players(
         "country_of_citizenship": pl.Utf8,
         "market_value_in_eur": pl.Float64,
         "player_code": pl.Utf8,
+        # Soft-Facts (Story 10.2): Koerpergroesse und starker Fuss, jeder Wert
+        # ausserhalb der Quell-Coverage bleibt NULL (unbekannt, nie 0/leer).
+        "height_in_cm": pl.Int64,
+        "foot": pl.Utf8,
     }
     for column, dtype in optional.items():
         if column not in frame.columns:
@@ -367,6 +386,8 @@ def load_tm_players(
         pl.col("last_season").cast(pl.Int64),
         pl.col("player_code").cast(pl.Utf8),
         pl.col("rueckennummer").cast(pl.Int64),
+        pl.col("height_in_cm").cast(pl.Int64, strict=False),
+        pl.col("foot").cast(pl.Utf8),
     )
     if not filtered.height:
         raise _empty_register_error(path.name)
@@ -528,8 +549,15 @@ def _non_empty_text(value: Any) -> str | None:
     return text or None
 
 
-def _read_reep_csv(path: Path, columns: list[str]) -> pl.DataFrame:
-    """Katalog-Regel: alles als String laden (dtype=str), leere Felder NULL."""
+def _read_reep_csv(
+    path: Path, columns: list[str], optional: Sequence[str] = ()
+) -> pl.DataFrame:
+    """Katalog-Regel: alles als String laden (dtype=str), leere Felder NULL.
+
+    ``optional`` sind Spalten, die die Quelle tragen KANN, aber nicht muss
+    (z. B. ``key_sofascore``, das aeltere reep-Spiegel nicht fuehren): fehlt
+    eine, wird sie als NULL-Spalte ergaenzt statt den Ingest zu brechen.
+    """
     try:
         frame = pl.read_csv(path, infer_schema_length=0)
     except (OSError, pl.exceptions.PolarsError) as exc:
@@ -538,7 +566,10 @@ def _read_reep_csv(path: Path, columns: list[str]) -> pl.DataFrame:
             f"Mapping-Ingest: {path} ist nicht lesbar: {exc}. {_CACHE_HINT}"
         ) from exc
     _require_columns(frame, columns, path.name)
-    frame = frame.select([pl.col(c).cast(pl.Utf8) for c in columns])
+    for column in optional:
+        if column not in frame.columns:
+            frame = frame.with_columns(pl.lit(None, dtype=pl.Utf8).alias(column))
+    frame = frame.select([pl.col(c).cast(pl.Utf8) for c in [*columns, *optional]])
     # NULL-Guard: Zeilen ohne reep_id koennen nie Map-Eintraege werden.
     return frame.filter(
         pl.col("reep_id").is_not_null() & (pl.col("reep_id").str.strip_chars() != "")
@@ -549,9 +580,15 @@ def load_reep_players(path: Path) -> pl.DataFrame:
     """people.csv, gefiltert auf type == 'player' (Katalog: vor Spieler-Joins).
 
     Der type-Filter ist case-insensitiv ('Player' zaehlt), NULL faellt raus.
+    ``key_sofascore`` (Story 10.2) ist die deterministische Bruecke der
+    Sofascore-Spieler-ID auf das kanonische Register und wird optional
+    mitgelesen: fehlt sie, bleibt sie NULL und die Bruecke faellt auf den
+    Trikotnummern-Join zurueck.
     """
     frame = _read_reep_csv(
-        path, ["reep_id", "type", "name", "date_of_birth", "key_transfermarkt", "key_espn"]
+        path,
+        ["reep_id", "type", "name", "date_of_birth", "key_transfermarkt", "key_espn"],
+        optional=["key_sofascore"],
     )
     return frame.filter(
         pl.col("type").str.strip_chars().str.to_lowercase() == "player"

@@ -374,12 +374,14 @@ def test_manifest_traegt_request_bilanz_und_zuordnung(data_dir):
             encoding="utf-8"
         )
     )
-    assert set(manifest["requests"]) == {"match-stats", "events"}
+    assert set(manifest["requests"]) == {"match-stats", "events", "spieler-statistik"}
     phase = manifest["requests"]["match-stats"]
     assert phase["quelle"] == "sofascore"
     assert phase["requests"] == 0
     assert phase["sperre"] is None
     assert isinstance(phase["endpunkte"], dict)
+    # Spieler-Match-Statistik-Phase (Story 10.2): eigene Bilanz je Endpunkt.
+    assert manifest["requests"]["spieler-statistik"]["quelle"] == "sofascore"
     # Die Zuordnung gehoert keiner einzelnen Phase: sie steht daneben.
     assert "zuordnung" not in manifest["requests"]
     assert manifest["zuordnung"]["quelle"] == "sofascore"

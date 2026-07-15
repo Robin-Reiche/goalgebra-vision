@@ -210,9 +210,9 @@ def validate_sofascore_config(domain: dict[str, Any]) -> dict[str, Any]:
     section = domain.get("sofascore")
     if not isinstance(section, dict):
         raise _fail("Abschnitt 'sofascore' fehlt oder ist kein Mapping.")
-    unknown = sorted(str(k) for k in section if k != "backfill")
+    unknown = sorted(str(k) for k in section if k not in ("backfill", "lineups"))
     if unknown:
-        raise _fail(f"sofascore.{unknown[0]} ist unbekannt. Erlaubt: backfill.")
+        raise _fail(f"sofascore.{unknown[0]} ist unbekannt. Erlaubt: backfill, lineups.")
     backfill = section.get("backfill")
     if not isinstance(backfill, dict):
         raise _fail("sofascore.backfill fehlt oder ist kein Mapping.")
@@ -307,6 +307,32 @@ def validate_sofascore_config(domain: dict[str, Any]) -> dict[str, Any]:
             raise _fail(
                 f"{context}.saisons muss eine nicht-leere Liste von Startjahren "
                 "sein (z. B. [2023, 2024])."
+            )
+    # lineups: Tagesbudget der In-Build-Spieler-Statistik-Phase (Story 10.2),
+    # getrennt vom Backfill-Budget (NFR-7). Optional, aber wenn gesetzt gelten
+    # dieselben Grenzen wie fuer den Backfill (Budget >= 0, Drossel >= NFR-2).
+    lineups = section.get("lineups")
+    if lineups is not None:
+        if not isinstance(lineups, dict):
+            raise _fail("sofascore.lineups fehlt oder ist kein Mapping.")
+        unknown = sorted(str(k) for k in lineups if k not in ("request_budget", "throttle_seconds"))
+        if unknown:
+            raise _fail(
+                f"sofascore.lineups.{unknown[0]} ist unbekannt. "
+                "Erlaubt: request_budget, throttle_seconds."
+            )
+        budget = lineups.get("request_budget")
+        if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
+            raise _fail("sofascore.lineups.request_budget muss eine Ganzzahl >= 0 sein.")
+        throttle = lineups.get("throttle_seconds")
+        if (
+            not isinstance(throttle, (int, float))
+            or isinstance(throttle, bool)
+            or throttle < MIN_INTERVAL_S
+        ):
+            raise _fail(
+                "sofascore.lineups.throttle_seconds muss eine Zahl >= "
+                f"{MIN_INTERVAL_S} sein (Fair-Use-Untergrenze, NFR-2)."
             )
     return section
 
@@ -600,6 +626,19 @@ def _valid_events(payload: Any) -> bool:
 
 def _valid_statistics(payload: Any) -> bool:
     return isinstance(payload, dict) and isinstance(payload.get("statistics"), list)
+
+
+def _ist_quell_leer(payload: Any) -> bool:
+    """HTTP 200 mit einem ``{'error': ...}``-Envelope statt echtem Inhalt.
+
+    Sofascore liefert das fuer Events ohne Coverage (z. B. lineups ohne
+    Aufstellung, Katalog): strukturell KEIN Inhalt. Der Client behandelt es
+    generisch wie einen 404 (Negativ-Marker, Skip), nicht wie einen Struktur-
+    Fehler — sonst wuerde jedes No-Coverage-Spiel in jedem Lauf neu geholt
+    (Budget-Leck) und max_fehler_serie solcher Spiele eine falsche Sperre
+    werfen. Kein echter Endpunkt-Payload traegt einen top-level 'error'-Key.
+    """
+    return isinstance(payload, dict) and "error" in payload
 
 
 @dataclass(frozen=True)
@@ -1046,6 +1085,13 @@ class _SofascoreClient:
             )
             self._pruefe_fehler_serie(endpunkt)
             return None, "fehler"
+        if _ist_quell_leer(payload):
+            # HTTP 200, aber die Quelle hat fuer dieses Event keinen Inhalt
+            # (error-Envelope): wie ein 404 behandeln — Negativ-Marker, Skip,
+            # KEIN Struktur-Fehler und deshalb kein fehler_serie-Hoch.
+            _write_cache(path.with_suffix(".leer.json"), {"http_status": 200, "leer": True})
+            bilanz["leer"] += 1
+            return None, "kein_inhalt"
         if not validator(payload):
             self.netz_fehler += 1
             self.fehler_serie += 1

@@ -19,7 +19,7 @@ Zusaetzlich traegt jeder einzelne Reader ein Probe-Feld (ok, nicht getestet oder
 
 ```bash
 source /mnt/c/dev/wbs_final_project/.venv/bin/activate
-pip install "soccerdata @ git+https://github.com/Robin-Reiche/soccerdata@1da16a4"  # eigener Fork: upstream b9143f3 plus body-Wrapper-Fallback (#940, PR #956)
+pip install "soccerdata @ git+https://github.com/Robin-Reiche/soccerdata@1e62271"  # eigener Fork: upstream b9143f3 plus body-Wrapper-Fallback (#940, PR #956) plus MatchHistory ueber plain requests (WAF blockt den tls_requests-Fingerprint)
 ```
 
 - In den Proben ebenfalls genutzt und im venv vorhanden: `statsbombpy`, `kagglehub`, `curl_cffi`, `pandas`. Bei Bedarf: `pip install statsbombpy kagglehub curl_cffi`
@@ -37,7 +37,7 @@ pip install "soccerdata @ git+https://github.com/Robin-Reiche/soccerdata@1da16a4
 | ESPN | soccerdata `sd.ESPN`, inoffizielle JSON-API | keine | live | gut, aber inoffiziell (Issue #942 offen) | Lineups und Einsatzminuten ohne Browser, Spielplaene, Team-Boxscores |
 | SoFIFA | soccerdata `sd.SoFIFA`, Selenium/uc-Chrome | keine | live | mittel: Cloudflare-Challenge beim Erstrequest, Lokalisierungs-Falle | EA-FC-Spieler-Ratings (36 Scores) als Faehigkeits-Proxy, 859 Versionen seit 2006 |
 | ClubElo | soccerdata `sd.ClubElo`, freie CSV-API (nur HTTP) | keine | live | hoch | Team-Staerke als Elo-Zeitreihe ab 1939, Kontext-Feature fuer Klub- und Liganiveau |
-| MatchHistory (football-data.co.uk) | soccerdata `sd.MatchHistory`, CSV-Downloads | keine | live | mittel: Cloudflare blockt den HTTP-Client, Browser-UA-Workaround noetig | Ergebnisse, Match-Statistiken und Wettquoten ab 1993/94 |
+| MatchHistory (football-data.co.uk) | soccerdata `sd.MatchHistory`, CSV-Downloads | keine | live | hoch: frueherer 503-Block traf nur den tls_requests-TLS-Fingerprint (kein Cloudflare, UA egal), im Fork-Pin 1e62271 gefixt | Ergebnisse, Match-Statistiken und Wettquoten ab 1993/94 |
 | StatsBomb Open Data | statsbombpy bzw. `sd.StatsBomb`, GitHub Raw | keine (Open Data) | live | hoch, Abdeckung aber stark selektiv | Eventdaten inkl. 360-Frames fuer ausgewaehlte Wettbewerbe, nicht-kommerzielle Lizenz |
 | Transfermarkt (Datasets + API) | Kaggle/kagglehub, R2-DuckDB, transfermarkt-api (REST) | keine | live | Dataset hoch (CC0), Scrape-Pipeline seit 2026-06-26/30 teilweise rot | Marktwerte, Transfers, Verletzungen, Stammdaten, Spiel- und Aufstellungsdaten |
 | reep | CSV via GitHub Raw, optional REST via RapidAPI | CSV keine, REST RapidAPI-Key | live | hoch (CC0, Wikidata-basiert) | Zentrales ID-Mapping von Spielern und Teams ueber Provider hinweg |
@@ -2600,7 +2600,7 @@ Stand der Probe: 2026-07-10
 
 **Status**
 
-Funktioniert. Einschraenkung: der HTTP-Client von soccerdata (tls_requests) wird von football-data.co.uk aktuell mit 503 geblockt (Cloudflare). Workaround verifiziert: CSV mit Browser-User-Agent (z.B. curl -A 'Mozilla/5.0 ...') nach ~/soccerdata/data/MatchHistory/{DIV}_{SEASON}.csv legen, read_games() liest dann aus dem Cache. Live-Probe E0 2024/25: 380 Spiele, 118 Spalten, fehlerfrei geparst.
+Funktioniert direkt. Der fruehere 503-Block lag nicht an Cloudflare und nicht am User-Agent: eine WAF vor dem Apache (x-ws-*-Header, generische nginx-Fehlerseite) blockt den Go-TLS-Fingerprint von tls_requests, waehrend curl, Browser und plain requests mit jedem UA durchkommen (Live-Probe 2026-07-16, 6 Varianten). Seit Fork-Pin 1e62271 nutzt MatchHistory eine plain-requests-Session, der fruehere Cache-Seeding-Workaround ist obsolet (er funktionierte wegen curls normalem TLS-Fingerprint, nicht wegen des -A-Headers). Live-Probe nach Fix: D1 2024/25, 306 Spiele inkl. Closing Odds (PSCH/PSCD/PSCA), fehlerfrei geparst.
 
 **Zugriff**
 
@@ -2899,8 +2899,8 @@ Probe: ok (live ausgefuehrt bzw. gegen echte Daten verifiziert). Detail: Direkte
 
 ### Bekannte Bugs und Fallstricke
 
-- **Problem:** HTTP 503 beim Download: Cloudflare von football-data.co.uk blockt den tls_requests-Client von soccerdata 1.9.0, read_games wirft nach 5 Retries ConnectionError (live reproduziert am 2026-07-10).
-  - **Fix:** Workaround (verifiziert): CSVs mit Browser-User-Agent selbst laden und in den Cache legen, z.B. curl -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' https://www.football-data.co.uk/mmz4281/2425/E0.csv -o ~/soccerdata/data/MatchHistory/E0_2425.csv. Danach read_games() normal aufrufen (nutzt Cache). Achtung: fuer die laufende Saison erzwingt read_games no_cache=True, dort greift der Workaround nicht; fuer abgeschlossene Saisons greift er immer.
+- **Problem:** HTTP 503 beim Download: eine WAF von football-data.co.uk blockt den Go-TLS-Fingerprint des tls_requests-Clients von soccerdata 1.9.0 (kein Cloudflare, User-Agent irrelevant, der Client sendet ohnehin einen Chrome-UA). read_games wirft nach 5 Retries ConnectionError (live reproduziert am 2026-07-10, Ursache verifiziert am 2026-07-16: curl, Browser und plain requests kommen mit jedem UA durch, nur tls_requests bekommt 503).
+  - **Fix:** Im Fork gefixt (Pin 1e62271): MatchHistory._init_session nutzt eine plain-requests-Session. Live verifiziert (D1 2024/25: 306 Spiele inkl. Closing Odds). Damit geht auch die laufende Saison (no_cache) direkt. Der fruehere Cache-Seeding-Workaround mit curl -A funktionierte wegen curls normalem TLS-Fingerprint, nicht wegen des Headers, und ist obsolet.
   - Issue: https://github.com/probberechts/soccerdata/issues/927
 - **Problem:** Encoding-Wechsel: CSVs ab Saison 2024/25 sind UTF-8-SIG statt latin-1, aeltere soccerdata-Versionen parsen Umlaute/BOM falsch.
   - **Fix:** In soccerdata >= 1.8.5 gefixt (_parse_csv waehlt Encoding nach Saison). Installierte 1.9.0 ist ok.
@@ -4837,7 +4837,7 @@ Probe: ok (live ausgefuehrt bzw. gegen echte Daten verifiziert).
 - Keine deutsche 2. Bundesliga oder 3. Liga out of the box bei den soccerdata-Readern. Erweiterung per `league_dict.json` ist je Quelle unterschiedlich moeglich (FBref und ESPN verifiziert, Understat gar nicht: dort existieren nur 6 Ligen). Transfermarkt deckt 2./3. Bundesliga ueber die Datasets bzw. competition_id L2/L3 ab.
 - Understat: nur 6 Ligen (Big 5 plus RFPL), nichts vor 2014/15, Datacenter-IPs werden von Cloudflare geblockt.
 - ClubElo liefert keine Spielerdaten und laeuft nur ueber HTTP (Port 443 verweigert die Verbindung).
-- MatchHistory: der HTTP-Client von soccerdata wird aktuell mit 503 geblockt, ohne den Browser-User-Agent-Workaround (CSV manuell in den Cache legen) geht nichts.
+- MatchHistory: der fruehere 503-Block traf nur den tls_requests-TLS-Fingerprint (kein Cloudflare, UA egal). Seit Fork-Pin 1e62271 laedt der Reader direkt ueber plain requests.
 - GDELT DOC 2.0 antwortete von dieser IP durchgehend mit HTTP 429, dort ist nur der Doku-Stand dokumentiert.
 - transfermarkt-datasets: die Scrape-Pipeline ist seit 2026-06-26/30 teilweise rot, der Datenstand 2026-06-28 kann veralten. Die gehostete transfermarkt-api-Instanz ist nur zum Testen gedacht (2 Requests pro 3 Sekunden), fuer Volumen selbst hosten.
 - FBref niemals parallelisieren (eine Reader-Instanz, 7 s Sleep pro Request), sonst droht die 24-Stunden-Sperre. Sofascore und WhoScored haben ToS-Graubereiche und Blocking-Risiko, Volumen minimal halten.

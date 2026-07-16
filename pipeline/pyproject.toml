@@ -26,7 +26,7 @@ dev = ["pytest>=8.4"]
 [tool.uv.sources]
 squadvector-core = { workspace = true }
 # soccerdata NUR als Fork-Pin (nie Upstream, nie PyPI), siehe daten-katalog.md Setup
-soccerdata = { git = "https://github.com/Robin-Reiche/soccerdata", rev = "1da16a4" }
+soccerdata = { git = "https://github.com/Robin-Reiche/soccerdata", rev = "1e62271" }
 
 [build-system]
 requires = ["hatchling"]

@@ -1142,11 +1142,12 @@ wheels = [
 [[package]]
 name = "soccerdata"
 version = "1.9.0"
-source = { git = "https://github.com/Robin-Reiche/soccerdata?rev=1da16a4#1da16a467a48e9461291d36759e8c6c4825350c9" }
+source = { git = "https://github.com/Robin-Reiche/soccerdata?rev=1e62271#1e622715d7670f3145e1bc91ae133e5225b82038" }
 dependencies = [
     { name = "html5lib" },
     { name = "lxml" },
     { name = "pandas" },
+    { name = "requests" },
     { name = "rich" },
     { name = "seleniumbase" },
     { name = "tqdm" },
@@ -1272,7 +1273,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=17" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rapidfuzz", specifier = ">=3.9,<4" },
-    { name = "soccerdata", git = "https://github.com/Robin-Reiche/soccerdata?rev=1da16a4" },
+    { name = "soccerdata", git = "https://github.com/Robin-Reiche/soccerdata?rev=1e62271" },
     { name = "squadvector-core", editable = "core" },
 ]
 

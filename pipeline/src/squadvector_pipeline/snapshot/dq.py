@@ -560,8 +560,10 @@ def _check_completeness(
     Eigener Scope-Pfad: der Check meldet je (Liga, Saison) des Backfill-
     Fensters, nicht je Tabelle — nur so ist "nicht anwendbar" von "geprueft"
     unterscheidbar. Drei Faelle sind nicht anwendbar und faerben nie rot:
-    ein leeres Fenster, eine Liga ohne Sofascore-Turnier-ID (L2, L3 haben
-    keine Quelle) und eine Kombination ohne strukturell erreichbare Spiele.
+    ein leeres Fenster, eine Liga ohne Eintrag in match_stats.tournaments
+    (L2/L3: Sofascore-IDs existieren, aber ohne Spiel-Spine im TM-Dataset
+    gibt es keinen Eintrag) und eine Kombination ohne strukturell
+    erreichbare Spiele.
     Alles ausserhalb des Fensters wird gar nicht erst geprueft — sonst stuende
     das Gate fuer jede Altsaison dauerhaft rot.
 

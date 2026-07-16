@@ -192,8 +192,9 @@ def load_domain_config() -> dict[str, Any]:
     validate_momentum_config(data)
     # Quellen-Disziplin und Roh-Cache (Story 10.1): Backfill-Budget, Drossel,
     # Sperr-Codes, Fenster-Stufen (Ligen gegen match_stats.tournaments, NICHT
-    # gegen mapping.register.competitions — L2/L3 haben keine Quelle) und die
-    # Art.-9-Strip-Felder. Gleiche Haerte.
+    # gegen mapping.register.competitions: L2/L3 stehen im Register, haben
+    # aber keinen Spiel-Spine im TM-Dataset) und die Art.-9-Strip-Felder.
+    # Gleiche Haerte.
     validate_sofascore_config(data)
     validate_cache_config(data)
     # Spieler-Match-Statistik (Story 10.2): Positionsgruppen-Enum, Pools, der

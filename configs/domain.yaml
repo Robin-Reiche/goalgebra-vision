@@ -72,8 +72,11 @@ competitions:
 # im Build-Schritt fuer alle Register-Ligen mit Sofascore-Turnier-ID.
 # tournaments ist das kuratierte Mapping Wettbewerbs-Code ->
 # uniqueTournament-ID (Katalog: EN-Turnierliste, IDs 2026-07-13 live gegen
-# die seasons-Endpoints verifiziert); L2/L3 sind im Dataset nicht enthalten
-# (offenes soccerdata-Issue #820) und bleiben ohne Statistik-Quelle.
+# die seasons-Endpoints verifiziert). L2/L3 haben Sofascore-IDs (44, 491;
+# live verifiziert 2026-07-16), aber keinen Spiel-Spine: das Transfermarkt-
+# Dataset traegt fuer sie weder Spiele noch Vereine, deshalb bleiben sie
+# ohne Statistik-Zeilen. Issue #820 betrifft nur die soccerdata-Library,
+# die dieser Ingest nicht nutzt.
 # request_budget deckelt die echten Netz-Requests je Build-Lauf (Discovery
 # plus Statistik-Abrufe; Gecachtes unter DATA_DIR/raw/sofascore/ ist gratis).
 # Backfill-Phase: 400 Requests bei 1 s Throttle verlaengern den Build um bis
@@ -212,8 +215,10 @@ game_events:
 #   503 oder Nicht-JSON blockt, das volle Budget.
 # fenster: Stufenliste des Backfills (Liga mal Saison). Leer heisst kein
 #   Fenster: dann gibt es nichts zu backfillen UND der Vollstaendigkeits-Check
-#   meldet "nicht anwendbar" statt eines Befunds. Ligen brauchen eine
-#   Sofascore-Turnier-ID (match_stats.tournaments) — L2/L3 haben keine Quelle.
+#   meldet "nicht anwendbar" statt eines Befunds. Ligen brauchen einen
+#   Eintrag in match_stats.tournaments. L2/L3 fehlen dort nicht mangels
+#   Sofascore-ID (44/491 existieren), sondern mangels Spiel-Spine im
+#   Transfermarkt-Dataset.
 sofascore:
   lineups:
     request_budget: 400
@@ -228,7 +233,9 @@ sofascore:
     throttle_seconds: 1.0
     abort_on_status: [403, 429]
     max_fehler_serie: 10
-    fenster: []
+    fenster:
+      - ligen: [L1, GB1, ES1, IT1, FR1]
+        saisons: [2021, 2022, 2023, 2024, 2025]
 
 # Roh-Cache (Story 10.1, Art. 9 DSGVO): Felder, die beim Cache-Write aus dem
 # Payload entfernt werden, BEVOR es auf Platte geht — je Endpunkt.

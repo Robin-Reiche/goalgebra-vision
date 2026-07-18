@@ -1673,7 +1673,11 @@ ja, ueber ~/soccerdata/config/league_dict.json (merged in LEAGUE_DICT). Pro Liga
 
 ### Saisontiefe
 
-Season-Dropdown fuer GER-Bundesliga (aus Live-Cache verifiziert): 28 Saisons, 1999/2000 bis 2026/2027. read_seasons liefert alle davon. ABER: detaillierte Opta-Event-Daten (matchCentreData) existieren fuer Top-5-Ligen faktisch erst ab ca. 2009/10 (Doku-/Community-Wissen, nicht einzeln verifiziert); aeltere Saisons haben nur Ergebnisse/Aufstellungen. seasons-Default: ohne Angabe die letzten 5 Saisons. Saisonformate flexibel: '2324', '23-24', 2023, '2023-24', '2023/2024', Listen.
+Season-Dropdown fuer GER-Bundesliga (aus Live-Cache verifiziert): 28 Saisons, 1999/2000 bis 2026/2027. read_seasons liefert alle davon. ABER: detaillierte Opta-Event-Daten (matchCentreData) existieren fuer Top-5-Ligen faktisch erst ab ca. 2009/10 (Doku-/Community-Wissen, nicht einzeln verifiziert); aeltere Saisons haben nur Ergebnisse/Aufstellungen. seasons-Default: ohne Angabe die letzten 5 Saisons.
+
+Saisonformate: NUR eindeutige Zweiteiler-Codes als String verwenden ('2122', '2324'). Der Integer 2021 wird vom MULTI_YEAR-Parser mehrdeutig als "20-21" = Saison 2020/21 gelesen (mit UserWarning), waehrend 2022 korrekt zu '2223' wird. Beim Voll-Warm-up am 2026-07-17 hat das die Saison 2021/22 uebersprungen und stattdessen 2020/21 geholt.
+
+Abdeckungs-Ist (Cache-Warm-up 2026-07-17/18, Top-5 Saisons 2021/22 bis 2025/26): 8884 von 8909 Spielen mit Eventdaten, 99.72 Prozent. Die 25 Luecken sind KEIN Scraping-Fehler, sondern eine Quelle-Lucke: die Live-Seite laedt normal (kein 502), `matchCentreData` ist dort aber `null`. Alle 25 tragen `matchIsOpta: False`, an drei Spielen aus drei Ligen direkt verifiziert. Retries sind zwecklos, im Ingest als typisierte Absenz behandeln. Zusaetzlich liegt die unbeabsichtigt geholte Saison 2020/21 vollstaendig im Cache (1826 Spiele), sie hat keine Entsprechung in core.game.
 
 ### Reader, Tabellen und Endpoints
 

@@ -41,13 +41,16 @@
 # - Retrospective appends its action items to action_items; sprint-status surfaces open ones
 
 generated: 2026-07-11
-last_updated: 2026-07-12 (Epic 2 komplett done via Umsetzungs-Lauf-Loop)
+last_updated: 2026-07-19 (Vision-first Kurskorrektur freigegeben)
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
 story_location: "{project-root}/studie/implementation-artifacts"
 
 development_status:
+  # Verbindliche Ausführungsreihenfolge ab 2026-07-19 (Vision-first):
+  # done 1 -> done 2 -> done 10 -> 8 -> 5 -> 9.1 -> 3 -> 4 -> 7.1 -> 7.2 -> 6 -> 7.3/7.4 -> 9.2/9.3
+  # Gate B = Epic 8 Goalgebra Vision (verpflichtender Praktikumsstrang, zuerst); Gate A = Epic 5 Goalgebra Forecast MVP (nachrangig)
   epic-1: done
   1-1-projekt-fundament-mit-token-theme-und-api-vertragskette: done
   1-2-app-shell-mit-navigation-accessibility-floor-und-responsive-verhalten: done
@@ -90,7 +93,7 @@ development_status:
   epic-5: backlog
   5-1-kalibriertes-1x2-modell-mit-prognose-ledger-und-kanonischer-vorhersage-zeile: backlog
   5-2-vorhersage-badge-in-der-tagesliste-und-vorhersage-panel-im-spieldetail: backlog
-  5-3-vorhersage-tabelle-im-forebet-stil: backlog
+  5-3-forecast-first-uebersicht-und-standardroute: backlog
   5-4-backtest-und-kalibrierungs-report-mit-laufender-treffer-statistik: backlog
   epic-5-retrospective: optional
   epic-6: backlog
@@ -103,8 +106,8 @@ development_status:
   epic-7: backlog
   7-1-voraussichtliche-aufstellung-mit-konfidenz-und-abgleich: backlog
   7-2-experimenteller-naechstes-spiel-forecast-je-spieler: backlog
-  7-3-news-sammlung-und-news-feed-je-spieler: backlog
-  7-4-ereignis-tags-und-anreicherung-der-aufstellungs-prognose: backlog
+  7-3-offizieller-feed-ingest-und-spielerzuordnung: backlog
+  7-4-quellengebundene-ereignisse-zusammenfassung-und-kontext-ui: backlog
   epic-7-retrospective: optional
   epic-8: backlog
   8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: backlog
@@ -114,6 +117,7 @@ development_status:
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: backlog
   epic-8-retrospective: optional
   epic-9: backlog
-  9-1-quickstart-readme-endfassung-mit-beispiel-snapshot-und-gemessenem-15-minuten-test: backlog
-  9-2-demo-video-der-kern-flows: backlog
+  9-1-forecast-mvp-quickstart-und-review-paket: backlog
+  9-2-finale-readme-und-gemessener-gesamt-quickstart: backlog
+  9-3-finales-demo-video-der-goalgebra-kernflows: backlog
   epic-9-retrospective: optional

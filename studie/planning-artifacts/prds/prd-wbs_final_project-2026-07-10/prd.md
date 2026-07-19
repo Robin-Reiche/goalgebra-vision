@@ -1,11 +1,11 @@
 ---
-title: "PRD: SquadVector"
+title: "PRD: Goalgebra"
 status: final
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-07-15
 ---
 
-# PRD: SquadVector
+# PRD: Goalgebra
 
 ## 0. Zweck dieses Dokuments
 
@@ -13,7 +13,13 @@ Diese PRD übersetzt den Product Brief in konkrete, testbare Anforderungen. Lese
 
 ## 1. Vision
 
-SquadVector ist eine webbasierte Fußball-Scouting-Plattform, die frei verfügbare Daten aus vielen Quellen zu einer Spieler- und Spiel-Datenbank zusammenführt und Data Science darüber legt. Der Einstieg ist die Spielübersicht des Tages, von dort führt der Weg in vollwertige Spieldetailseiten nach Sofascore-Vorbild und weiter in die Scouting-Welt: Spieler-Profile mit Leistungshistorie und Marktwert, positionsbewusste Ähnlichkeitssuche mit entdeckten Unterrollen, ein eigenes validiertes Rating, Radar- und Heatmap-Vergleiche, Vereins-Fit-Bewertung, Spielvorhersagen in Wahrscheinlichkeiten und eine experimentelle Videoanalyse per Computer Vision.
+Goalgebra ist eine lokale, webbasierte **Forecast-first Football-Intelligence-Plattform**. Der primäre Produktwert ist eine vor Anpfiff eingefrorene, reproduzierbare und ehrlich evaluierte Fußballprognose mit sichtbarer Unsicherheit, Datenabdeckung und modellbasierten Faktoren. Goalgebra ist eine Analyse-Demonstration und ausdrücklich kein Wettprodukt.
+
+Die Produktfamilie besteht aus drei klar getrennten Bereichen:
+
+1. **Goalgebra Forecast** ist Kern und MVP: 1X2-Prognosen, Match-Kontext, Evaluation und laufender Ergebnisrückblick.
+2. **Goalgebra Vision** ist ein eigenständiger, verpflichtender **Praktikumsstrang**: Upload, Preflight, Tracking, Kalibrierung, Metriken, Qualitätsprüfung und Korrektur bleiben vollständig im Projektumfang.
+3. **Goalgebra Scout** ist der nachgelagerte Ausbau für Spielerprofile, Ratings, Rollen, Ähnlichkeit, Vereins-Fit und berichteten Spielerkontext.
 
 Das Projekt ist ein Portfolio-Showcase: Es soll potenziellen Arbeitgebern, von Sportdaten-Firmen und Vereinen bis zu allgemeinen DS/AI-Arbeitgebern, in wenigen Minuten belegen, dass hier jemand die ganze Kette beherrscht, von unsauberer Multi-Quellen-Beschaffung über Entity Resolution und Feature Engineering bis zu klassischem ML, Deep Learning, Computer Vision und einem fertigen, modernen Produkt. Der Schwerpunkt liegt auf ML/DL und Computer Vision. Die Anwendung läuft zunächst rein lokal.
 
@@ -21,9 +27,10 @@ Das Projekt ist ein Portfolio-Showcase: Es soll potenziellen Arbeitgebern, von S
 
 ### 2.1 Jobs To Be Done
 
-- Als Showcase-Gutachter (Hiring Manager, technischer Reviewer): in wenigen Minuten einschätzen, ob hinter dem Lebenslauf echte DS/AI-Substanz steckt.
-- Als Scout oder Analyst: Spieler positions- und rollengerecht vergleichen, Alternativen zu einem Zielspieler finden, Transferrisiko und Vereinspassung einschätzen, ohne eigene Datenabteilung.
-- Als Trainer oder Verein im Amateurbereich: aus einem einzelnen Kameravideo eigene Spielstatistiken gewinnen.
+- Als Forecast-Analyst oder technischer Reviewer: Prognosen, Unsicherheit, Datenabdeckung, Leakage-Schutz, Kalibrierung und Modellgüte in wenigen Minuten prüfen.
+- Als Showcase-Gutachter: erkennen, dass Modell, Ledger, Evaluation und Produktoberfläche dieselbe reproduzierbare Prognose verwenden.
+- Als Praktikumsprüfer oder Trainer: den vollständigen Goalgebra-Vision-Pfad von Video-Upload bis Qualitätsprüfung nachvollziehen.
+- Als Scout oder Analyst im Post-MVP-Ausbau: Spieler positions- und rollengerecht vergleichen, Alternativen finden und Vereinspassung einschätzen.
 - Als Robin (Builder): die eigene Lernkurve über die volle DS-Kette dokumentieren und vorzeigbar machen.
 
 ### 2.2 Nicht-Nutzer (v1)
@@ -33,11 +40,11 @@ Das Projekt ist ein Portfolio-Showcase: Es soll potenziellen Arbeitgebern, von S
 
 ### 2.3 Zentrale User Journeys
 
-- **UJ-1. Sandra bewertet das Showcase.** Sandra, Head of Data bei einem Sportdaten-Unternehmen, bekommt den Repo-Link aus einer Bewerbung. Sie liest das README, startet die App lokal oder sieht das Demo-Video, landet auf der Spielübersicht des Tages, klickt in ein Spiel, sieht Timeline, Momentum und Spieler-Scores, springt in ein Spieler-Profil und von dort in die Similar-Player-Liste mit benannten Rollen. Sie öffnet den Modell-Report mit Validierungs- und Kalibrierungszahlen. Klimax: Sie erkennt, dass hier echte Modelle mit ehrlicher Evaluation laufen, nicht nur Charts. Sie lädt Robin zum Gespräch ein.
-- **UJ-2. Jonas scoutet vom Spiel aus.** Jonas, Scout eines Regionalligisten, öffnet SquadVector am Samstagabend. Einstieg: Spielübersicht, heutiges Datum. Er filtert auf beendete Spiele, öffnet ein 2.-Bundesliga-Spiel, sieht die Spieler-Scores und stößt auf einen Sechser mit Topwert. Klick ins Profil: Rating-Verlauf, Rolle "tiefer Spielmacher", Marktwert, Vertragsende. Er öffnet die Similar-Player-Liste, filtert auf unter 23 und unter 500k Marktwert und legt zwei Kandidaten in den Vergleich (Radar-Overlay, Heatmaps nebeneinander). Klimax: eine begründete Shortlist von Alternativen in unter zehn Minuten. Edge Case: Für einen Viertliga-Spieler fehlen Heatmap und xG, das Profil zeigt die verfügbaren Basisdaten und kennzeichnet die Lücken, statt leer zu brechen.
-- **UJ-3. Jonas prüft die Vereinspassung.** Jonas hat das Vereinsprofil seines Klubs hinterlegt (Spielstil, Liga, Budgetrahmen, Positionsbedarf). Er öffnet den Zielspieler aus UJ-2 und den Fit-Tab: Gesamt-Fit-Score mit Teilscores (sportlich, stilistisch, Umfeld) und einer Transfererfolgs-Prognose mit Unsicherheitsband, gespeist aus historischen Wechseln. Klimax: eine nachvollziehbare, erklärte Empfehlung statt Bauchgefühl. Resolution: Die Kandidatenliste bleibt im Vereins-Fit-Bereich gespeichert und ist beim nächsten Öffnen wieder da.
-- **UJ-4. Ben liest die Vorhersagen.** Ben, datenaffiner Fan und Analyst, öffnet den Vorhersagen-Bereich am Freitag. Er sieht die Forebet-artige Tabelle des Wochenendes: 1X2-Wahrscheinlichkeiten, vorhergesagtes Ergebnis, Empfehlung, Wetter. Er klickt in ein Spiel und sieht die Begründung: Form, Elo-Differenz, xG-Trends, H2H. Nach dem Spieltag prüft er die Treffer-Ansicht mit Farbcodierung und den Kalibrierungs-Report. Klimax: Das Modell erklärt sich selbst und misst sich ehrlich gegen Baselines und Quoten.
-- **UJ-5. Mehmet analysiert sein Handyvideo.** Mehmet, Trainer eines Oberligisten, hat das Sonntagsspiel mit erhöhter Kamera an der Mittellinie gefilmt. Er lädt die Datei hoch, die Anforderungen an den Aufnahmewinkel stehen daneben. Die Analyse läuft asynchron mit Fortschrittsanzeige. Ergebnis: gelaufene Distanz, Geschwindigkeiten, Sprints je Spieler, Ballbesitz, Pass- und Schussereignisse, ein 2D-Feld-Replay und Team-Heatmaps. Edge Case: Die Team-Zuordnung zweier Spieler ist falsch, Mehmet korrigiert sie manuell und die Statistik rechnet neu.
+- **UJ-1. Sandra bewertet Goalgebra Forecast.** Sandra startet die App über das frühe Quickstart-Paket und landet auf der Forecast-Übersicht. Sie prüft eine eingefrorene 1X2-Prognose, deren Faktoren, Cutoff und Datenabdeckung, folgt ins Matchdetail und öffnet anschließend den Modell-Report mit Brier Score, Log Loss, Baselines und Kalibrierung. Klimax: Modell, Oberfläche und Ergebnisrückblick sind nachweislich über dieselbe Ledger-Zeile verbunden.
+- **UJ-2. Ben verfolgt einen Spieltag.** Ben öffnet Goalgebra vor dem Spieltag, vergleicht Prognosen und Unsicherheit und sieht transparent, für welche Spiele keine Prognose vorliegt. Nach dem Refresh prüft er Vorhersage gegen Ergebnis sowie die getrennte laufende Güte. Klimax: Das Modell erklärt sich und misst sich ehrlich, ohne Wettversprechen.
+- **UJ-3. Mehmet absolviert Goalgebra Vision.** Mehmet lädt ein geeignetes Referenzvideo hoch, prüft Preflight und Phasenfortschritt und untersucht nach dem Lauf Tracks, Metriken, Heatmaps, Replay und Qualitätswerte. Eine falsche Teamzuordnung korrigiert er manuell; die Aggregate rechnen deterministisch neu und bleiben nach Neustart verfügbar.
+- **UJ-4. Jonas nutzt Goalgebra Scout.** Nach Freigabe des Scout-Gates öffnet Jonas ein Spielerprofil, prüft Rating, Rolle, Ähnlichkeit und Marktwert und vergleicht Kandidaten. Fehlende tiefe Daten werden als typisierte Absenzen gezeigt.
+- **UJ-5. Jonas prüft Fit und berichteten Kontext.** Jonas bewertet einen Kandidaten gegen ein Vereinsprofil und liest separat quellengebundene, zeitlich eingeordnete Ereignisse. Der Kontext beeinflusst weder Rating noch Fit oder Kandidatenreihenfolge.
 
 ## 3. Glossar
 
@@ -51,7 +58,7 @@ Das Projekt ist ein Portfolio-Showcase: Es soll potenziellen Arbeitgebern, von S
 - **Soft-Facts** — nicht-leistungsbezogene Spielermerkmale: Geburtsdatum, Größe, starker Fuß, Nationalitäten, Positionen, Vertragsende, abgeleitete Sprachen.
 - **Positionsgruppe** — grobe Einteilung (Torwart, Innenverteidigung, Außenverteidigung, defensives/zentrales/offensives Mittelfeld, Flügel, Sturm), Grundlage aller fairen Vergleiche.
 - **Rolle** — per Clustering entdeckte Unterrolle innerhalb einer Positionsgruppe (z.B. Abräumer vs. tiefer Spielmacher), mit sprechendem Namen.
-- **SV-Rating** — das eigene SquadVector-Spielerrating, je Spiel und als Saisonwert, positionsspezifisch berechnet und gegen Referenz-Ratings validiert.
+- **SV-Rating** — der bestehende technische Name des Goalgebra-Spielerratings, je Spiel und als Saisonwert, positionsspezifisch berechnet und gegen Referenz-Ratings validiert.
 - **Abgedeckte Wettbewerbe** — die im Snapshot enthaltenen Wettbewerbe: die Big-5-Erstligen sind gesetzt, deutsche Ligen (2. Bundesliga, 3. Liga, tiefer nach Datenlage) folgen dem Inventur-Entscheid (FR-44).
 - **Similar-Player-Liste** — Rangliste der ähnlichsten Spieler zu einem Bezugsspieler innerhalb seiner Positionsgruppe bzw. Rolle, mit Ähnlichkeits-Score.
 - **Radar** — Perzentil-Diagramm eines Spielers gegen seinen Positionspool (Liga/Saison-Pool wählbar).
@@ -62,17 +69,17 @@ Das Projekt ist ein Portfolio-Showcase: Es soll potenziellen Arbeitgebern, von S
 - **Fit-Score** — Bewertung der Passung Spieler zu Vereinsprofil, mit Teilscores und Erklärung.
 - **Transfererfolgs-Prognose** — Vorhersage, wie wahrscheinlich ein Spieler nach einem Wechsel weiter performt, primäres Zielmaß Einsatzminuten-Anteil, mit Unsicherheitsband.
 - **Spieler-Forecast** — Vorhersage der Leistung eines Spielers im nächsten Spiel als Verteilung mit Unsicherheit, experimentell.
-- **News-Signal** — spielerbezogene Nachrichtenlage aus RSS-Quellen mit Ereignis-Tags (Verletzung, Sperre, Skandal, Wechselgerücht), separat vom SV-Rating.
-- **CV-Analyse** — Computer-Vision-Auswertung eines hochgeladenen Spielvideos zu Spielstatistiken.
+- **Berichteter Spielerkontext** — quellengebundene, zeitlich eingeordnete Ereignisse aus erlaubten Feeds; keine Charakterdiagnose und kein Modellfeature.
+- **Goalgebra Vision** — verpflichtender Praktikumsstrang zur Computer-Vision-Auswertung eines hochgeladenen Spielvideos.
 - **Snapshot** — versionierter lokaler Datenbestand, aus dem die App vollständig funktioniert. Ein Refresh-Lauf erzeugt eine neue Snapshot-Version, ältere Stände bleiben reproduzierbar.
 - **Daten-Inventur** — initialer Lauf aller Scraper mit Coverage-Report, Grundlage der endgültigen Feld- und Quellenauswahl.
 - **ID-Mapping** — quellenübergreifende Verknüpfung von Spieler- und Team-Identitäten.
 
 ## 4. Features
 
-### 4.1 Spielübersicht (Startscreen)
+### 4.1 Spielübersicht
 
-**Beschreibung:** Der erste Screen der App, UX-Vorbild Sofascore/Partnerfirma. Alle Spiele des gewählten Datums über die abgedeckten Wettbewerbe, gruppiert nach Wettbewerb. Von hier führt ein Klick in die Spieldetailseite. Realisiert UJ-1, UJ-2, UJ-4.
+**Beschreibung:** Match-Kontext und Drill-down für Goalgebra Forecast. Alle Spiele des gewählten Datums über die abgedeckten Wettbewerbe, gruppiert nach Wettbewerb. Die Forecast-Übersicht ist der Startscreen; von ihr und dieser Liste führt ein Klick in die Spieldetailseite.
 
 **Funktionale Anforderungen:**
 
@@ -90,7 +97,7 @@ Der Nutzer wechselt das Datum (vor/zurück, Kalender) und filtert nach Status: a
 - Der Status "live" ergibt sich aus dem letzten Daten-Refresh. Ohne aktuellen Refresh werden Spiele des laufenden Tages gemäß Datenstand als anstehend oder beendet gezeigt, der Datenstand ist sichtbar. v1 arbeitet snapshot-basiert mit nutzergesteuertem Refresh, echtes Live-Polling ist keine Anforderung (bestätigt).
 
 #### FR-3: Vorhersage-Badge
-Anstehende Spiele zeigen in der Zeile eine kompakte Vorhersage (Tendenz oder Wahrscheinlichkeiten) als Vorschau auf die Spielvorhersage. Realisiert UJ-4.
+Anstehende Spiele zeigen in der Zeile eine kompakte Vorhersage (Tendenz oder Wahrscheinlichkeiten) als Vorschau auf die Spielvorhersage. Realisiert UJ-2.
 **Konsequenzen (testbar):**
 - Für jedes anstehende Spiel eines vom 1X2-Modell abgedeckten Wettbewerbs erscheint ein Badge mit 1X2-Tendenz.
 - Spiele ohne Vorhersage (Datenlage unzureichend) zeigen kein Badge und keinen Fehler.
@@ -102,7 +109,7 @@ Klick auf eine Spielzeile öffnet die Spieldetailseite.
 
 ### 4.2 Spieldetailseite
 
-**Beschreibung:** Vollwertige Detailansicht je Spiel nach Sofascore-Vorbild, in Sektionen bzw. Tabs organisiert: Übersicht (Timeline, Momentum, Kern-Statistiken, beste Spieler), Statistiken, Aufstellungen, H2H. Bei anstehenden Spielen zeigt die Detailseite statt der Ergebnis-Sektionen das Vorhersage-Panel, nach Abpfiff wird daraus der Vorhersage-Rückblick (Vorhersage gegen Ergebnis). Realisiert UJ-1, UJ-2, UJ-4.
+**Beschreibung:** Vollwertige Detailansicht je Spiel nach Sofascore-Vorbild, in Sektionen bzw. Tabs organisiert: Übersicht (Timeline, Momentum, Kern-Statistiken, beste Spieler), Statistiken, Aufstellungen, H2H. Bei anstehenden Spielen zeigt die Detailseite statt der Ergebnis-Sektionen das Vorhersage-Panel, nach Abpfiff wird daraus der Vorhersage-Rückblick (Vorhersage gegen Ergebnis). Realisiert UJ-1 und UJ-2.
 
 **Funktionale Anforderungen:**
 
@@ -154,7 +161,7 @@ Bei anstehenden Spielen zeigt die Detailseite das volle Vorhersage-Panel (siehe 
 
 ### 4.3 Spielvorhersage
 
-**Beschreibung:** ML-Vorhersagen für anstehende Spiele im Forebet-Stil, als eigener Bereich (Vorhersage-Tabelle über alle anstehenden Spiele) und integriert in Spielübersicht und Spieldetail. Ehrliche Evaluation gehört zum Feature: Das Modell misst sich sichtbar gegen Baselines und den Quoten-Benchmark. Realisiert UJ-4.
+**Beschreibung:** Primärer Produktbereich und Goalgebra-Forecast-MVP. Vor Anpfiff eingefrorene ML-Vorhersagen erscheinen auf der Forecast-Übersicht und konsistent in Spielübersicht und Spieldetail. Ehrliche Evaluation, Cutoff, Coverage und Absenzen gehören zum Feature; das Modell misst sich sichtbar gegen Baselines und einen vergleichbaren Quoten-Benchmark. Realisiert UJ-1 und UJ-2.
 
 **Funktionale Anforderungen:**
 
@@ -168,24 +175,26 @@ Je anstehendem Spiel: kalibrierte Wahrscheinlichkeiten für Heimsieg, Unentschie
 #### FR-14: Vorhersage-Begründung
 Je Vorhersage eine nachvollziehbare Begründungs-Ansicht: Team-Form, Elo-Differenz, xG-Trends (wo verfügbar), H2H, Heimvorteil und die wichtigsten Modell-Faktoren.
 **Konsequenzen (testbar):**
-- Die Begründung nennt mindestens die 3 einflussreichsten Faktoren der konkreten Vorhersage mit Richtung (für wen sie spricht).
+- Die Begründung nennt mindestens die 3 einflussreichsten Faktoren der konkreten Vorhersage mit Richtung (für wen sie spricht); alle angezeigten Faktoren stammen nachweislich aus dem verwendeten Modell beziehungsweise seinem Feature-Beitrag.
 
 #### FR-15: Backtest- und Kalibrierungs-Report
 Ein einsehbarer Modell-Report: Trefferquote, Brier Score und Log Loss auf historischen Spielzeiten (temporaler Split), Vergleich gegen naive Baselines (Heimvorteil, Elo-only) und gegen den Quoten-Benchmark, plus Kalibrierungsdiagramm. Realisiert UJ-1.
 **Konsequenzen (testbar):**
 - Der Report weist Baselines und Modell auf identischen Testzeiträumen aus.
 - Der Quoten-Benchmark gilt nur für Wettbewerbe mit Quoten-Abdeckung, andere werden ausschließlich gegen die Baselines gemessen.
+- Training, Validierung, Kalibrierung und fixer Holdout sind temporal getrennt und manifestiert; Kalibrierung sieht den Holdout nicht.
+- Coverage, ausgeschlossene Spiele, Reliability/ECE und die Gründe für fehlende Prognosen sind sichtbar.
 - Nach jedem abgeschlossenen Spieltag mit Refresh aktualisiert sich die laufende Treffer-Statistik.
 
-#### FR-16: Vorhersage-Tabelle
-Ein Bereich mit allen anstehenden Spielen als dichte, scanbare Tabelle (Forebet-Stil): Anstoß, Teams, 1X2-Prozente, Empfehlung, vorhergesagtes Ergebnis, Wetter. Nach Abpfiff Ergebnis mit Treffer-Farbcodierung.
+#### FR-16: Forecast-Übersicht
+Der Standardbereich zeigt alle anstehenden Spiele als dichte, scanbare Forecast-Tabelle: Anstoß, Teams, 1X2-Prozente, Empfehlung, vorhergesagtes Ergebnis, Freeze-Status, Coverage und Wetter. Nach Abpfiff erscheint das Ergebnis mit Treffer-Kennzeichnung.
 **Konsequenzen (testbar):**
 - Tabelle gruppiert nach Wettbewerb, sortiert nach Anstoßzeit, Filter auf Wettbewerb möglich.
 - Spiele ohne Vorhersage erscheinen in der Tabelle mit der Kennzeichnung "keine Vorhersage", konsistent zum Badge-Verhalten (FR-3).
 
 ### 4.4 Spieler-Profil und Suche
 
-**Beschreibung:** Die Scouting-Kernansicht je Spieler: Bio und Soft-Facts, Marktwert-Historie, Leistungsdaten auf Saison- und Spielebene, SV-Rating-Verlauf, Heatmap/Shotmap, Radar, Transferhistorie, Similar-Player-Einstieg. Erreichbar über Suche und über alle Spieler-Links der App. Realisiert UJ-2, UJ-3.
+**Beschreibung:** Die Scouting-Kernansicht je Spieler: Bio und Soft-Facts, Marktwert-Historie, Leistungsdaten auf Saison- und Spielebene, SV-Rating-Verlauf, Heatmap/Shotmap, Radar, Transferhistorie, Similar-Player-Einstieg. Erreichbar über Suche und über alle Spieler-Links der App. Realisiert UJ-4.
 
 **Funktionale Anforderungen:**
 
@@ -234,7 +243,7 @@ Zeitreihe des SV-Ratings (je Spiel und gleitender Schnitt) über die gewählte S
 
 ### 4.5 Similar-Player, Rollen und Vergleich
 
-**Beschreibung:** Das ML-Herzstück des Scoutings. Jede Spieler-Saison erhält per Clustering eine Rolle innerhalb ihrer Positionsgruppe. Die Similar-Player-Suche findet die ähnlichsten Spieler innerhalb der Positionsgruppe bzw. Rolle. Der Vergleich stellt Spieler nebeneinander (Radar-Overlay, Statistik-Tabelle, Heatmaps). Vergleiche laufen grundsätzlich innerhalb der Positionsgruppe: Torwart gegen Stürmer passiert nie stillschweigend, sondern nur nach ausdrücklicher Bestätigung (FR-27). Realisiert UJ-2.
+**Beschreibung:** Das ML-Herzstück des Scoutings. Jede Spieler-Saison erhält per Clustering eine Rolle innerhalb ihrer Positionsgruppe. Die Similar-Player-Suche findet die ähnlichsten Spieler innerhalb der Positionsgruppe bzw. Rolle. Der Vergleich stellt Spieler nebeneinander (Radar-Overlay, Statistik-Tabelle, Heatmaps). Vergleiche laufen grundsätzlich innerhalb der Positionsgruppe: Torwart gegen Stürmer passiert nie stillschweigend, sondern nur nach ausdrücklicher Bestätigung (FR-27). Realisiert UJ-4.
 
 **Funktionale Anforderungen:**
 
@@ -266,7 +275,7 @@ Vergleichsansicht für 2 bis 3 Spieler: Radar-Overlay, Statistik-Gegenüberstell
 
 ### 4.6 SV-Rating
 
-**Beschreibung:** Das eigene Spielerrating, je Spiel und als Saisonwert, positionsspezifisch (v1) und per-90-normalisiert. Die Rollen-Verfeinerung ist Ausbaustufe, sobald das Rollen-Clustering (4.5) steht, denn das Rating wird vor den Rollen gebaut. Es speist Spieldetail (Spieler-Scores), Profil (Verlauf) und Suche. Ehrliche Validierung gegen professionelle Referenz-Ratings gehört zum Feature. Minuten-Schwellen: Match-Rating ab 20 Einsatzminuten, Saison-Rating und Rollen-Zuordnung ab 450 Saisonminuten. `[ANNAHME: Schwellenwerte, justierbar]` Realisiert UJ-1, UJ-2.
+**Beschreibung:** Das eigene Spielerrating, je Spiel und als Saisonwert, positionsspezifisch (v1) und per-90-normalisiert. Die Rollen-Verfeinerung ist Ausbaustufe, sobald das Rollen-Clustering (4.5) steht, denn das Rating wird vor den Rollen gebaut. Es speist Spieldetail (Spieler-Scores), Profil (Verlauf) und Suche. Ehrliche Validierung gegen professionelle Referenz-Ratings gehört zum Feature. Minuten-Schwellen: Match-Rating ab 20 Einsatzminuten, Saison-Rating und Rollen-Zuordnung ab 450 Saisonminuten. `[ANNAHME: Schwellenwerte, justierbar]` Realisiert UJ-4.
 
 **Funktionale Anforderungen:**
 
@@ -293,7 +302,7 @@ Je Match-Rating sind die größten positiven und negativen Beitragsfaktoren eins
 
 ### 4.7 Transfer-Fit und Vereins-DNA
 
-**Beschreibung:** Der "Stats Libuda"-Gedanke: Vereine hinterlegen ihr Profil, SquadVector bewertet die Passung von Spielern und prognostiziert den Transfererfolg aus historischen Wechseln. Realisiert UJ-3.
+**Beschreibung:** Der "Stats Libuda"-Gedanke: Vereine hinterlegen ihr Profil, Goalgebra bewertet die Passung von Spielern und prognostiziert den Transfererfolg aus historischen Wechseln. Realisiert UJ-5.
 
 **Funktionale Anforderungen:**
 
@@ -335,31 +344,38 @@ Je Spieler mit anstehendem Spiel: erwartetes SV-Rating als Intervall und Wahrsch
 - Ausgabe enthält immer ein Unsicherheitsintervall und das Label "experimentell".
 - Der Modell-Report weist die Forecast-Güte gegen die naive Baseline (Saisonmittel des Spielers) aus.
 
-### 4.9 News-Signal
+### 4.9 Berichteter Spielerkontext
 
-**Beschreibung:** Spielerbezogene Nachrichtenlage als eigenes Informations-Panel, bewusst getrennt vom SV-Rating und nie rating-tragend.
+**Beschreibung:** Spielerbezogene Meldungen werden im Post-MVP-Bereich Goalgebra Scout als quellengebundene, zeitlich eingeordnete Ereignisse gebündelt. Das Panel ist sichtbar von sportlichen Modellen getrennt und dient weder als Charakterdiagnose noch als Rating- oder Ranking-Signal.
 
 **Funktionale Anforderungen:**
 
-#### FR-37: News-Feed je Spieler
-Das Spieler-Profil zeigt aktuelle Schlagzeilen zum Spieler aus den angebundenen RSS-Quellen, mit Quelle, Zeitstempel und Link, nur Headline/Teaser.
+#### FR-37: Quellengebundener Feed je Spieler
+Das Spieler-Profil zeigt aktuelle Meldungen aus offiziellen Feeds oder ausdrücklich lizenzierten Schnittstellen mit Quelle, Zeitstempel und Originallink. Für Transfermarkt wird ausschließlich der offizielle RSS-Feed genutzt; Spieler- und Artikelseiten werden nicht automatisiert abgerufen.
 **Konsequenzen (testbar):**
-- Jede Schlagzeile verlinkt auf die Originalquelle, es werden keine Artikel-Volltexte gespeichert oder angezeigt.
+- Persistiert werden Feed-ID, Titel, Teaser, Quelle, Zeitpunkt und Originallink; keine Artikel-Volltexte oder Bilder.
+- Jede Meldung verlinkt auf die Originalquelle und wird über Feed-ID beziehungsweise normalisierten Link dedupliziert.
+- Ein automatisierter Test belegt für die Transfermarkt-Quelle, dass keine Spieler- oder Artikelseite abgerufen wird.
 
-#### FR-38: Ereignis-Tags
-Schlagzeilen erhalten heuristische bzw. modellbasierte Tags (Verletzung, Sperre, Skandal, Wechselgerücht, Sonstiges) mit Konfidenz.
+#### FR-38: Quellengebundene Ereignisse
+Zugeordnete Meldungen können in die Kategorien Verfügbarkeit, Disziplin, berichtetes Trainingsverhalten, zugeschriebenes Führungs-/Teamverhalten, Transfer und Sonstiges eingeordnet werden.
 **Konsequenzen (testbar):**
-- Tags tragen sichtbare Konfidenz und fließen nachweislich nicht in SV-Rating, Fit-Score oder Spielvorhersage ein. Einzige Ausnahme: Verletzungs- und Sperren-Tags dürfen die Prognose der voraussichtlichen Aufstellung (FR-9) speisen und sind dort als Quelle ausgewiesen.
+- Jedes Ereignis trägt Quelle, Datum, betrachteten Zeitraum, Konfidenz und Status: bestätigt, berichtet, unbestätigt oder widersprochen.
+- Vorfälle bleiben zeitgebunden. Charakter-, Professionalitäts-, Reputations-, Persönlichkeits- und medizinische Profile oder Scores sind ausgeschlossen.
+- Ereignisse fließen nachweislich nicht in 1X2, SV-Rating, Similar Player, Fit-Score, Transfer-/Spielerprognosen oder Kandidatenlisten ein. Nur grobe, separat bestätigte Verfügbarkeit darf die voraussichtliche Aufstellung (FR-9) speisen und ist dort als Quelle ausgewiesen.
 
-#### FR-39: News-Sammlung
-Das System sammelt RSS-Items kontinuierlich bzw. je Refresh-Lauf und persistiert sie lokal (RSS hat kein Archiv, was nicht gepollt wird, ist verloren).
+#### FR-39: Sammlung und optionale Zusammenfassung
+Das System sammelt zulässige Feed-Items je Refresh-Lauf, ordnet sie über den bekannten Kader-Gazetteer Spielern zu und kann daraus eine quellengebundene Zusammenfassung erzeugen.
 **Konsequenzen (testbar):**
 - Zweimaliges Pollen derselben Items erzeugt keine Duplikate.
 - Spieler-Zuordnung erfolgt über den bekannten Spieler-Kader (Gazetteer-Abgleich), Trefferqualität ist stichprobenhaft geprüft.
+- Eine KI-Zusammenfassung trennt belegte Information, Attribution und offene beziehungsweise widersprüchliche Angaben und persistiert Modell-, Prompt- und Quellitem-Provenienz.
+- Unbelegte Aussagen werden verworfen; bei zu geringer oder widersprüchlicher Quellenlage erscheint eine neutrale Template-Zusammenfassung oder keine Zusammenfassung.
+- Das Panel trägt permanent den Hinweis: „Berichteter Kontext – keine Charakterdiagnose und keine sportliche Bewertung.“
 
 ### 4.10 CV-Videoanalyse
 
-**Beschreibung:** Das Computer-Vision-Aushängeschild: Aus einem einzelnen, erhöht und mittig aufgenommenen Weitwinkel-Video eines Spiels werden Spielstatistiken berechnet. Kette: Erkennung (Spieler, Torwart, Schiedsrichter, Ball), Team-Zuordnung, Tracking, Feldkalibrierung (Homographie), Metriken. Rechtliche und technische Grundlage: `docs/datengrundlage-und-rechtslage.md`. Realisiert UJ-5.
+**Beschreibung:** Das Computer-Vision-Aushängeschild: Aus einem einzelnen, erhöht und mittig aufgenommenen Weitwinkel-Video eines Spiels werden Spielstatistiken berechnet. Kette: Erkennung (Spieler, Torwart, Schiedsrichter, Ball), Team-Zuordnung, Tracking, Feldkalibrierung (Homographie), Metriken. Rechtliche und technische Grundlage: `docs/datengrundlage-und-rechtslage.md`. Realisiert UJ-3.
 
 **Funktionale Anforderungen:**
 
@@ -441,14 +457,16 @@ Ein kurzes Demo-Video führt durch die Kern-Flows (Spielübersicht, Spieldetail,
 ## 5. Informationsarchitektur und Erscheinungsbild
 
 ### 5.1 Oberflächen und Navigation
-Top-Level-Bereiche der App, Match-first wie bei Sofascore:
-1. **Spiele** (Start): Spielübersicht des Tages, Einstieg in Spieldetailseiten.
-2. **Vorhersagen**: die Vorhersage-Tabelle (FR-16) plus Modell-Report (FR-15).
-3. **Spieler**: Suche und Spieler-Profile.
-4. **Vergleich**: Spieler-Vergleichsansicht (FR-27), auch direkt aus Profilen erreichbar.
-5. **Vereins-Fit**: Vereinsprofile und Kandidatenliste (4.7).
-6. **Video-Analyse**: Upload und Ergebnisse der CV-Analyse (4.10).
+Top-Level-Bereiche der App, Forecast-first:
+1. **Vorhersagen** (Start): Forecast-Übersicht, Coverage, Modell-Report und Ergebnisrückblick.
+2. **Spiele**: Spielübersicht und Matchdetails als Kontext und Drill-down.
+3. **Vision**: „Goalgebra Vision · Praktikumsstrang“ mit Upload, Analyse und Ergebnissen.
+4. **Spieler**: Goalgebra-Scout-Suche und Spielerprofile, erst ab dem Scout-Gate aktiv.
+5. **Vergleich**: Spieler-Vergleichsansicht (FR-27), auch direkt aus Profilen erreichbar.
+6. **Vereins-Fit**: Vereinsprofile und Kandidatenliste (4.7).
 7. **Daten**: Datenstand, Coverage-, Mapping- und Modell-Reports (4.11), das sichtbare Fundament fürs Showcase.
+
+Nach Abschluss des Forecast-MVP führt `/` zu `/vorhersagen`. Vorher zeigt die Route einen typisierten Entwicklungszustand und fällt nicht still auf eine Match-first Startseite zurück. Noch nicht freigegebene Scout-Bereiche erscheinen nicht als scheinbar funktionsfähige Hauptwege und liefern weder Dummywerte noch leere Erfolgszustände.
 
 Alle Entitäten sind kreuzverlinkt: Spieler in Timelines, Aufstellungen und Rankings führen ins Profil, Spiele im Match-Log führen ins Spieldetail.
 
@@ -462,8 +480,8 @@ Hochmodern und dynamisch anpassbar, im Auftritt einer aktuellen SaaS-Lösung. Re
 - **NFR-3 Degradation statt Ausfall:** Der Ausfall einer fragilen Quelle (Sofascore, WhoScored, SoFIFA) degradiert einzelne Panels mit erklärender Kennzeichnung, niemals ganze Seiten oder Läufe.
 - **NFR-4 Reproduzierbarkeit:** Setup, Datenstände und Modelle sind reproduzierbar: dokumentierte Umgebung, versionierte Snapshots, feste Seeds, temporale Train/Test-Splits.
 - **NFR-5 Transparenz:** Jedes ML-Ergebnis trägt Unsicherheit und Erklärung, jeder Screen zeigt bei Bedarf den zugrunde liegenden Datenstand. Modell-Reports sind Teil des Produkts.
-- **NFR-6 Performance:** Kernansichten (Spielübersicht, Spieldetail, Profil) laden aus dem lokalen Snapshot in unter 2 Sekunden. `[ANNAHME: Richtwert]` Die CV-Analyse ist ausdrücklich ausgenommen (Batch-Charakter).
-- **NFR-7 Lizenz-Compliance und Quellen-Disziplin:** StatsBomb-Attribution wird erfüllt, keine kommerzielle Nutzung, keine News-Volltexte. Zugriffe auf ToS-Graubereichs-Quellen (Sofascore, WhoScored) laufen ausnahmslos cache-first, strikt sequenziell je Quelle und mit mindestens 1 Sekunde Drossel je Request, ohne Parallelisierung. Das Tagesbudget je Quelle und Phase steht genau einmal in `configs/domain.yaml`, der tatsächliche Verbrauch ist je Lauf im Job-Log und im Manifest protokolliert. Erlaubt sind zusätzlich dokumentierte einmalige Backfill-Läufe je Quelle und Fenster-Stufe (jede Stufe genau einmal, Stufen in `configs/domain.yaml`) mit eigenem, ebenfalls dort hinterlegtem Backfill-Budget: resume-fähig aus dem Cache, mit sofortigem Stopp der betroffenen Quellen-Phase statt stillem Überspringen bei 403 oder 429 und mit einer Abbruch-Bilanz im Manifest. Nach dem Backfill gilt wieder das Tagesbudget. Historische Daten werden genau einmal geholt und dauerhaft gecacht, ein Re-Scrape derselben Zeile ist ein Fehler und kein Normalfall. Gesundheitsbezogene Felder aus Quell-Payloads (Ausfallgründe, Verletzungsklartexte) werden beim Cache-Write verworfen und nie persistiert (Art. 9 DSGVO).
+- **NFR-6 Performance:** Kernansichten (Forecast-Übersicht, Spielübersicht, Spieldetail, Profil) laden aus dem lokalen Snapshot in unter 2 Sekunden. `[ANNAHME: Richtwert]` Goalgebra-Vision-Läufe sind ausdrücklich ausgenommen (Batch-Charakter).
+- **NFR-7 Lizenz-Compliance und Quellen-Disziplin:** StatsBomb-Attribution wird erfüllt, keine kommerzielle Nutzung, keine News-Volltexte. Zugriffe auf ToS-Graubereichs-Quellen (Sofascore, WhoScored) laufen ausnahmslos cache-first, strikt sequenziell je Quelle und mit mindestens 1 Sekunde Drossel je Request, ohne Parallelisierung. News verwenden ausschließlich offizielle Feeds oder lizenzierte Schnittstellen; Transfermarkt wird nur über den offiziellen RSS-Feed angebunden, ohne automatisierten Abruf von Spieler- oder Artikelseiten. Das Tagesbudget je Quelle und Phase steht genau einmal in `configs/domain.yaml`, der tatsächliche Verbrauch ist je Lauf im Job-Log und im Manifest protokolliert. Erlaubt sind zusätzlich dokumentierte einmalige Backfill-Läufe je Quelle und Fenster-Stufe (jede Stufe genau einmal, Stufen in `configs/domain.yaml`) mit eigenem, ebenfalls dort hinterlegtem Backfill-Budget: resume-fähig aus dem Cache, mit sofortigem Stopp der betroffenen Quellen-Phase statt stillem Überspringen bei 403 oder 429 und mit einer Abbruch-Bilanz im Manifest. Nach dem Backfill gilt wieder das Tagesbudget. Historische Daten werden genau einmal geholt und dauerhaft gecacht, ein Re-Scrape derselben Zeile ist ein Fehler und kein Normalfall. Gesundheitsbezogene Felder aus Quell-Payloads (Ausfallgründe, Verletzungsklartexte) werden beim Cache-Write verworfen und nie persistiert (Art. 9 DSGVO).
 
 ## 7. Nicht-Ziele (explizit)
 
@@ -474,27 +492,28 @@ Hochmodern und dynamisch anpassbar, im Auftritt einer aktuellen SaaS-Lösung. Re
 - Kein eigenes xG-Modell in v1, xG kommt aus den Quellen (bestätigt).
 - Kein Einbinden historischer FBref-Advanced-Dumps. xG- und Advanced-Metriken kommen aus den lebenden Quellen (bestätigt).
 - Keine Export-Funktionen (PDF, CSV, Druckansichten) in v1. Ergebnisse leben in der App (bestätigt).
-- Keine Speicherung oder Anzeige von News-Volltexten, nur Headline/Teaser mit Quellenlink.
+- Keine Speicherung oder Anzeige von News-Volltexten oder -Bildern, nur Feed-Metadaten und Teaser mit Quellenlink.
+- Keine Charakter-, Professionalitäts-, Reputations-, Persönlichkeits- oder medizinischen Profile aus Nachrichtenmeldungen.
 - Keine kommerzielle Nutzung oder Datenweitergabe ohne vorherige Lizenz- und Rechtsklärung (siehe Rechts-Doku).
 
 ## 8. Umfangs- und Baureihenfolge
 
-Der Rahmen ist die 4-Wochen-Timebox des Abschlussprojekts. Voller Funktionsumfang ist gesetzt, der Aufwand ist kein Kürzungskriterium. Die Reihenfolge ist match-first (Match-Center vor der Scouting-Tiefe), folgt damit dem bestätigten Einstiegs-Screen und ist so gestapelt, dass früh etwas Vorzeigbares steht. Sie ist zugleich die Prioritätsleiter: was bei Projektende offen ist, wird dokumentierte Ausbaustufe, nicht stillschweigend gestrichen.
+Der Rahmen ist die 4-Wochen-Timebox des Abschlussprojekts. Der Umfang wird über prüfbare Produktgates statt über einen ungewichteten Gesamt-MVP gesteuert. Goalgebra Vision wird als vollständiger, verpflichtender Praktikumsstrang zuerst gebaut; Goalgebra Forecast folgt nachrangig, wenn die Timebox es zulässt. Goalgebra Scout folgt danach schrittweise. Bereits abgeschlossene Arbeit wird nicht zurückgerollt.
 
 ### 8.1 Baureihenfolge
-1. Datenfundament: Inventur, Snapshot, ID-Mapping (4.11), dazu das Skelett der App.
-2. Spielübersicht und Spieldetailseite mit realen Daten (4.1, 4.2 ohne Vorhersage-Teile). Der Beispiel-Snapshot (FR-49) entsteht hier mit.
-3. Spieler-Profil und Suche (4.4), zunächst ohne Rolle, SV-Rating-Anteile und News-Panel (nachgerüstet in den Schritten 4, 5 und 9).
-4. SV-Rating (4.6), danach Spieler-Scores im Spieldetail und im Match-Log komplett.
-5. Similar-Player, Rollen, Radar, Vergleich (4.5). Danach Rollen-Anzeige im Profil komplett.
-6. Spielvorhersage (4.3) inklusive Badge und Panel.
-7. Transfer-Fit und Vereins-DNA (4.7).
-8. Voraussichtliche Aufstellungen (FR-9 Prognose-Teil, zunächst ohne News-Verletzungssignale) und Spieler-Forecast (4.8).
-9. News-Signal (4.9). Danach Anreicherung der Aufstellungs-Prognose mit Verletzungs-/Sperren-Tags (FR-38-Ausnahme).
-10. CV-Videoanalyse (4.10).
-11. Showcase-Verpackung finalisieren (4.12): README-Endfassung, Demo-Video.
+1. **Erledigt:** Plattform- und Datenfundament (Epic 1), Match-Center (Epic 2) und Spieler-/Sofascore-Datenschicht (Epic 10).
+2. **Gate B – Goalgebra Vision:** vollständiger verpflichtender Praktikumsstrang (Epic 8).
+3. **Gate A – Goalgebra Forecast MVP:** Modell, Feature-Cutoffs, Ledger, Evaluation, Forecast-Startseite und Match-Integration (Epic 5), nachrangig.
+4. Frühes Forecast-Showcase mit reproduzierbarem Quickstart und Review-Paket (Story 9.1), direkt nach Epic 5.
+5. Goalgebra Scout Basis: Spielerprofile und Suche (Epic 3).
+6. Goalgebra Scout Intelligence: Rating, Rollen, Similar Player und Vergleich (Epic 4).
+7. Forecast Plus: voraussichtliche Aufstellung (Story 7.1).
+8. Forecast Plus: experimenteller Spielerforecast (Story 7.2).
+9. Vereins-Fit und Transfererfolg (Epic 6).
+10. Berichteter Spielerkontext: Feed-Ingest, Zuordnung, Ereignisse und sichere Zusammenfassung (Stories 7.3 und 7.4).
+11. Finale Showcase-Verpackung: gemessener Gesamt-Quickstart und Demo-Video (Stories 9.2 und 9.3).
 
-### 8.2 Außerhalb v1 (der Vision zugeordnet)
+### 8.2 Außerhalb v1
 - Hosting, Multi-Tenant, Login und Rollen/Rechte.
 - Live-Produktiv-Datenpipelines statt Snapshot plus manuellem Refresh.
 - Kommerzielle Lizenz- und Datenschutzklärung.
@@ -502,11 +521,21 @@ Der Rahmen ist die 4-Wochen-Timebox des Abschlussprojekts. Voller Funktionsumfan
 
 ## 9. Qualitätsziele der Modelle
 
-Bewusst schlank gehalten (Showcase-Projekt ohne Benotung). Diese Ziele sind Arbeitsstandards für die Modell-Reports, keine Erfolgskriterien-Bürokratie. Alle Zielwerte sind `[ANNAHME]` und im Review justierbar.
+Die Qualitätsziele sind verbindliche Gates für Forecast und Vision. Numerische Toleranzen bleiben in `configs/domain.yaml` justierbar; Split-, Leakage-, Provenienz- und Konsistenzregeln sind keine optionalen Annahmen.
 
-**Primär**
+**Gate A – Forecast**
+- **SM-F1:** Leakage-Tests belegen, dass keine Information nach dem Feature-Cutoff und kein News-, Rating-, Vision- oder Nutzer-Store-Feld in 1X2 eingeht.
+- **SM-F2:** Brier Score und Log Loss werden auf einem fixierten temporalen Holdout gegen Heimvorteil und Elo-only ausgewiesen. Ein Quoten-Benchmark wird nur auf identischer Coverage gezeigt; ihn zu schlagen ist kein Freigabekriterium.
+- **SM-F3:** Reliability/ECE und Kalibrierungsdaten sind sichtbar; Kalibrierung nutzt ausschließlich den getrennten Validierungs-/Kalibrierungssplit.
+- **SM-F4:** Jede Vorhersage ist vor Anpfiff eingefroren und wird auf allen Oberflächen aus derselben Ledger-Zeile gelesen; Coverage und Absenzen werden vollständig ausgewiesen.
+
+**Gate B – Vision**
+- **SM-V1:** Ein versioniertes Referenzvideo durchläuft Upload, Preflight, Tracking, Kalibrierung, Aggregation, Ergebnisansicht und Qualitätsprüfung vollständig.
+- **SM-V2:** Track-Abdeckung und Reprojektionsfehler werden gegen konfigurierte Schwellen geprüft; degradierte Metriken sind sichtbar gekennzeichnet.
+- **SM-V3:** Teamkorrektur und Re-Aggregation sind deterministisch, überschreiben keine Rohtracks und bleiben nach Neustart reproduzierbar.
+
+**Plattform und Scout**
 - **SM-1**: SV-Rating korreliert mit einem professionellen Referenz-Rating, Spearman ≥ 0,55 auf einer Held-out-Saison je Big-5-Positionsgruppe. Validiert FR-28 bis FR-30.
-- **SM-2**: 1X2-Modell schlägt beide naiven Baselines im Brier Score auf temporalem Test-Split und liegt nahe am Quoten-Benchmark, mit sichtbarem Kalibrierungsdiagramm. Validiert FR-13, FR-15.
 - **SM-3**: ID-Mapping erreicht für Big-5-Spieler ≥ 95 Prozent Auto-Match-Rate bei ≤ 1 Prozent Fehlmatch-Quote in der dokumentierten Stichprobe. Validiert FR-46.
 
 **Sekundär**
@@ -514,7 +543,7 @@ Bewusst schlank gehalten (Showcase-Projekt ohne Benotung). Diese Ziele sind Arbe
 - **SM-5**: Voraussichtliche Aufstellungen treffen im Backtest im Schnitt ≥ 8 von 11 Startern der Big-5-Teams. Validiert FR-9.
 
 **Gegen-Metriken (nicht optimieren)**
-- **SM-C1**: Trefferquote der Empfehlung wird nicht auf Kosten der Kalibrierung optimiert. Ein überkonfidentes Modell mit besserer Trefferquote ist eine Verschlechterung. Balanciert SM-2.
+- **SM-C1**: Trefferquote der Empfehlung wird nicht auf Kosten der Kalibrierung optimiert. Ein überkonfidentes Modell mit besserer Trefferquote ist eine Verschlechterung. Balanciert SM-F2 und SM-F3.
 - **SM-C2**: Mapping-Abdeckung wird nicht auf Kosten der Fehlmatch-Quote erhöht. Unmatched ist besser als falsch gematcht. Balanciert SM-3.
 
 ## 10. Offene Fragen
@@ -524,7 +553,9 @@ Bewusst schlank gehalten (Showcase-Projekt ohne Benotung). Diese Ziele sind Arbe
 
 ## 11. Annahmen-Index
 
-Bestätigt im Review vom 2026-07-10: Snapshot-Betrieb mit nutzergesteuertem, inkrementellem Refresh, H2H/Form, Rating-Skala 1 bis 10, Vereinsprofil-Umsetzung, kein eigenes xG-Modell, kein FBref-Advanced-Dump, keine Export-Funktionen, UI-Sprache Deutsch, Heatmap-Fallback als Anforderung (datenrealistisch als Tiefen-Pfad formuliert). Ebenfalls bestätigt: die match-first-Baureihenfolge folgt dem von Robin gesetzten Einstiegs-Screen (Spielübersicht zuerst), auch wenn der Brief die Reihenfolge anders listete.
+Bestätigt im Review vom 2026-07-10: Snapshot-Betrieb mit nutzergesteuertem, inkrementellem Refresh, H2H/Form, Rating-Skala 1 bis 10, Vereinsprofil-Umsetzung, kein eigenes xG-Modell, kein FBref-Advanced-Dump, keine Export-Funktionen, UI-Sprache Deutsch, Heatmap-Fallback als Anforderung (datenrealistisch als Tiefen-Pfad formuliert).
+
+Ersetzt durch die Kurskorrektur vom 2026-07-15: Die frühere match-first-Baureihenfolge und Spielübersicht als Startscreen gelten nicht mehr. Goalgebra ist Forecast-first; Goalgebra Vision bleibt der verpflichtende Praktikumsstrang, Goalgebra Scout folgt Post-MVP.
 
 Aufgelöst:
 - §4.2 FR-8 (Produktentscheidung vom 2026-07-12): Quell-Momentum (Sofascore-graph) ist die Primärquelle, das schussbasierte Gefahren-Momentum der gekennzeichnete Fallback. Die ursprüngliche Annahme (eigene Event-Berechnung primär, Quell-Daten als Fallback) ist damit umgekehrt entschieden, die alte Event-Formel entfällt ersatzlos.

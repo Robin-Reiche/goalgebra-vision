@@ -2,8 +2,23 @@
 stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics', 'step-03-create-stories', 'step-04-final-validation']
 reworkRound: 2
 reworkSource: studie/planning-artifacts/implementation-readiness-report-2026-07-11.md
+courseCorrection: studie/planning-artifacts/sprint-change-proposal-2026-07-15.md
+updated: 2026-07-15
 planningPreference: "So wenige Epics und Stories wie möglich: verwandte FRs bündeln, grob schneiden, keine feingranulare Auffächerung."
+executionOrder:
+  - [epic-1]
+  - [epic-2]
+  - [epic-10]
+  - [epic-8]
+  - [epic-5]
+  - [story-9.1]
+  - [epic-3]
+  - [epic-4]
+  - [epic-6, story-7.1, story-7.2]
+  - [story-7.3, story-7.4]
+  - [story-9.2, story-9.3]
 inputDocuments:
+  - studie/planning-artifacts/sprint-change-proposal-2026-07-15.md
   - studie/planning-artifacts/implementation-readiness-report-2026-07-11.md
   - studie/planning-artifacts/prds/prd-wbs_final_project-2026-07-10/prd.md
   - studie/planning-artifacts/prds/prd-wbs_final_project-2026-07-10/addendum.md
@@ -17,11 +32,13 @@ inputDocuments:
   - docs/datengrundlage-und-rechtslage.md
 ---
 
-# wbs_final_project (SquadVector) - Epic Breakdown
+# wbs_final_project (Goalgebra) - Epic Breakdown
 
 ## Overview
 
-This document provides the complete epic and story breakdown for SquadVector, decomposing the requirements from the PRD, UX Design if it exists, and Architecture requirements into implementable stories.
+Dieses Dokument zerlegt Goalgebra als Forecast-first Football-Intelligence-Plattform in umsetzbare Epics und Stories. Die Kurskorrekturen vom 2026-07-15 und 2026-07-19 sind bindend: Goalgebra Vision ist der zuerst umzusetzende, vollständige und verpflichtende Praktikumsstrang, Goalgebra Forecast folgt nachrangig, Goalgebra Scout danach. Technische `squadvector_*`-Verträge bleiben stabil.
+
+**Verbindliche Ausführungsreihenfolge:** Epics 1 → 2 → 10 (**done**) → Epic 8 → Epic 5 → Story 9.1 → Epic 3 → Epic 4 → Stufe [Epic 6, Story 7.1, Story 7.2] → Stories 7.3/7.4 → Stories 9.2/9.3. Verbindlich ist der Abschluss von Epic 8 (Gate B); alle nachfolgenden Einträge sind nachrangiger Ausbau. Einträge derselben Stufe sind voneinander unabhängig und dürfen in beliebiger Reihenfolge umgesetzt werden. Das Frontmatter-Feld `executionOrder` ist die maschinenlesbare Quelle; numerische Epic-Reihenfolge ist kein Prioritätssignal.
 
 ## Requirements Inventory
 
@@ -53,11 +70,11 @@ FR-12: Vorhersage-Panel im Spieldetail bei anstehenden Spielen (1X2, vorhergesag
 
 FR-13: Kalibrierte 1X2-Wahrscheinlichkeiten (Summe 100 % ±1 Punkt), vorhergesagtes Ergebnis und Empfehlung zueinander konsistent: die Empfehlung ist der Ausgang mit der höchsten Wahrscheinlichkeit samt Konfidenz-Einordnung und das vorhergesagte Ergebnis widerspricht der Tendenz nicht. Jede Empfehlung mit sichtbarem Hinweis "Analyse-Demonstration, keine Wettberatung".
 
-FR-14: Vorhersage-Begründung je Spiel: mindestens die 3 einflussreichsten Faktoren aus Form, Elo-Differenz, xG-Trends (wo verfügbar), H2H, Heimvorteil und den wichtigsten weiteren Modell-Faktoren (offene Liste), mit Richtung (für wen der Faktor spricht).
+FR-14: Vorhersage-Begründung je Spiel: mindestens die 3 einflussreichsten Faktoren mit Richtung. Jeder angezeigte Faktor stammt nachweislich aus dem verwendeten Modell beziehungsweise seinem Feature-Beitrag; keine dekorativen Begründungstexte.
 
-FR-15: Backtest- und Kalibrierungs-Report: Trefferquote, Brier Score, Log Loss auf temporalem Split, Vergleich gegen die naiven Baselines Heimvorteil und Elo-only auf identischen Testzeiträumen sowie gegen den Quoten-Benchmark auf dem quoten-abgedeckten Teil desselben Zeitraums mit sichtbarer Kennzeichnung, Kalibrierungsdiagramm. Der Quoten-Benchmark gilt nur für Wettbewerbe mit Quoten-Abdeckung, andere werden ausschließlich gegen die Baselines gemessen. Laufende Treffer-Statistik aktualisiert nach jedem abgeschlossenen Spieltag mit Refresh.
+FR-15: Backtest- und Kalibrierungs-Report: Brier Score und Log Loss auf fixiertem temporalem Holdout, Vergleich gegen Heimvorteil und Elo-only auf identischen Zeiträumen sowie gegen den Quoten-Benchmark nur auf vergleichbarer Coverage. Training, Validierung, Kalibrierung und Test sind getrennt und manifestiert; Kalibrierung sieht den Holdout nicht. Reliability/ECE, Coverage, Ausschlüsse und Kalibrierungsdiagramm sind sichtbar. Laufende Treffer-Statistik bleibt vom historischen Backtest getrennt.
 
-FR-16: Vorhersage-Tabelle (Forebet-Stil): alle anstehenden Spiele mit den Spalten Anstoß, Teams, 1X2-Prozente, Empfehlung, vorhergesagtes Ergebnis und Wetter, gruppiert nach Wettbewerb, sortiert nach Anstoß, Wettbewerbs-Filter. Spiele ohne Vorhersage mit Kennzeichnung "keine Vorhersage", konsistent zum Badge-Verhalten (FR-3). Nach Abpfiff Ergebnis mit Treffer-Farbcodierung.
+FR-16: Forecast-Übersicht als Standardroute: alle anstehenden Spiele mit Anstoß, Teams, 1X2-Prozenten, Empfehlung, vorhergesagtem Ergebnis, Konfidenz, Freeze-Status, Coverage und Wetter. Gruppierung, Sortierung und Wettbewerbsfilter bleiben erhalten. Spiele ohne Vorhersage zeigen einen typisierten Coverage-Grund; nach Abpfiff erscheint der Ergebnisrückblick.
 
 FR-17: Spieler-Suche nach Name, diakritik-tolerant, mit Filtern (Positionsgruppe, Rolle, Liga, Alter, Marktwert-Spanne, Vertragsende) und sortierbarer Ergebnisliste (Name, Alter, Position, Verein, Marktwert, SV-Saisonrating).
 
@@ -99,11 +116,11 @@ FR-35: Kandidatenliste je Vereinsprofil: manuell kuratiert, Spieler werden aus d
 
 FR-36: Nächstes-Spiel-Forecast: erwartetes SV-Rating als Intervall und Torbeteiligungs-Wahrscheinlichkeit mit Kontext (Gegnerstärke, Heim/Auswärts, Form), immer mit Unsicherheitsintervall und Label "experimentell", Güte gegen Baseline (Saisonmittel) im Report.
 
-FR-37: News-Feed je Spieler aus RSS-Quellen: nur Headline/Teaser mit Quelle, Zeitstempel und Link zur Originalquelle, keine Volltexte gespeichert oder angezeigt.
+FR-37: Quellengebundener Feed je Spieler aus offiziellen Feeds oder ausdrücklich lizenzierten Schnittstellen. Transfermarkt wird ausschließlich über den offiziellen RSS-Feed angebunden; automatisierter Abruf von Spieler- und Artikelseiten ist verboten. Persistiert werden Feed-ID, Titel, Teaser, Quelle, Zeitstempel und Originallink, nie Volltexte oder Bilder.
 
-FR-38: Ereignis-Tags (Verletzung, Sperre, Skandal, Wechselgerücht, Sonstiges) mit sichtbarer Konfidenz. Tags fließen nachweislich nicht in SV-Rating, Fit-Score oder Spielvorhersage ein, einzige Ausnahme: Verletzungs-/Sperren-Tags für die Aufstellungs-Prognose mit Quellen-Ausweis.
+FR-38: Quellengebundene Ereignisse der Kategorien Verfügbarkeit, Disziplin, berichtetes Trainingsverhalten, zugeschriebenes Führungs-/Teamverhalten, Transfer und Sonstiges mit Quelle, Datum, Zeitraum, Konfidenz und Status (bestätigt, berichtet, unbestätigt, widersprochen). Dauerhafte Charakter-, Professionalitäts-, Reputations-, Persönlichkeits- oder medizinische Profile und Scores sind verboten. Kein Einfluss auf 1X2, Rating, Similar Player, Fit, Transfer-/Spielerforecast oder Kandidatenliste; nur grobe separat bestätigte Verfügbarkeit darf die Aufstellungsprognose speisen.
 
-FR-39: News-Sammlung je Refresh-Lauf (bewusste Festlegung der PRD-Alternative "kontinuierlich bzw. je Refresh", konsistent zu FR-47 kein Dauerbetrieb, RSS-Lücken zwischen Refreshes sind akzeptiert), lokal persistiert und dedupliziert (zweimaliges Pollen erzeugt keine Duplikate), Spieler-Zuordnung über Gazetteer-Abgleich, Trefferqualität stichprobenhaft geprüft.
+FR-39: Feed-Sammlung je Refresh-Lauf, lokal persistiert und dedupliziert, Spieler-Zuordnung über Gazetteer-Abgleich. Optionale KI-Zusammenfassungen trennen belegte Information, Attribution und Widersprüche, persistieren Modell-/Prompt-/Quellitem-Provenienz und verwerfen unbelegte Claims; Template oder keine Zusammenfassung ist der Fallback. UI-Hinweis: „Berichteter Kontext – keine Charakterdiagnose und keine sportliche Bewertung.“
 
 FR-40: Video-Upload mit dokumentierten Aufnahme-Anforderungen (erhöhte, feste Kamera an der Mittellinie, Weitwinkel, Vollfeld) und Grenzen (Format, Größe, Länge). Verstöße blockieren mit verständlicher Meldung, erkennbar ungeeigneter Winkel erzeugt Warnung mit Fortfahren-Option, nie einen stillen Fehllauf.
 
@@ -119,13 +136,13 @@ FR-45: Snapshot-Verwaltung: App arbeitet vollständig aus versioniertem lokalem 
 
 FR-46: ID-Mapping quellenübergreifend: Mapping-Ressourcen zuerst, Fuzzy-Matching (Name, Geburtsdatum, Verein) als konservativer Fallback, unsichere Fälle in bedienbarer Prüf-Queue (bestätigen, ablehnen, manuell zuordnen). Mapping-Report mit Match-Rate sowie Auto-, Manuell- und Unmatched-Anteilen je Quellenpaar und dokumentierter Stichproben-Prüfung der Auto-Matches mit Fehlmatch-Quote.
 
-FR-47: Nutzergesteuerter, inkrementeller Refresh (aktuelle Spieltage, Vorhersagen, News) unter Einhaltung aller Rate Limits. Protokoll je Quelle, kein Re-Scraping vorhandener Spiele, Quell-Ausfall degradiert nur betroffene Panels statt den Lauf abzubrechen.
+FR-47: Nutzergesteuerter, inkrementeller Refresh (aktuelle Spieltage, Vorhersagen und erlaubte Feeds) unter Einhaltung aller Rate Limits und Source-Registry-Verträge. Protokoll je Quelle, kein Re-Scraping vorhandener Spiele, Quell-Ausfall degradiert nur betroffene Panels statt den Lauf abzubrechen.
 
 FR-48: Automatisierte Datenqualitäts-Checks je Snapshot-Erstellung (Duplikate, Minuten-Summen je Saison, NULL-Semantik, Ausreißer) mit Befundbericht, kritische Befunde blockieren die Snapshot-Freigabe.
 
-FR-49: Quickstart: README mit Setup-Anleitung und mitgelieferter Beispiel-Snapshot, lauffähige gefüllte App in unter 15 Minuten (PRD-Richtwert, per gemessenem Quickstart-Test abgenommen). README nennt Architektur, Datenquellen, Modelle und verlinkt die Modell-Reports.
+FR-49: Zweistufiger Quickstart: nach Epic 5 ein frühes Forecast-MVP-Review-Paket mit reproduzierbarem Start, Forecast-Startseite und Modellreport; nach allen Pflichtgates eine README-Endfassung mit Beispiel-Snapshot und gemessenem Gesamt-Quickstart unter 15 Minuten.
 
-FR-50: Kurzes Demo-Video der Kern-Flows (Spielübersicht, Spieldetail, Profil, Similar-Player, Vorhersage, CV-Analyse), im README verlinkt. Länge wenige Minuten (PRD-Richtwert).
+FR-50: Finales Demo-Video der Kern-Flows mit Goalgebra Forecast, Goalgebra Vision und ausgewählten Goalgebra-Scout-Flows, im README verlinkt. Länge wenige Minuten (PRD-Richtwert).
 
 ### NonFunctional Requirements
 
@@ -139,9 +156,9 @@ NFR-4: Reproduzierbarkeit: dokumentierte Umgebung, versionierte Snapshots, feste
 
 NFR-5: Transparenz: jedes ML-Ergebnis trägt Unsicherheit und Erklärung, jeder Screen zeigt bei Bedarf den Datenstand, Modell-Reports sind Teil des Produkts.
 
-NFR-6: Performance: Kernansichten (Spielübersicht, Spieldetail, Profil) laden aus dem lokalen Snapshot in unter 2 Sekunden (PRD-Richtwert, CV-Analyse ausgenommen).
+NFR-6: Performance: Kernansichten (Forecast-Übersicht, Spielübersicht, Spieldetail, Profil) laden aus dem lokalen Snapshot in unter 2 Sekunden (PRD-Richtwert, CV-Analyse ausgenommen).
 
-NFR-7: Lizenz-Compliance und Quellen-Disziplin: StatsBomb-Attribution, keine kommerzielle Nutzung, keine News-Volltexte. Zugriffe auf ToS-Graubereichs-Quellen (Sofascore, WhoScored) laufen ausnahmslos cache-first, strikt sequenziell je Quelle und mit mindestens 1 Sekunde Drossel je Request, ohne Parallelisierung. Das Tagesbudget je Quelle und Phase steht genau einmal in `configs/domain.yaml` (AR-13), der tatsächliche Verbrauch ist je Lauf im Job-Log und im Manifest protokolliert (AR-18). Erlaubt sind zusätzlich dokumentierte einmalige Backfill-Läufe je Quelle und Fenster-Stufe (jede Stufe genau einmal, Stufen in `configs/domain.yaml`) mit eigenem, ebenfalls dort hinterlegtem Backfill-Budget: resume-fähig aus dem Cache, mit sofortigem Stopp der betroffenen Quellen-Phase statt stillem Überspringen bei 403 oder 429 und mit einer Abbruch-Bilanz im Manifest. Nach dem Backfill gilt wieder das Tagesbudget. Historische Daten werden genau einmal geholt und dauerhaft gecacht, ein Re-Scrape derselben Zeile ist ein Fehler und kein Normalfall. Gesundheitsbezogene Felder aus Quell-Payloads (Ausfallgründe, Verletzungsklartexte) werden beim Cache-Write verworfen und nie persistiert (Art. 9 DSGVO).
+NFR-7: Lizenz-Compliance und Quellen-Disziplin: StatsBomb-Attribution, keine kommerzielle Nutzung, keine News-Volltexte oder -Bilder. Zugriffe auf ToS-Graubereichs-Quellen (Sofascore, WhoScored) laufen cache-first, sequenziell und budgetiert. Spieler-News verwenden nur offizielle Feeds oder lizenzierte Schnittstellen; Transfermarkt ist RSS-only und `article_fetch_allowed: false`. Source Registry, tatsächlicher Verbrauch und Stopps bei 403/429 werden manifestiert. Gesundheitsbezogene Felder aus Quell-Payloads werden beim Cache-Write verworfen und nie persistiert.
 
 ### Additional Requirements
 
@@ -150,24 +167,27 @@ Aus dem Architecture Spine (AD-1 bis AD-12, Conventions, Stack, Structural Seed)
 - AR-1 (Projekt-Setup, betrifft Epic 1 Story 1): Kein externer Starter. Greenfield gemäß Structural Seed: uv-Workspace mit Members `core`, `pipeline`, `api`, dazu `web` (Next.js 16, App Router, Tailwind 4 CSS-first, shadcn CLI v4, TanStack Query 5), `configs/` und `data/` via `DATA_DIR` auf ext4 im WSL-Home (nie /mnt/c). Stack-Versionen laut Spine sind bindend. Zwei Dev-Prozesse (uvicorn :8000, next dev :3000) über ein Start-Script.
 - AR-2 (AD-1): Strikte Drei-Stationen-Trennung Pipeline → Snapshot → Serving. Pipeline ist eigenständige CLI, FastAPI liest nur aktiven Snapshot plus Nutzer-Store, importiert keinen Pipeline-Code im Request-Pfad, Frontend spricht nur die API. Kein On-Demand-Scraping in Requests.
 - AR-3 (AD-2): Snapshot als Verzeichnis mit DuckDB, `models/` und `manifest.json` (Stichtage, DQ, Coverage, Schema-Version, globaler Snapshot-Stichtag UTC als einzige Uhr). Builds in Staging, Aktivierung atomar durch die Pipeline nach bestandenem DQ-Gate, `active.json` hat genau einen Schreiber. Schema-Versions-Kontrakt in `core`, Mismatch verweigert definiert. Schema-Namensräume `core`/`stats`/`ml`/`meta`.
-- AR-4 (AD-2): `data/raw/` ist versionierter Primärbestand. News-Bestand darin ist append-only, dedupliziert, nicht wiederbeschaffbar, darf von keinem Aufräum-/Rebuild-Schritt gelöscht werden. Der Beispiel-Snapshot ist ein regulärer Voll-Build ohne Lizenz-Filter (Repo privat, alle genutzten Quellen inklusive gescrapter Bestände), `example.json` markiert die Beispiel-Version analog `active.json` mit demselben einzigen Schreiber Pipeline-CLI. Repo-Kopien liegen unter `seed/` (Beispiel-Snapshot plus Prognose-Ledger-Sicherung als append-only Merge je Build-Freeze), nie Laufzeit-Quelle: ein Pipeline-CLI-Import übernimmt und aktiviert den Seed bei leerem `DATA_DIR`, Gate ist der Schema- und Manifest-Check statt eines DQ-Laufs, das Start-Script ruft den Import. Das Quellen-Filter-Profil (nur weitergabefähige Quellen) bleibt als deferred Build-Fähigkeit für eine spätere Public-Stellung oder Weitergabe.
+- AR-4 (AD-2/AD-14): `data/raw/` ist versionierter Primärbestand. Der Feed-Bestand ist append-only, dedupliziert und auf Feed-ID, Titel, Teaser, Quelle, Zeitstempel und Originallink begrenzt; Volltexte und Bilder sind verboten. Der Beispiel-Snapshot ist ein regulärer Voll-Build, `example.json` markiert die Version analog `active.json`; Repo-Kopien unter `seed/` bleiben reine Bootstrap-/Sicherungsartefakte.
 - AR-5 (AD-3): Kanonische IDs sind Transfermarkt-IDs (player_id, club_id, game_id), stabil über Rebuilds, in URLs verwendbar. Wettbewerbe über kuratierte Codes, Saisons als Startjahr-Integer. Unmappbares bleibt unmatched. CV-Tracks anonym ohne Spieler-ID.
 - AR-6 (AD-4): Ein Nutzer-Store `data/app.db` (SQLite), einziger Schreiber ist die API: Vereinsprofile, Kandidatenlisten, Prüf-Queue-Entscheidungen (append-only mit rebuild-stabilem Schlüssel und Audit-Trail), CV-Job-Metadaten und Korrekturen. Frontend-localStorage nur für Präsentation (Theme, Vergleichs-Tray). Pipeline liest den Nutzer-Store read-only als Rückkanal (Mapping-Entscheidungen überstimmen die reep-Mapping-Ressource und das Fuzzy-Matching). Schema samt Migrationskette in `core`, nur die API migriert. Prüf-Queue/Mapping-Report als Overlay Snapshot plus Nutzer-Store ("greift ab nächstem Build").
 - AR-7 (AD-4): CV-Großartefakte als Dateien unter `data/cv/<analyse-id>/`, Metadaten im Nutzer-Store, Lebenszyklus gehört der API (Zeile vor Job-Start, Löschen Zeile zuerst, fehlende Dateien rendern als typisierte Absenz, nie 500).
 - AR-8 (AD-5): ML-Serving batch als Default: Ratings, Rollen, Similar-Top-50, Perzentile, 1X2, Aufstellungs-Prognosen, Spieler-Forecasts, Momentum und Suchindex sind vorberechnete `ml`-/Snapshot-Artefakte. Genau zwei On-Demand-Ausnahmen, weil Nutzer-Input in der Rechnung steckt: (1) Fit-Score (FR-33) und Transfererfolgs-Prognose (FR-34) gegen Vereinsprofile, der FR-34-Güte-Report bleibt Batch, (2) CV-Re-Aggregation. Die Kandidatenliste (FR-35) ist keine dritte Ausnahme und kein Modell, sondern eine Nutzer-Store-Query (AR-6): Default-Reihenfolge Aufnahme-Zeitpunkt, Filter nach den Profil-Eingaben (Positionsbedarf, Budget) als optionale API-Query-Parameter mit der vollen Liste als Default, ein NULL-Feld fällt nie stumm aus der Treffermenge (typisierte Feld-Absenz, AR-11). Auch der Spielstatus ist vorberechnet, kein Uhrzeit-Produkt: die Pipeline rechnet je Spiel ein core-definiertes Status-Enum (anstehend/live/beendet) samt Spielminute als Minuten-Tupel datenstand-first vor: beendet bei vorliegendem Endstand (inklusive Verlängerung und Elfmeterschießen), live nur bei ingestierten In-Spiel-Daten ohne End- oder Sonderstatus, sonst anstehend, auch wenn der Anpfiff vor dem Stichtag liegt. Die geplante Anstoßzeit allein heißt nie begonnen, Sonderausgänge (Abbruch, Annullierung, Verlegung) sind nie live, das Frontend leitet Status und Spielminute nie aus der Systemuhr ab. Training nur in der Pipeline.
 - AR-9 (AD-5): Append-only Prognose-Ledger unter `data/predictions/`, geschrieben nur vom Build-Freeze-Schritt, mit eigenem Namespace je Prognose-Typ: `data/predictions/1x2/` und `data/predictions/lineup/` geschlüsselt (game_id, model_version, snapshot_id), `data/predictions/player/` für Spieler-Forecasts geschlüsselt (game_id, player_id, model_version, snapshot_id), jeweils vor Anpfiff geschrieben, nie verändert. Leser lesen je Namespace, nie rekursiv über den Ledger-Root. Kanonische Zeile je Prognose-Typ und Schlüssel (je Spiel für 1X2 und Aufstellung, je Spiel-Spieler-Paar für den Spieler-Forecast) als vorberechnete Sicht, die Badge, Panel, Tabelle und Backtest identisch lesen. Treffer-Ableitung rechnet die Pipeline, nie das Frontend.
-- AR-10 (AD-6): Jobs (Refresh, CV) als detachte Subprozesse mit `data/jobs/<id>/status.json` (festes Zustands-Enum, Phase, Fortschritt, PID, Heartbeat, atomar geschrieben) plus Klartext-Log. API liest nur, re-discovert nach Neustart, markiert verwaiste Jobs. Fortschritt per Kurz-Polling `GET /jobs/{id}`, kein WebSocket/SSE/Queue. Abbruch kooperativ per Cancel-Datei, DQ-Gate ist Point of no Return. Single-Flight über OS-Lockfile. CV-Eignungs-Check als eigener Pre-Flight-Job, Voll-Lauf erst nach Nutzer-Bestätigung.
+- AR-10 (AD-6): Jobs (Refresh, Vision) als detachte Subprozesse mit `data/jobs/<id>/status.json` plus Klartext-Log. API liest nur, re-discovert nach Neustart, markiert verwaiste Jobs; Fortschritt per Kurz-Polling, Abbruch kooperativ mit Haltepunkten in langen Phasen. Snapshot-/Refresh-Jobs nutzen `.snapshot.lock`, Goalgebra Vision nutzt `.vision.lock`; je Domäne Single-Flight, Vision blockiert keinen Forecast-Refresh. Voll-Lauf erst nach bestandenem oder bestätigtem Preflight.
 - AR-11 (AD-7): OpenAPI ist Vertragsquelle: Pydantic-Modelle je Response, statischer Schema-Export committed im Repo, ein Befehl regeneriert Schema und TypeScript-Typen, Web-Build bricht bei Drift. Absenz zweistufig: `data` oder `absence`-Objekt mit festem Enum (`not_covered`, `below_threshold`, `source_failed`, `no_prediction`) plus deutschem Erklärtext; `null` heißt unbekannt, nie 0; mehrwertige Felder als explizite Unions (Ablöse: amount | free | unknown). Register-IDs liefern 200 mit Absenz, unbekannte IDs 404 problem+json. Jede Response trägt `meta` mit snapshot_id und Datenstand. Charts liefern Rohreihen, nie Bilder. Fachliche Texte deutsch aus dem Backend, Formatierung nur im Frontend.
 - AR-12 (AD-8): Frontend-Datenfluss: ausschließlich TanStack-Query-Hooks gegen generierte Typen, Server Components nur statische Shells, `/api/*`-Rewrite auf FastAPI (ein Origin, kein CORS). Query-Key-Taxonomie nach Snapshot-/Nutzer-Store-/Hybrid-Ressourcen, globale Invalidierung bei snapshot_id-Wechsel. Keine Laufzeit-Requests außer `/api/*`, alle Assets im Repo gebündelt (offline-fähig). Einzige benannte Ausnahme sind Vereinswappen und Spielerfotos als Hotlink auf die Quell-CDN, ohne Proxy und ohne Download: sie sind rein dekorativ, tragen keine Information, die nicht auch als Text dasteht, und degradieren offline auf Wappen- bzw. Initialen-Platzhalter, ohne das Layout zu bewegen. Die URL-Templates stehen in `configs/domain.yaml` (AR-13), das Feature ist per Config abschaltbar.
 - AR-13 (AD-9): Eine Quelle für Taxonomien und Schwellen: 8 Positionsgruppen als kanonisches Enum, alle justierbaren Schwellen (Rating-Minuten, Fuzzy-Schwellen, Rundung, Konfidenz) genau einmal in `configs/domain.yaml`, fließen als `meta.parameters` in Snapshot und API. Kein Hardcoding. Pool-Definitionen (Liga × Saison × Positionsgruppe) sind dieselbe Quelle für Rating, Rollen, Similar und Radar. Spielstil-Dimensionen ebenfalls dort (Liste deferred).
 - AR-14 (AD-10): Kanonisches Pitch-Koordinatensystem 105 × 68 Meter, Ursprung unten links, match-absolut, Angriffsrichtung als eigenes Feld. Quell-Konvertierung nur beim Ingest. CV-Homographie liefert denselben Frame.
-- AR-15 (AD-11): Feature-Lineage: Modell-Features nur aus definierten Feature-Views, News dort nicht referenzierbar (Ausnahme Verletzungs-/Sperren-Tags für Aufstellungs-Prognose). Herkunfts-Spalte je stats-Zeile, model_version plus Feature-Set-Referenz je ml-Artefakt. xG-Quellen nie innerhalb eines Features mischen, Quelle ausweisen. Modell-Artefakte referenzieren Trainingsdaten samt Lizenz im Manifest.
+- AR-15 (AD-11): Feature-Lineage: Modell-Features nur aus definierten Feature-Views. Berichteter Spielerkontext ist in 1X2, SV-Rating, Similar Player, Fit, Transfer-/Spielerforecast und Kandidatenliste nicht referenzierbar; nur grobe separat bestätigte Verfügbarkeit darf die Aufstellungsprognose anreichern. Herkunft je `stats`-Zeile, `model_version` plus Feature-Set-Referenz je `ml`-Artefakt. xG-Quellen nie innerhalb eines Features mischen. Modell-Artefakte referenzieren Trainingsdaten samt Lizenz.
 - AR-16 (AD-12): Reports sind Daten: Modell-, Coverage-, Mapping- und DQ-Reports als strukturierte Snapshot-Tabellen, gerendert als reguläre App-Views über die API. Keine statischen HTML-/Notebook-Artefakte als Produkt-UI.
 - AR-17 (Conventions): DB englisch snake_case, API-Pfade englisch kebab-case, Web-Routen deutsch, TS-Typen camelCase. UTC ISO-8601, Tages-Bucketing genau einmal in der API auf Europe/Berlin-Basis, Event-Minute als Tupel (Periode, Minute, Zusatzminute). HTTP-Fehler als RFC-9457 problem+json. Beim Ingest wird jeder Wert außerhalb der Quell-Coverage zu NULL, nie zu 0. Ein im Quell-Payload fehlender Schlüssel ist nur dann NULL, wenn die Quelle das Feld nicht abdeckt. Sparse-Kodierung innerhalb einer abgedeckten Quelle, in der die Abwesenheit eines Schlüssels den Wert 0 bedeutet, ist eine gemessene 0 und keine Absenz. Die Klassenzuordnung je Spalte (Ereigniszähler, Messgröße, xG-Familie) steht genau einmal in `configs/domain.yaml` und fließt als `meta.parameters` aus (AR-13).
 - AR-18 (Conventions): Diakritik-Normalisierung als Suchtabelle im Snapshot-Build, nie im Frontend. pytest je Python-Member, die Repo-Kopie des Beispiel-Snapshots unter `seed/` (read-only geöffnet) als kanonische Test-Fixture, OpenAPI-Typgenerierung als Build-Schritt. Quell-Zugriff cache-first, strikt sequenziell je Quelle, Request-Budgets für Graubereichs-Quellen in `configs/`, Verbrauch protokolliert in Job-Log und Manifest.
 - AR-19 (Conventions): Attribution und Redistribution: StatsBomb-Nennung auf jeder Visualisierung mit StatsBomb-Daten, Quellenangabe je Panel, Wettberatungs-Disclaimer an jeder Empfehlung. Weitergegebene Artefakte enthalten nur weitergabefähige Quellen. Feste Seeds und temporale Splits je Trainings-Lauf, soccerdata-Configs und Stadion-Geocodes versioniert in `configs/`.
 - AR-20 (Betrieb): Self-hosted transfermarkt-api als lokaler Zusatzdienst nur zur Scrape-Zeit (Marktwert/Bio für 2. Bundesliga und 3. Liga), nie im Serving-Pfad. Understat-Scraping ist an die lokale Maschine gebunden.
-- AR-21 (Deferred mit Wiedervorlage, planungsrelevant): Transfermarkt-game_id-Verfügbarkeit für kommende Spieltage wird in der Inventur geprüft (sonst Surrogate-Key vor der Vorhersage-Baustufe). Rollen-Taxonomie braucht Clustering-Ergebnisse. CV-Modell-/Tracker-Wahl in der CV-Baustufe. Spielstil-Dimensionen in der Transfer-Fit-Baustufe. Web-E2E-Ansatz in Baustufe 1. **Mit Epic 10 entschieden und aus der Deferred-Liste gefallen:** (1) Die xG-Quelle ist die Sofascore-Shotmap, ein Wert je Schuss, kein Quellenmix und kein StatsBomb-xG in denselben Features. Saisons ohne xG-Abdeckung tragen NULL statt 0 und werden am Panel als solche ausgewiesen (AR-15, AR-17). (2) Die Referenz-Rating-Quelle ist das Sofascore-Spielerrating, das im selben lineups-Payload liegt wie die Feature-Zähler und deshalb keinen einzigen zusätzlichen Request kostet. Es liegt physisch getrennt in `stats.player_match_rating_ref` und ist in keiner Feature-View referenzierbar, ein Test erzwingt das. (3) Die Quellen- und Feldauswahl je Feature ist mit dem Feld-Katalog aus Epic 10 geschlossen, die Inventur (FR-44) bleibt der Nachweis, nicht mehr der offene Entscheid.
+- AR-21 (Deferred mit Wiedervorlage, planungsrelevant): Transfermarkt-game_id-Verfügbarkeit für kommende Spieltage wird in der Inventur geprüft (sonst Surrogate-Key vor der Vorhersage-Baustufe). Rollen-Taxonomie braucht Clustering-Ergebnisse. Vor Story 8.2 werden CV-Modell-/Tracker-Kandidaten, Muss-Schwellen und der Auswahlentscheid versioniert. Vor Story 6.1 wird die Spielstil-Taxonomie als Produkt-/Modellentscheidung eingefroren. Vor Story 3.5 werden Fokus-Spieler und Heatmap-Qualitätsvertrag eingefroren. Ein reproduzierbarer Browser-Performance-Check entsteht mit Story 5.3; CI wird erst bei vorhandenem Remote-Repository verpflichtend. **Mit Epic 10 entschieden und aus der Deferred-Liste gefallen:** (1) Die xG-Quelle ist die Sofascore-Shotmap, ein Wert je Schuss, kein Quellenmix und kein StatsBomb-xG in denselben Features. Saisons ohne xG-Abdeckung tragen NULL statt 0 und werden am Panel als solche ausgewiesen (AR-15, AR-17). (2) Die Referenz-Rating-Quelle ist das Sofascore-Spielerrating, das im selben lineups-Payload liegt wie die Feature-Zähler und deshalb keinen einzigen zusätzlichen Request kostet. Es liegt physisch getrennt in `stats.player_match_rating_ref` und ist in keiner Feature-View referenzierbar, ein Test erzwingt das. (3) Die Quellen- und Feldauswahl je Feature ist mit dem Feld-Katalog aus Epic 10 geschlossen, die Inventur (FR-44) bleibt der Nachweis, nicht mehr der offene Entscheid.
+- AR-22 (AD-13): Modulgrenzen `platform → forecast|vision|scout`; nur `scout → player-forecast` ist zusätzlich erlaubt. Eigene API-, Artefakt- und Report-Namespaces, keine direkten Cross-Reads. Vision-/Scout-Ausfälle degradieren Forecast nicht. Shared Pitch-/Heatmap-/Canvas-/Chart-Primitiven liegen zentral und erzeugen keine Epic-3-Abhängigkeit für Vision.
+- AR-23 (AD-14): Source Registry je Feed mit Transport, `article_fetch_allowed`, Speicherfeldern, Zusammenfassungsmodus, Retention und Rate Limits. Transfermarkt RSS-only, Seitenscraping testseitig verboten. Ereignismodell und Summary-Provenienz folgen FR-37 bis FR-39.
+- AR-24 (AD-5/AD-11/AD-12): Forecast-Gate mit Feature-Cutoff, getrennten Train-/Validierungs-/Kalibrierungs-/Testmanifesten, fixiertem Holdout, Brier/Log Loss, Baselines, Reliability/ECE, Coverage und kanonischer Ledger-Zeile auf allen Oberflächen. Schlussquoten sind ausschließlich Benchmark.
 
 Referenz-Dokumente: `docs/daten-katalog.md` ist die kanonische Quellen- und Feldreferenz (empirisch verifiziert), `docs/datenquellen-recherche.md` die Risiko-Einordnung je Quelle, `docs/datengrundlage-und-rechtslage.md` die Rechts- und CV-Grundlage. Aus ihnen entstehen keine eigenen FRs, sie binden aber die Datenpfad-Entscheidungen der Stories.
 
@@ -177,7 +197,7 @@ Aus DESIGN.md (Token, Komponenten-Optik) und EXPERIENCE.md (Verhalten, States, A
 
 UX-DR1: Design-Token-Implementierung: alle DESIGN.md-Token (Flächen-Leiter, Text-Stufen, Akzent, SV-Rating-Skala mit -text-Token, Status-Rollen, Heatmap-Thermik, Pitch, Typografie-Rollen, Radius-Band, Spacing-Leiter) genau einmal als Tailwind-4-`@theme`-Block, shadcn-Variablen gemappt. Zwei Themes über Token (Dark Default, Light vollwertig), kein Theme-spezifischer Komponenten-Selektor, Umschaltung via `data-theme` am html, Dark-Default per Inline-Script vor dem ersten Paint.
 
-UX-DR2: App-Shell: persistente Sidebar (216px, Rail-Modus 52px mit Tooltips auch bei Tastatur-Fokus) mit 7 Bereichen, Datenstand-Chip (verlinkt in den Daten-Bereich) und Theme-Toggle unten. Topbar (46px) mit globaler Suche über Spieler, Vereine und Spiele (Strg K, Command-Palette). Web-Routen deutsch gemäß IA.
+UX-DR2: App-Shell: persistente Sidebar mit sieben Bereichen in der Reihenfolge Vorhersagen, Spiele, Vision, Spieler, Vergleich, Vereins-Fit, Daten. `/vorhersagen` ist nach Gate A Standardroute. Vision trägt sichtbar „Goalgebra Vision · Praktikumsstrang“. Noch nicht aktive Scout-Bereiche zeigen ihren Reifegrad statt Dummywerte. Datenstand-Chip und Theme-Toggle bleiben unten, globale Suche in der Topbar.
 
 UX-DR3: Panel-Komponente mit Gapbox-Variante: gestrichelte Border, zentrierte Erklärung ("Für diese Liga nicht verfügbar") plus Zeile "Verfügbar: …". Datenlücken rendern nie als Fehler, leere Fläche oder Nullwert.
 
@@ -205,7 +225,7 @@ UX-DR14: State-Patterns: Cold-Load als Skeletons in Ziel-Geometrie (kein Layout-
 
 UX-DR15: Microcopy-Katalog deutsch, nüchterne Scout-Sprache (keine Ausrufezeichen, Emojis, kein Wett-Jargon): "unbekannt" für fehlende Einzelwerte, Ablöse dreiwertig, "zu kurz für Rating", "Stichprobe zu klein" (je mit Schwellen-Tooltip aus meta.parameters), "keine Vorhersage · Datenlage", "Prognose · Konfidenz X %". Fachliche Texte (Rollen-Namen, Begründungen, Absenz-Erklärungen) kommen deutsch aus dem Backend.
 
-UX-DR16: Accessibility-Floor (WCAG AA): Zweikanal-Regel auf jeder Surface (Farbe nie alleiniger Träger), Skip-Link plus Landmark-Struktur, `lang="de"`, deutsche aria-labels für alle Icon-only-Controls, jeder Routenwechsel setzt Dokumenttitel und Fokus/Announcement (Titel-Schema "{Entität} · {Bereich} · SquadVector"), vollständige Tastatur-Bedienbarkeit jeder Aktion, Fokus-Reihenfolge folgt Lesereihenfolge, Fokus-Ring 2px accent mit 2px Offset, aria-live-Katalog (Pipeline-Phasen, Refresh, Prüf-Queue-Saves, Tray, Ergebniszahl, Sortierung), Text auf Tints immer im -text-Token, Kontrast-Regeln aus DESIGN.md.
+UX-DR16: Accessibility-Floor (WCAG AA): Zweikanal-Regel auf jeder Surface, Skip-Link plus Landmarks, `lang="de"`, deutsche accessible names, jeder Routenwechsel setzt Dokumenttitel und Fokus/Announcement nach „{Entität} · {Bereich} · Goalgebra“, vollständige Tastatur-Bedienbarkeit, Fokus-Reihenfolge nach Lesereihenfolge, sichtbarer Fokus-Ring und aria-live-Katalog für Jobs, Refresh, Saves, Tray, Ergebniszahl und Sortierung.
 
 UX-DR17: Motion und Interaktion: nur Hover-/Fokus-Transitions 120 bis 160ms, keine Deko-Animationen, nichts bewegt sich länger als 5 Sekunden ohne Pause, `prefers-reduced-motion` schaltet alle Transitions/Animationen ab. Tastatur-Konventionen: Strg K Suche, Esc schließt oberste Ebene mit Fokus-Rückkehr, Pfeiltasten für Tabs/Wochentabs, Enter öffnet fokussierte Zeile. Banned: Auto-Polling/Live-Ticker, Drag-and-drop als einziger Weg, hover-only Information, blinkende Flächen, Wett-Portal-Dringlichkeit.
 
@@ -213,9 +233,11 @@ UX-DR18: Responsive-Verhalten: ≥ ~1280px volle Sidebar plus rechte Seitenspalt
 
 UX-DR19: Elevation und Typografie: Hairlines statt Schatten (einzige Ausnahme Overlays auf surface-3 mit definiertem Ablöse-Schatten je Theme), Inter Variable via next/font/local gebündelt (kein CDN, offline-fähig), Mono-Zahlenkanal überall, Radius-Band 4 bis 10px ohne rounded-2xl, Avatar als Spielerfoto per Hotlink aus der Statistik-Quelle mit Initialen-Platzhalter als Fallback (kein Download, kein Proxy, der Fallback greift bei fehlender Quell-ID, bei Ladefehler und offline, das Layout springt dabei nicht), Hairline-Stroke-Icons sparsam.
 
-UX-DR20: Surface-Spezifika: Prüf-Queue mit Quellenwerten nebeneinander ("weicht ab"-Wortlabel, gestricheltes Tag für nicht abgedeckte Quellen, Aktionen wirken sofort mit "greift ab nächstem Build"-Vermerk), Refresh je Quelle mit Fortschritt, Einzel-Retry fehlgeschlagener Quellen und Protokoll, Vereinsprofil-Formular (Zustand je Spielstil-Dimension, "Auf Vorschlag zurücksetzen", Speichern erst mit Vereinsname und Liga), Kandidatenliste (manuell kuratiert, Aufnahme aus dem Spielerprofil heraus, Default-Reihenfolge Aufnahme-Zeitpunkt, degradierte Kandidaten statt Scheinpräzision), Coverage-Matrix dreistufig (voll/teilweise/fehlt), Video-Analyse-Liste mit ehrlichen Status (fertig, laufend, fehlgeschlagen mit Klartext-Grund, abgebrochen, neu startbar), News-Panel sichtbar getrennt vom SV-Rating mit Isolations-Hinweis.
+UX-DR20: Surface-Spezifika: bestehende Prüf-Queue-, Refresh-, Vereinsprofil-, Kandidatenlisten- und Coverage-Muster bleiben. Goalgebra Vision zeigt ehrliche Job- und Qualitätsstatus. „Berichteter Kontext“ zeigt Titel, Teaser, Quelle, Datum, Originallink, Ereignistyp, Status, Konfidenz und Zeitraum, trennt Fakten/Attribution/Widersprüche und trägt permanent „keine Charakterdiagnose und keine sportliche Bewertung“.
 
 UX-DR21: Datenehrlichkeit auf jeder Surface: kein ML-Punktwert ohne Unsicherheit (Spannen, Bänder, Konfidenz), Konfidenz steht an der Aussage, Erklärbarkeit einen Klick entfernt, Experimentell immer als Dreiklang Tag plus Intervall plus Baseline-Vergleich, Modell-Report aus dem Vorhersagen-Bereich und Rating-Validierungs-Report aus dem Daten-Bereich erreichbar, Datenstand global (Chip) und je Panel/Chart greifbar.
+
+UX-DR22: Forecast-Performance: Auf der dokumentierten Referenzumgebung und mit dem repräsentativen Beispiel-Snapshot ist `/vorhersagen` spätestens 2,0 Sekunden nach Navigation mit Tabelle oder definiertem Leerzustand interaktiv; Skeleton-Zeit zählt mit. Der Messlauf dokumentiert fünf Läufe, schlechtesten Wert und Query-Anzahl; die Query-Anzahl wächst nicht pro Spielzeile.
 
 ### FR Coverage Map
 
@@ -234,7 +256,7 @@ FR-12: Epic 5 — Vorhersage-Panel im Spieldetail
 FR-13: Epic 5 — 1X2-Wahrscheinlichkeiten mit Empfehlung
 FR-14: Epic 5 — Vorhersage-Begründung
 FR-15: Epic 5 — Backtest- und Kalibrierungs-Report
-FR-16: Epic 5 — Vorhersage-Tabelle
+FR-16: Epic 5 — Forecast-Übersicht und Standardroute
 FR-17: Epic 3 — Spieler-Suche
 FR-18: Epic 3 — Profilkopf mit Bio und Soft-Facts (Spielerfoto und Soft-Facts-Datenbasis in Epic 10)
 FR-19: Epic 3 — Marktwert-Historie
@@ -255,9 +277,9 @@ FR-33: Epic 6 — Fit-Score
 FR-34: Epic 6 — Transfererfolgs-Prognose
 FR-35: Epic 6 — Kandidatenliste
 FR-36: Epic 7 — Nächstes-Spiel-Forecast
-FR-37: Epic 7 — News-Feed je Spieler
-FR-38: Epic 7 — Ereignis-Tags
-FR-39: Epic 7 — News-Sammlung
+FR-37: Epic 7 — offizieller Feed-Ingest und Spielerzuordnung
+FR-38: Epic 7 — quellengebundene Ereignisse und Modell-Isolation
+FR-39: Epic 7 — Sammlung, sichere Zusammenfassung und Kontext-UI
 FR-40: Epic 8 — Video-Upload mit Aufnahme-Anforderungen
 FR-41: Epic 8 — CV-Analyse-Pipeline
 FR-42: Epic 8 — CV-Analyse-Ergebnisse
@@ -267,8 +289,8 @@ FR-45: Epic 1 — Snapshot-Verwaltung
 FR-46: Epic 1 — ID-Mapping (deterministische Sofascore-Brücke in Epic 10)
 FR-47: Epic 1 — Refresh-Lauf (Backfill-Modus und Quellen-Registrierung in Epic 10)
 FR-48: Epic 1 — Datenqualitäts-Checks (Vollständigkeits-Checks in Epic 10)
-FR-49: Epic 9 — Quickstart (Snapshot-Mechanik entsteht in Epic 1, Beispiel-Snapshot-Fixture in Epic 2)
-FR-50: Epic 9 — Demo-Video
+FR-49: Epic 9 — Forecast-MVP-Paket (9.1) und finaler Gesamt-Quickstart (9.2)
+FR-50: Epic 9 — finales Demo-Video (9.3)
 
 ## Epic List
 
@@ -276,7 +298,7 @@ FR-50: Epic 9 — Demo-Video
 
 Nutzer starten die App offline aus einem versionierten, DQ-geprüften Snapshot und sehen im Daten-Bereich Coverage-Report, Mapping-Report mit bedienbarer Prüf-Queue, DQ-Befunde und Datenstand-Chip. Sie stoßen inkrementelle Refresh-Läufe mit Protokoll je Quelle an.
 **FRs covered:** FR-44, FR-45, FR-46, FR-47, FR-48
-**Hinweise:** Baustufe 1, keine Abhängigkeiten. Story 1.1 trägt das Setup (uv-Workspace, Token-Theme, OpenAPI-Vertragskette: AR-1, AR-11, UX-DR1), Story 1.2 die Shell-UX (UX-DR2, UX-DR16/17/18), die Job-Infrastruktur (AR-10) entsteht bewusst erst mit dem Refresh in Story 1.7, ihrem ersten Consumer. FR-47 als Refresh-Framework, spätere Epics registrieren ihre Quellen (Erweiterung nach hinten, keine Vorwärts-Abhängigkeit). Beispiel-Snapshot-Mechanik gehört zu FR-45: der Beispiel-Snapshot ist ein regulärer Voll-Build ohne Lizenz-Filter (das Repo ist privat, alle Quellen inklusive gescrapter Bestände, AR-4), per `example.json` markiert und über den Pipeline-CLI-Import aus der Repo-Kopie unter `seed/` bei leerem `DATA_DIR` aktivierbar (Story 1.4). Das Quellen-Filter-Profil ist eine deferred Build-Fähigkeit für eine spätere Public-Stellung, kein Bestandteil dieses Epics (AR-19). Die Inventur (AR-21) bindet Feld- und Quellenauswahl aller Folge-Epics, Heatmap-Endpoint und Transfermarkt-game_id für kommende Spieltage werden hier verprobt.
+**Hinweise:** Abgeschlossener technischer Foundation-Enabler, Baustufe 1, keine Abhängigkeiten. Story 1.1 wird nicht rückwirkend geteilt; neue Restarbeit darf sie nicht wieder öffnen, sondern braucht einen separat abnehmbaren Backlog-Eintrag. Story 1.1 trägt das Setup (uv-Workspace, Token-Theme, OpenAPI-Vertragskette: AR-1, AR-11, UX-DR1), Story 1.2 die Shell-UX (UX-DR2, UX-DR16/17/18), die Job-Infrastruktur (AR-10) entsteht bewusst erst mit dem Refresh in Story 1.7, ihrem ersten Consumer. FR-47 als Refresh-Framework, spätere Epics registrieren ihre Quellen (Erweiterung nach hinten, keine Vorwärts-Abhängigkeit). Beispiel-Snapshot-Mechanik gehört zu FR-45: der Beispiel-Snapshot ist ein regulärer Voll-Build ohne Lizenz-Filter (das Repo ist privat, alle Quellen inklusive gescrapter Bestände, AR-4), per `example.json` markiert und über den Pipeline-CLI-Import aus der Repo-Kopie unter `seed/` bei leerem `DATA_DIR` aktivierbar (Story 1.4). Das Quellen-Filter-Profil ist eine deferred Build-Fähigkeit für eine spätere Public-Stellung, kein Bestandteil dieses Epics (AR-19). Die Inventur (AR-21) bindet Feld- und Quellenauswahl aller Folge-Epics, Heatmap-Endpoint und Transfermarkt-game_id für kommende Spieltage werden hier verprobt.
 
 ### Epic 2: Match-Center: Spielübersicht und Spieldetail
 
@@ -284,53 +306,55 @@ Nutzer navigieren die Tagesliste aller Spiele mit Datums-Navigation und Status-F
 **FRs covered:** FR-1, FR-2, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9 (reale Aufstellungen), FR-11
 **Hinweise:** Baustufe 2. Etabliert Pitch-Koordinatensystem (AR-14) und Chart-Basisschicht (UX-DR11) für Epics 3, 7 und 8. Rating-Chips, Vorhersage-Badge/-Panel und Aufstellungs-Prognose rendern als typisierte Absenz (AR-11), gefüllt von Epics 4, 5 und 7. Der Beispiel-Snapshot entsteht hier als kanonische Test-Fixture (AR-18).
 
-### Epic 3: Spieler-Profil und Suche
+### Epic 3: Goalgebra Scout Basis — Spieler-Profil und Suche
 
 Nutzer finden Spieler diakritik-tolerant mit Filtern und sortierbarer Ergebnisliste und lesen vollständige Profile: Bio und Soft-Facts, Marktwert-Historie mit Transfer-Markern, Saison-Statistiken mit Match-Log, Heatmap/Shotmap und Transferhistorie mit dreiwertiger Ablöse.
 **FRs covered:** FR-17, FR-18, FR-19, FR-20, FR-21, FR-22
-**Hinweise:** Baustufe 3. Setzt Epic 10 (Baustufe 2b) voraus, das die Spieler-Statistik-Datenschicht liefert: Saison-Statistiken und Match-Log lesen stats.player_match_stats, die Shotmap liest stats.game_shot und das Spielerfoto hängt an der Sofascore-Spieler-ID aus dem lineups-Ingest. Braucht das Snapshot-Build-Framework aus Epic 1 (AR-18) und die Spieldetail-Links/Chart-Komponenten aus Epic 2, die Diakritik-Suchtabelle selbst entsteht in Story 3.2 als eigenes Build-Artefakt auf der core-Spieler-Tabelle aus Epic 2. Rating-Spalte, Rating-Verlauf, Rollen-Filter/-Badge, Fit-Tab, News-Panel und Forecast rendern als typisierte Absenz und füllen sich in Epics 4, 6 und 7 ohne UI-Umbau. Heatmap-Tiefe hängt am Inventur-Ergebnis (AR-21).
+**Hinweise:** Post-MVP nach Goalgebra Vision. Setzt Epics 1, 2 und 10 voraus. Saison-Statistiken und Match-Log lesen `stats.player_match_stats`, die Shotmap `stats.game_shot`. Die Suchtabelle entsteht als Snapshot-Artefakt. Rating, Rollen, Fit, berichteter Kontext und Spielerforecast bleiben typisierte Absenzen bis zu ihren Gates. Story 3.5 konsumiert zentrale Heatmap-/Pitch-Primitiven; sie definiert keine von Vision benötigte gemeinsame Basisschicht.
 
-### Epic 4: Scouting-Intelligenz: SV-Rating, Rollen, Similar-Player und Vergleich
+### Epic 4: Goalgebra Scout Intelligence — SV-Rating, Rollen, Similar-Player und Vergleich
 
 Nutzer sehen validierte, erklärbare SV-Ratings im Spieldetail, Match-Log, Profilverlauf und in der Suche, jede Spieler-Saison trägt eine benannte Rolle mit Konfidenz, die Similar-Player-Liste liefert begründete Alternativen mit Filtern, Perzentil-Radare gegen wählbare Pools und der Vergleich stellt 2 bis 3 Spieler mit Radar-Overlay nebeneinander.
 **FRs covered:** FR-10, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-30, FR-31
-**Hinweise:** Bündelt Baustufen 4 und 5 (Rating vor Rollen, PRD 4.6). Beide teilen Feature-Views (AR-15), Positionsgruppen-Pools und Minuten-Schwellen aus configs/domain.yaml (AR-13) und die Snapshot-ML-Artefakte (AR-8). Füllt die Rating-Absenzen aus Epics 2/3 und aktiviert Rollen-Filter der Suche sowie den Vergleichs-Tray (UX-DR10). Rollen-Taxonomie braucht Clustering-Ergebnisse (AR-21). Feature-Views, Pool-Definitionen, Positionsgruppen-Enum und der Zero-vs-NULL-Vertrag kommen aus Epic 10 (Baustufe 2b) und werden hier nur genutzt, nicht neu definiert. Das Rating-Design (Handgewichte als Rückgrat, Offensivgruppen ergebnisverankert, Sofascore-Rating ausschließlich als Referenz) ist mit Epic 10 entschieden.
+**Hinweise:** Post-MVP nach Epic 3. Rating vor Rollen; beide teilen die aus Epic 10 stammenden Feature-Views, Pools und NULL-Verträge. Füllt die Scout-Absenzen, ist aber ausdrücklich keine Abhängigkeit von Goalgebra Forecast. Sofascore-Rating bleibt ausschließlich Referenz und nie Trainingssignal.
 
-### Epic 5: Spielvorhersage
+### Epic 5: Goalgebra Forecast MVP
 
-Nutzer sehen kalibrierte 1X2-Vorhersagen mit Empfehlung und Begründung als Badge in der Tagesliste, als Panel im Spieldetail und als Forebet-artige Tabelle, nach Abpfiff mit Treffer-Rückblick, dazu den Backtest- und Kalibrierungs-Report gegen Baselines und Quoten-Benchmark als App-View.
+Nutzer starten auf einer Forecast-Übersicht und sehen vor Anpfiff eingefrorene 1X2-Prognosen mit Unsicherheit, Modellfaktoren, Freeze-Status und Coverage. Matchpanel, Badge, Übersicht, Evaluation und Ergebnisrückblick lesen dieselbe kanonische Ledger-Zeile.
 **FRs covered:** FR-3, FR-12, FR-13, FR-14, FR-15, FR-16
-**Hinweise:** Baustufe 6. Schwergewicht ist der append-only Prognose-Ledger mit Build-Freeze (AR-9), Epic 5 schreibt und liest darin ausschließlich den 1X2-Namespace data/predictions/1x2/: eine kanonische Vorhersage-Zeile, die Badge, Panel, Tabelle und Backtest identisch lesen. Hängt die laufende Treffer-Statistik in den Refresh aus Epic 1 ein. Bewusst ohne News- und Aufstellungs-Signale (FR-38-Isolation, AR-15), daher keine Abhängigkeit zu Epic 7. Transfermarkt-game_id-Frage muss aus der Inventur geklärt sein (AR-21).
+**Hinweise:** Gate A; nachrangig nach Epic 8 (Kurskorrektur 2026-07-19). Vor Story-Start ist die Entscheidungsvorlage entscheidungsvorlage-epic5-2026-07-19.md abzunehmen und einzufrieren. Interne Reihenfolge: 5.1 Modell/Featurevertrag/Ledger → 5.4 Evaluation → 5.3 Forecast-Startseite → 5.2 Match-Integration. Der 1X2-Namespace ist vollständig von News, Rating, Scout, Vision, Aufstellungen und Nutzer-Store isoliert (AR-15, AR-22, AR-24). Kein Quotenfeld ist Modellfeature. Laufende Evaluation hängt am Refresh aus Epic 1.
 
 ### Epic 6: Transfer-Fit und Vereins-DNA
 
 Nutzer legen persistente Vereinsprofile mit Auto-Vorschlag an, sehen je Spieler einen erklärten Fit-Score mit Teilscores und eine Transfererfolgs-Prognose mit Unsicherheitsband und pflegen je Vereinsprofil eine manuell kuratierte, lokal gespeicherte Kandidatenliste mit optionalen Filtern nach den Profil-Eingaben.
 **FRs covered:** FR-32, FR-33, FR-34, FR-35
-**Hinweise:** Baustufe 7. Braucht den Nutzer-Store (AR-6) aus Epic 1, Marktwerte/Verträge/Transfers und abgeleitete Sprachen aus Epic 3, SV-Rating und Rollen aus Epic 4. Fit-Score und Transfererfolgs-Prognose sind die eine erlaubte On-Demand-Ausnahme (AR-8, AD-5-Ausnahme 1). Die Kandidatenliste (FR-35) ist keine dritte Ausnahme und kein Modell, sondern eine manuell kuratierte Nutzer-Store-Liste (AR-6). Spielstil-Dimensionen werden hier definiert und landen in domain.yaml (AR-21). Füllt den Fit-Platzhalter aus Epic 3.
+**Hinweise:** Nach Epic 4 und unabhängig von Stories 7.1/7.2, vor dem berichteten Spielerkontext. Braucht Nutzer-Store, Scout-Profile, Rating und Rollen. Fit und Transfererfolg bleiben On-Demand-Ausnahme; Kandidatenlisten sind kein Modell. News und berichteter Kontext sind in Fit, Transfererfolg und Kandidatenlogik verboten.
 
-### Epic 7: Spieltags-Prognosen und News-Signal
+### Epic 7: Forecast Plus und berichteter Spielerkontext
 
-Nutzer sehen vor Anpfiff die voraussichtliche Aufstellung mit Konfidenz und historischer Trefferquote, nach Abpfiff den Abgleich prognostiziert vs. real, einen experimentellen Nächstes-Spiel-Forecast je Spieler mit Unsicherheitsintervall und ein News-Panel mit getaggten Schlagzeilen, deren Verletzungs- und Sperren-Tags einzig die Aufstellungs-Prognose speisen.
+Nutzer erhalten in getrennten Ausbauschritten eine voraussichtliche Aufstellung, einen experimentellen Spielerforecast und später einen quellengebundenen berichteten Spielerkontext ohne Charakterbewertung oder Einfluss auf sportliche Modelle.
 **FRs covered:** FR-9 (Prognose-Teil), FR-36, FR-37, FR-38, FR-39
-**Hinweise:** Bündelt Baustufen 8 und 9: die FR-38-Ausnahme lebt komplett innerhalb eines Epics statt als Cross-Epic-Kante. Interne Story-Reihenfolge nach §8.1: erst Aufstellungs-Prognose ohne News-Signale und Spieler-Forecast, dann News-Sammlung, Feed und Tags mit Anreicherung. Braucht historische Aufstellungen und Spielfeld-Grafik aus Epic 2, SV-Rating als Forecast-Zielgröße aus Epic 4, die data/raw/-Konventionen (AR-4) und den Refresh-Hook aus Epic 1 (der News-Raw-Bestand selbst entsteht in Story 7.3 mit seinem ersten Consumer), Gazetteer aus den Kaderdaten von Epic 3. Setzt Epic 10 (Baustufe 2b) voraus: der Spieler-Forecast braucht die dort entstehenden Feature-Views und das darauf aufbauende SV-Rating aus Epic 4.
+**Hinweise:** Zwei getrennte Teilgates mit eigenem Abschluss: **Gate 7A – Forecast Plus** umfasst Stories 7.1 und 7.2 nach Epic 4; **Gate 7B – Berichteter Spielerkontext** umfasst Stories 7.3 und 7.4 nach Epic 6. Story 7.3 erstellt Source Registry, offiziellen Feed-Ingest und Gazetteer-Zuordnung. Story 7.4 erstellt Ereignisse, sichere Zusammenfassungen und Kontext-UI. Nur grobe separat bestätigte Verfügbarkeit darf eine separat versionierte Aufstellungsprognose anreichern.
 
-### Epic 8: CV-Videoanalyse
+### Epic 8: Goalgebra Vision — verpflichtender Praktikumsstrang
 
 Nutzer laden ein Spielvideo hoch, verfolgen die asynchrone CV-Analyse mit Phase, Fortschritt und Abbruch und erkunden Distanzen, Geschwindigkeiten, Sprints, Ballbesitz, 2D-Replay und Heatmaps mit Qualitäts-Kennzeichnung und manueller Team-Korrektur.
+
+**Pflicht-Gate:** Alle Stories 8.1 bis 8.5 sind Bestandteil des Praktikumsstrangs. Goalgebra Vision hängt nur von Epics 1/2 und gemeinsamen Visualisierungsprimitiven ab, nie von Epic 3. Ein versioniertes Referenzvideo muss den vollständigen Pfad einschließlich Qualitätsgrenzen, Korrektur, Re-Aggregation und Neustart bestehen.
 **FRs covered:** FR-40, FR-41, FR-42, FR-43
-**Hinweise:** Baustufe 10, das Epic mit dem höchsten technischen Risiko (CV-Modell- und Tracker-Wahl fällt erst hier, AR-21). Braucht die Job-Infrastruktur (Story 1.7, AR-10) und die Nutzer-Store-Migrationskette (Story 1.6, AR-6) aus Epic 1 sowie Pitch-Frame und Chart-Basisschicht aus Epic 2 und die Heatmap-Thermik aus Epic 3 (Story 3.5). Die data/cv/-Konvention (AR-7) und der Pre-Flight-Eignungs-Check entstehen in Story 8.1 mit ihrem ersten Consumer. Canvas-Renderer und Replay-Transportsteuerung entstehen neu in Story 8.4 als Erweiterung der zentralen Chart-Schicht. CV-Tracks bleiben anonym ohne Spieler-IDs (AR-5), keine Mapping-Abhängigkeit. Re-Aggregation nach Korrektur ist die zweite On-Demand-Ausnahme (AR-8).
+**Hinweise:** Gate B; erstes umzusetzendes Epic (Kurskorrektur 2026-07-19), vollständiger Pflichtumfang. Referenzvideo-Beschaffung abgeschlossen, siehe implementation-artifacts/beschaffung-referenzvideo-goalgebra-vision.md. Benötigt Epics 1/2 und zentrale Visualisierungsprimitiven, aber nicht Epic 3 oder Scout. Vision nutzt `.vision.lock`, schreibt ausschließlich unter `data/cv/<analyse-id>/` und blockiert Forecast-Refresh nicht. Referenzvideo-Gate prüft Vollpfad, Coverage, Reprojektion, deterministische Korrektur/Re-Aggregation und Restart. CV-Tracks bleiben anonym.
 
-### Epic 9: Showcase
+### Epic 9: Zweistufiges Showcase
 
-Der Betreiber (Robin) kommt per README und mitgeliefertem Beispiel-Snapshot in unter 15 Minuten zur gefüllten App und sieht das Demo-Video der Kern-Flows.
+Der Betreiber kann Goalgebra Forecast unmittelbar nach Gate A reproduzierbar bewerten; nach allen Pflichtgates stehen finaler Gesamt-Quickstart und Demo-Video bereit.
 **FRs covered:** FR-49, FR-50
-**Hinweise:** Baustufe 11. FR-49 schließt hier ab (README-Endfassung, gemessener 15-Minuten-Quickstart-Test), die Seed-Import-Mechanik (Beispiel-Snapshot aus seed/, aktiviert per Pipeline-CLI-Import bei leerem DATA_DIR) stammt aus Epic 1 (Story 1.4), die Test-Fixture ist die read-only eingebundene seed-Kopie (Epic 2, Story 2.6). FR-50 zwingend als letzte Story des Projekts, das Video zeigt den dann realen Funktionsstand.
+**Hinweise:** **Gate 9A – Forecast Review Package** ist Story 9.1 direkt nach Epic 5 (nachrangig gemäß Kurskorrektur 2026-07-19). **Gate 9B – Finale Showcase-Verpackung** sind Stories 9.2/9.3 nach Gate B und dem festen Scout-Scope 3.1, 3.2, 4.1, 4.2 und 4.5. Story 9.3 ist die letzte Story und darf weitere bereits abgeschlossene Scout-Flows ergänzen.
 
 ### Epic 10: Spieler-Statistik-Datenschicht, Gefahren-Momentum und Quellen-Beobachtbarkeit
 
 Nutzer sehen je Spieler und Spiel echte Statistik statt Platzhalter: Zweikämpfe, Pässe, Torschüsse, xG und xA, dazu jeden Schuss sekundengenau mit Position und Qualität, das Quell-Momentum für jedes gemappte Spiel statt für eine Handvoll gecachter Spiele (mit gekennzeichnetem schussbasiertem Fallback, wo der Graph fehlt), und ein Spielerfoto im Profilkopf. Der Betreiber sieht zum ersten Mal, was ein Build wirklich geholt hat: Sofascore steht mit eigenen Zeilen im Coverage-Report, jeder Lauf zählt seine Requests ins Manifest und ein unvollständiger Ingest fällt beim DQ-Gate durch, statt still ein halbes Spielerfeld zu liefern.
 **FRs covered:** FR-6 und FR-7 (Tor-Art, Elfmeter und Eigentor getrennt, volle Team-Kategorien), FR-8 (Neufassung, Quell-Momentum primär mit schussbasiertem Fallback), FR-18 (Spielerfoto und Soft-Facts-Datenbasis), FR-20 (Datenschicht `stats.player_match_stats`), FR-21 (Schuss-Datenschicht `stats.game_shot`), FR-30 (Referenz-Rating-Ingest), FR-44, FR-46, FR-47 und FR-48 (Sofascore-Coverage, ID-Brücke, Backfill-Modus, Vollständigkeits-DQ)
-**Hinweise:** Baustufe 2b. Das Epic heißt 10, weil die Nummern 1 bis 9 vergeben sind, gebaut wird es aber direkt nach Epic 2 und **vor** Epic 3. Es ist die Datenschicht, die Epic 3, 4 und 7 heute nur voraussetzen: ohne sie hat Story 3.4 keine Spieler-Saisonstatistik, Story 3.5 keine Schüsse, Story 4.1 keine Feature-Views und Story 4.2 kein Referenz-Rating. Quelle ist der bestehende `_SofascoreClient` aus Epic 2, ohne Selenium und ohne neue Abhängigkeit, über die Endpunkte `event/{id}/lineups`, `event/{id}/shotmap` und `event/{id}/graph` plus das Nachparsen der bereits gecachten `event/{id}/statistics`. Der ID-Join läuft deterministisch über (game_id, Seite, Trikotnummer) mit `key_sofascore` aus der reep-Mapping-Ressource als Gegenprobe, der Fuzzy-Fallback aus FR-46 ist auf diesem Pfad bewusst nicht zugelassen (AR-5). Hier entstehen die Feature-Views, die Pool-Definitionen (Liga × Saison × Positionsgruppe), das kanonische 8er-Positionsgruppen-Enum und der Zero-vs-NULL-Vertrag, die Epic 4 unverändert wiederverwendet (AR-13, AR-15, AR-17). Es füllt die Beobachtbarkeits-Absenzen, die Epic 1 offen gelassen hat: die Sofascore-Zuordnung landet als weitere Quelle in der bestehenden `core.source_map_game`, die heute nur espn führt, `meta.coverage` bekommt Sofascore- und Transfermarkt-Zeilen (beide stehen heute mit `coverage_rows = 0` in `meta.sources`), das Manifest bekommt den von AR-18 geforderten Request-Zähler und der Fehlerpfad stoppt bei 403 oder 429 die Quellen-Phase, statt still zu überspringen. Es ändert **FR-8, FR-18, NFR-7, UX-DR18, UX-DR19, AR-12 und AR-17** (neue Wortlaute in Teil 1) und **schließt zwei AR-21-Punkte** (xG-Quelle, Referenz-Rating-Quelle). Der einmalige Backfill (Big-5, Saisons 2024/25 und 2025/26, rund 10.740 Requests inklusive graph) ist die eine dokumentierte Ausnahme des Tagesbudgets nach NFR-7 und läuft ungeprobt, deshalb sind Resume und harter Quellen-Stopp Abnahmekriterium und keine Kür.
+**Hinweise:** Abgeschlossenes technisches Remediation-/Enabler-Paket der Baustufe 2b. Die Sammelstories 10.1 bis 10.3 werden nicht rückwirkend geteilt; neue Restarbeit darf sie nicht wieder öffnen, sondern braucht einen separat abnehmbaren Backlog-Eintrag. Das Epic heißt 10, weil die Nummern 1 bis 9 vergeben sind, gebaut wird es aber direkt nach Epic 2 und **vor** Epic 3. Es ist die Datenschicht, die Epic 3, 4 und 7 heute nur voraussetzen: ohne sie hat Story 3.4 keine Spieler-Saisonstatistik, Story 3.5 keine Schüsse, Story 4.1 keine Feature-Views und Story 4.2 kein Referenz-Rating. Quelle ist der bestehende `_SofascoreClient` aus Epic 2, ohne Selenium und ohne neue Abhängigkeit, über die Endpunkte `event/{id}/lineups`, `event/{id}/shotmap` und `event/{id}/graph` plus das Nachparsen der bereits gecachten `event/{id}/statistics`. Der ID-Join läuft deterministisch über (game_id, Seite, Trikotnummer) mit `key_sofascore` aus der reep-Mapping-Ressource als Gegenprobe, der Fuzzy-Fallback aus FR-46 ist auf diesem Pfad bewusst nicht zugelassen (AR-5). Hier entstehen die Feature-Views, die Pool-Definitionen (Liga × Saison × Positionsgruppe), das kanonische 8er-Positionsgruppen-Enum und der Zero-vs-NULL-Vertrag, die Epic 4 unverändert wiederverwendet (AR-13, AR-15, AR-17). Es füllt die Beobachtbarkeits-Absenzen, die Epic 1 offen gelassen hat: die Sofascore-Zuordnung landet als weitere Quelle in der bestehenden `core.source_map_game`, die heute nur espn führt, `meta.coverage` bekommt Sofascore- und Transfermarkt-Zeilen (beide stehen heute mit `coverage_rows = 0` in `meta.sources`), das Manifest bekommt den von AR-18 geforderten Request-Zähler und der Fehlerpfad stoppt bei 403 oder 429 die Quellen-Phase, statt still zu überspringen. Es ändert **FR-8, FR-18, NFR-7, UX-DR18, UX-DR19, AR-12 und AR-17** (neue Wortlaute in Teil 1) und **schließt zwei AR-21-Punkte** (xG-Quelle, Referenz-Rating-Quelle). Der einmalige Backfill (Big-5, Saisons 2024/25 und 2025/26, rund 10.740 Requests inklusive graph) ist die eine dokumentierte Ausnahme des Tagesbudgets nach NFR-7 und läuft ungeprobt, deshalb sind Resume und harter Quellen-Stopp Abnahmekriterium und keine Kür.
 
 ## Epic 1: Datenfundament und App-Skelett
 
@@ -386,7 +410,7 @@ So that ich mich von der ersten Ausbaustufe an barrierefrei und konsistent durch
 **Then** zeigt die persistente Sidebar (216px, Rail-Modus 52px mit Tooltips auch bei Tastatur-Fokus) die 7 Bereiche, unten Datenstand-Chip und Theme-Toggle, dazu die Topbar (46px) mit globaler Suche (UX-DR2)
 **And** öffnet Strg K die Command-Palette und Esc schließt sie mit Fokus-Rückkehr auf das auslösende Element (UX-DR2, UX-DR17)
 **And** sind die Web-Routen deutsch benannt und die API-Pfade englisch in kebab-case (AR-17)
-**And** existieren Skip-Link, Landmark-Struktur, `lang="de"` und deutsche aria-labels für alle Icon-only-Controls, jeder Routenwechsel setzt den Dokumenttitel nach dem Schema "{Entität} · {Bereich} · SquadVector" (UX-DR16)
+**And** existieren Skip-Link, Landmark-Struktur, `lang="de"` und deutsche aria-labels für alle Icon-only-Controls, jeder Routenwechsel setzt den Dokumenttitel nach dem Schema "{Entität} · {Bereich} · Goalgebra" (UX-DR16)
 **And** tragen alle interaktiven Elemente einen einheitlichen Fokus-Ring (2px accent mit 2px Offset) und die Fokus-Reihenfolge folgt der Lesereihenfolge (UX-DR16)
 
 **Given** Bereiche, deren Inhalte erst spätere Epics liefern
@@ -679,7 +703,7 @@ So that ich ein Spiel vor der tieferen Analyse schnell einordnen kann.
 **Given** die Tagesliste zeigt Spiele
 **When** der Scout eine Spielzeile anklickt oder die fokussierte Zeile mit Enter öffnet (UX-DR17)
 **Then** öffnet sich die korrekte Spieldetailseite unter deutscher Route mit der kanonischen game_id in der URL (FR-4, AR-5, AR-17)
-**And** der Routenwechsel setzt den Dokumenttitel nach dem Schema "{Begegnung} · Spiele · SquadVector" und Fokus/Announcement (UX-DR16)
+**And** der Routenwechsel setzt den Dokumenttitel nach dem Schema "{Begegnung} · Spiele · Goalgebra" und Fokus/Announcement (UX-DR16)
 
 **Given** ein Spiel mit vollständigen Kontextdaten im Snapshot
 **When** die Spieldetailseite lädt
@@ -763,20 +787,16 @@ So that ich Schlüsselmomente und Druckphasen eines Spiels schnell erkenne.
 **And** diese Story legt die Profil-Route als typisierte-Absenz-Platzhalterseite an (deutscher Erklärtext "Spieler-Profil folgt in einer späteren Ausbaustufe", AR-11, UX-DR3), sodass kein Link vor Epic 3 in einem nackten 404 endet und Epic 3 die Route ohne Umbau füllt
 **And** Event-Typen sind zweikanalig kodiert (Symbol plus Text, Farbe nie alleiniger Träger) (UX-DR16)
 
-**Given** Events als Datenbasis im Build
-**When** die Pipeline den Snapshot baut
-**Then** liegt der Momentum-Verlauf je Spiel als vorberechnetes Snapshot-Artefakt vor (AR-8), primär aus eigener Event-Berechnung mit Quell-Momentum als Fallback
-**And** die Wahl zwischen beiden fällt im Build und die Herkunft ist je Reihe ausgewiesen (FR-8, AR-15)
-**And** die Berechnungsparameter der eigenen Momentum-Berechnung (Fenster, Gewichtung, Glättung) liegen justierbar in configs/domain.yaml (AR-13), die Reihe deckt die gesamte Spielzeit inklusive Nachspielzeit ab und jeder Tor-Marker liegt zeitlich innerhalb der Spielzeit (Plausibilitäts-Test)
+**Abnahmeverantwortung:** Story 2.4 besitzt Timeline, generischen Graph-Consumer und Absenzverhalten. Story 10.3 besitzt exklusiv Shotmap-Ingest, finale Quellkaskade, Fallback-Berechnung, Kalibrierungsreport sowie Tor-/Karten-/Elfmeter-Marker. Beide Stories bleiben `done`; Story 2.4 setzt Epic 10 nicht rückwirkend voraus.
 
 **Given** ein Spiel mit Momentum-Reihe
 **When** der Details-Tab rendert
 **Then** zeigt der Momentum-Graph die Spielzeit als Akzent-Tint-Fläche um die Nullachse mit Teamnamen-Labels und Tor-Markern (FR-8, UX-DR12)
-**And** der Graph nutzt die Chart-Basisschicht aus Story 2.3 mit tastatur-erreichbaren Tooltips und Datenbasis-Angabe inklusive Herkunft (eigene Berechnung oder Quelle) (UX-DR11)
+**And** der Graph nutzt die Chart-Basisschicht aus Story 2.3 mit tastatur-erreichbaren Tooltips und Datenbasis-Angabe inklusive Herkunft (Quell-Momentum, Schüsse mit xG oder Schusszeitpunkte ohne xG) (UX-DR11)
 
-**Given** ein Spiel ohne Momentum-Datenbasis (weder eigene Event-Berechnung noch Quell-Momentum liefern eine Reihe)
+**Given** ein Spiel ohne Quell-Momentum und ohne Schussdaten
 **When** der Details-Tab rendert
-**Then** wird die Momentum-Sektion ausgeblendet statt leer oder fehlerhaft zu rendern (FR-8), liegt nur Quell-Momentum vor, rendert der Graph aus dem Fallback mit ausgewiesener Herkunft
+**Then** wird die Momentum-Sektion ausgeblendet statt leer oder fehlerhaft zu rendern (FR-8)
 **And** für die Timeline liefert die API ein absence-Objekt (not_covered bzw. source_failed) und das Panel rendert als Gapbox (AR-11, UX-DR3)
 **And** bei anstehenden Spielen zeigt der Details-Tab den statusgerechten Vor-Anpfiff-Inhalt (H2H und Form) ohne leere Timeline (UX-DR9)
 
@@ -1015,7 +1035,7 @@ As a Trainer,
 I want das Momentum für jedes gemappte Spiel, jeden Schuss mit xG im Snapshot und korrekt ausgewiesene Tor-Arten,
 So that ich Spielverläufe und Chancenqualität ablesen kann, ohne dass eine Formel ohne Datenbasis sie erfindet.
 
-**Hinweis:** Die Produktentscheidung vom 2026-07-12 (Sofascore-graph primär) bleibt bestehen und Story 2.4 bleibt done. Ein echtes eigenes Momentum bräuchte Ballbesitz und Ballposition je Sekunde. Sofascore erhebt diese Daten intern und exponiert nur die fertige Kurve, öffentlich gibt es sie allein bei WhoScored als Opta-Event-Feed (Selenium, rund 52 Stunden Backfill, bewusst nicht Teil dieses Epics). Die schussbasierte Kurve erklärt rund 30 Prozent der Varianz des Quell-Graphen (gemessen an 10 Spielen, in-sample) und ist deshalb Fallback, nie Ersatz. Die alte Event-Formel (r = +0,127 gegen Rauschboden +0,089) wird ersatzlos gelöscht.
+**Hinweis:** Die Produktentscheidung vom 2026-07-12 (Sofascore-graph primär) bleibt bestehen und Story 2.4 bleibt done. Diese Story besitzt exklusiv Shotmap-Ingest, finale Momentum-Quellkaskade, Fallback-Berechnung, Kalibrierungsreport sowie Tor-/Karten-/Elfmeter-Marker; Story 2.4 bleibt der generische UI-Consumer. Ein echtes eigenes Momentum bräuchte Ballbesitz und Ballposition je Sekunde. Sofascore erhebt diese Daten intern und exponiert nur die fertige Kurve, öffentlich gibt es sie allein bei WhoScored als Opta-Event-Feed (Selenium, rund 52 Stunden Backfill, bewusst nicht Teil dieses Epics). Die schussbasierte Kurve erklärt rund 30 Prozent der Varianz des Quell-Graphen (gemessen an 10 Spielen, in-sample) und ist deshalb Fallback, nie Ersatz. Die alte Event-Formel (r = +0,127 gegen Rauschboden +0,089) wird ersatzlos gelöscht.
 
 **Acceptance Criteria:**
 
@@ -1151,7 +1171,7 @@ So that ich Spieler auf einen Blick wiedererkenne, das Kräfteverhältnis eines 
 **Then** liefert die API die Foto-ID als NULL und die fehlenden Kategorien gar nicht, der Initialen-Avatar greift und die bekannten sechs Kategorien rendern unverändert (AR-11, AR-17)
 **And** entsteht kein Fehler, kein 0-Wert und keine leere Kategorie-Gruppe, der Alt-Snapshot bleibt vollständig bedienbar (AR-3, UX-DR3).
 
-## Epic 3: Spieler-Profil und Suche
+## Epic 3: Goalgebra Scout Basis — Spieler-Profil und Suche
 
 Nutzer finden Spieler diakritik-tolerant mit Filtern und sortierbarer Ergebnisliste und lesen vollständige Profile: Bio und Soft-Facts, Marktwert-Historie mit Transfer-Markern, Saison-Statistiken mit Match-Log, Heatmap/Shotmap und Transferhistorie mit dreiwertiger Ablöse.
 
@@ -1185,7 +1205,7 @@ So that ich Eckdaten wie Verein, Alter, Vertrag und Marktwert auf einen Blick er
 **Given** ein geöffnetes Profil
 **When** ich scrolle oder einen Eintrag der Anker-Subnav wähle
 **Then** ist das Profil eine durchscrollbare Seite mit Sticky-Anker-Subnav, das Scrollspy markiert die aktive Sektion und Anker-Sprünge respektieren scroll-margin-top in Höhe des Sticky-Stapels (UX-DR9)
-**And** der Dokumenttitel folgt dem Schema "{Spielername} · Spieler · SquadVector" und der Routenwechsel setzt Fokus und Announcement (UX-DR16)
+**And** der Dokumenttitel folgt dem Schema "{Spielername} · Spieler · Goalgebra" und der Routenwechsel setzt Fokus und Announcement (UX-DR16)
 **And** beim Cold-Load erscheinen Skeletons in Ziel-Geometrie ohne Layout-Sprung (UX-DR14).
 
 **Given** der aktive Snapshot enthält noch keine Artefakte für Rating, Rollen, Fit, News oder Forecast
@@ -1319,6 +1339,8 @@ As a Scout,
 I want die Saison-Heatmap und Shotmap eines Spielers auf einer Spielfeld-Grafik,
 So that ich Aktionsräume und Abschlussqualität räumlich beurteilen kann.
 
+**Vorabentscheidung Tiefenpfad:** Vor Story-Start wird `configs/domain.yaml` um eine begrenzte `heatmaps.fokus_spieler_ids`-Liste ergänzt. Zulässig sind höchstens 20 kanonische Spieler-IDs mit mindestens fünf abgedeckten Spielen und 200 nutzbaren Roh-Events. Der Fallback rendert ausschließlich diese IDs. Sein Qualitätscheck erzwingt gültige Pitch-Grenzen, nichtnegative Dichte, eine auf 1 ± 1 % normalisierte Dichtesumme sowie sichtbare Spiel-/Event-Coverage. Reicht die Basis nicht, erscheint die bestehende Gapbox.
+
 **Acceptance Criteria:**
 
 **Given** die per Inventur verprobten Heatmap-Quellen und die mit Epic 10 entschiedene Schuss- und xG-Quelle stats.game_shot (Sofascore-Shotmap, AR-21 in der neuen Fassung)
@@ -1351,7 +1373,7 @@ So that ich Aktionsräume und Abschlussqualität räumlich beurteilen kann.
 **Then** trägt sie die StatsBomb-Nennung und eine Quellenangabe am Panel (AR-19, NFR-7)
 **And** die xG-Quelle ist ausgewiesen (für die Shotmap die Sofascore-Shotmap aus stats.game_shot, Epic 10) und wird innerhalb eines Features nie gemischt (AR-15, AR-21).
 
-## Epic 4: Scouting-Intelligenz: SV-Rating, Rollen, Similar-Player und Vergleich
+## Epic 4: Goalgebra Scout Intelligence — SV-Rating, Rollen, Similar-Player und Vergleich
 
 Nutzer sehen validierte, erklärbare SV-Ratings im Spieldetail, Match-Log, Profilverlauf und in der Suche, jede Spieler-Saison trägt eine benannte Rolle mit Konfidenz, die Similar-Player-Liste liefert begründete Alternativen mit Filtern, Perzentil-Radare gegen wählbare Pools und der Vergleich stellt 2 bis 3 Spieler mit Radar-Overlay nebeneinander.
 
@@ -1360,6 +1382,8 @@ Nutzer sehen validierte, erklärbare SV-Ratings im Spieldetail, Match-Log, Profi
 As a Scout,
 I want für jeden Aufstellungs-Spieler eines Spiels ein SV-Match-Rating auf der Skala 1 bis 10 sehen,
 So that ich auf einen Blick erkenne, wer in einem Spiel überzeugt hat, und starke Spieler direkt weiterverfolgen kann.
+
+**Getrennte Abnahme-Gates:** **4.1A Modell/Leakage** umfasst Feature-View-Isolation, Ergebnis- und Referenzrating-Sperren, temporale Validierung und Rating-Artefakt. **4.1B Serving/UI** umfasst API-Projektion und Rating-Chips und beginnt erst nach grünem 4.1A. Der Story-Status wird erst `done`, wenn beide Gates einzeln belegt sind.
 
 **Acceptance Criteria:**
 
@@ -1593,9 +1617,11 @@ So that ich Kandidaten direkt gegeneinander abwäge statt zwischen Profilen zu s
 **When** ich den Vergleichs-Bereich öffne
 **Then** zeigt er den definierten Erst-Lauf-Leerzustand mit erklärendem Text und primärer Aktion zur Spieler-Suche (UX-DR14).
 
-## Epic 5: Spielvorhersage
+## Epic 5: Goalgebra Forecast MVP
 
-Nutzer sehen kalibrierte 1X2-Vorhersagen mit Empfehlung und Begründung als Badge in der Tagesliste, als Panel im Spieldetail und als Forebet-artige Tabelle, nach Abpfiff mit Treffer-Rückblick, dazu den Backtest- und Kalibrierungs-Report gegen Baselines und Quoten-Benchmark als App-View.
+Nutzer starten auf der Forecast-Übersicht und sehen vor Anpfiff eingefrorene 1X2-Prognosen mit Unsicherheit, Modellfaktoren, Freeze-Status und Coverage. Matchpanel, Badge, Übersicht, Evaluation und Ergebnisrückblick lesen dieselbe kanonische Ledger-Zeile.
+
+**Ausführungsreihenfolge innerhalb des Epics:** 5.1 → 5.4 → 5.3 → 5.2. Die Dokumentreihenfolge bleibt aus Gründen stabiler Story-IDs erhalten.
 
 ### Story 5.1: Kalibriertes 1X2-Modell mit Prognose-Ledger und kanonischer Vorhersage-Zeile
 
@@ -1607,9 +1633,10 @@ So that Badge, Panel, Tabelle und Treffer-Statistik nachweislich dieselbe, vor A
 
 **Given** ein Snapshot-Build mit historischen Spieldaten der abgedeckten Wettbewerbe
 **When** die Pipeline das 1X2-Modell trainiert
-**Then** läuft das Training ausschließlich in der Pipeline mit festem Seed und temporalem Train/Test-Split (AR-8, AR-19, NFR-4)
-**And** die Modell-Features stammen nur aus definierten Feature-Views, in denen News-, Ereignis-Tag- und Aufstellungs-Signale nicht referenzierbar sind (AR-15)
-**And** das ml-Artefakt trägt model_version und Feature-Set-Referenz, das Manifest referenziert die Trainingsdaten samt Lizenz (AR-15)
+**Then** läuft das Training ausschließlich in der Pipeline mit festem Seed und separat manifestierten temporalen Train-, Validierungs-, Kalibrierungs- und Testzeiträumen (AR-8, AR-19, AR-24, NFR-4)
+**And** jede Feature-Zeile trägt einen Feature-Cutoff vor dem Prognose-Freeze; Leakage-Tests schlagen fehl, sobald ein Quellzeitpunkt nach Cutoff eingeht (AR-24)
+**And** die Modell-Features stammen nur aus definierten Feature-Views, in denen Aufstellungs-, News-, Rating-, Vision- und Nutzer-Store-Signale sowie Schlussquoten nicht referenzierbar sind (AR-15, AR-22, AR-24)
+**And** das ml-Artefakt trägt model_version und Feature-Set-Referenz, das Manifest referenziert Trainingsdaten, Splitzeiträume und Lizenz (AR-15, AR-24)
 
 **Given** eine kommende Partie eines abgedeckten Wettbewerbs (Anpfiff nach dem globalen Snapshot-Stichtag, AR-3) mit ausreichender Datenbasis
 **When** die Pipeline die Vorhersage berechnet
@@ -1617,11 +1644,11 @@ So that Badge, Panel, Tabelle und Treffer-Statistik nachweislich dieselbe, vor A
 **And** wendet die Pipeline eine explizite Kalibrierungsmethode (z. B. isotone Regression oder Platt-Scaling) auf einem vom Training getrennten Validierungs-Split an, Methode und Split-Referenz stehen am ml-Artefakt und ein Pipeline-Test belegt, dass der Kalibrierungs-Schritt gelaufen ist (FR-13, NFR-4)
 **And** die Schwelle für "ausreichende Datenbasis" (Mindestanzahl historischer Spiele je Team im Feature-Fenster) liegt justierbar in configs/domain.yaml (AR-13)
 **And** vorhergesagtes Ergebnis und Empfehlung sind deterministisch konsistent zur wahrscheinlichsten Tendenz abgeleitet, ein Widerspruch zwischen den dreien ist per Test ausgeschlossen, und die Empfehlung trägt eine persistierte Konfidenz-Einordnung, deren Stufen und Schwellenwerte justierbar in configs/domain.yaml liegen (FR-13, AR-13)
-**And** je Vorhersage werden mindestens die 3 einflussreichsten Faktoren (aus Form, Elo-Differenz, xG-Trends wo verfügbar, H2H, Heimvorteil und weiteren Modell-Faktoren) mit Richtung als deutsche Begründungstexte aus dem Backend persistiert (FR-14, AR-11)
+**And** je Vorhersage werden mindestens die 3 einflussreichsten tatsächlich aus Modell beziehungsweise Feature-Beitrag abgeleiteten Faktoren mit Richtung und deutschem Erklärungstext persistiert; ein Test verhindert dekorative Faktoren ohne Modellreferenz (FR-14, AR-11, AR-24)
 
 **Given** der Build-Freeze-Schritt eines Snapshot-Builds
 **When** Vorhersagen für kommende Partien vorliegen
-**Then** schreibt ausschließlich dieser Schritt sie append-only in den 1X2-Namespace des Prognose-Ledgers unter data/predictions/1x2/, geschlüsselt über kanonische game_id, model_version und snapshot_id, mit Freeze-Zeitstempel vor Anpfiff (AR-5, AR-9)
+**Then** schreibt ausschließlich dieser Schritt sie append-only in den 1X2-Namespace unter `data/predictions/1x2/`, geschlüsselt über game_id, model_version und snapshot_id, mit Feature-Set, Cutoff, Freeze-Zeitstempel, 1X2-Verteilung, Konfidenz, Tendenz und Faktoren (AR-5, AR-9, AR-24)
 **And** bereits geschriebene Ledger-Zeilen werden von keinem späteren Build oder Aufräum-Schritt verändert oder gelöscht, ein zweiter Build mit gleichem Stand erzeugt keine Duplikate (AR-9)
 **And** ein Spiel, dessen Anpfiff nicht nach dem globalen Snapshot-Stichtag liegt oder zum Freeze-Zeitpunkt bereits vorbei ist, erhält keine neue Ledger-Zeile: maßgeblich ist die stichtag-basierte kommende Partie (AR-3) und nicht der datenstand-basierte Spielstatus, bei Spielverlegung entscheidet der reale Anpfiff
 
@@ -1671,23 +1698,24 @@ So that ich die Modell-Einschätzung direkt beim Sichten der Spiele einordnen un
 **When** der Vorhersage-Tab öffnet
 **Then** rendert das Panel die typisierte Absenz no_prediction als Gapbox mit deutschem Erklärtext, nie als Fehler, leere Fläche oder Nullwerte (AR-11, UX-DR3)
 
-### Story 5.3: Vorhersage-Tabelle im Forebet-Stil
+### Story 5.3: Forecast-first Übersicht und Standardroute
 
 As an Analyst,
-I want eine Vorhersage-Tabelle über alle anstehenden Spiele mit Wettbewerbs-Gruppierung, Filter, Wetter und Treffer-Farbcodierung nach Abpfiff,
-So that ich alle Modell-Einschätzungen auf einen Blick vergleichen und die Trefferbilanz spielgenau nachvollziehen kann.
+I want Goalgebra auf einer Forecast-Übersicht mit Prognosen, Freeze-Status, Coverage, Filter und Ergebnisrückblick öffnen,
+So that ich Modellstand und Grenzen sofort erkenne und jede Prognose in Match und Report nachvollziehen kann.
 
 **Acceptance Criteria:**
 
-**Given** ein aktiver Snapshot mit anstehenden Spielen
-**When** der Nutzer die Vorhersage-Tabelle im Vorhersagen-Bereich öffnet (UX-DR2)
+**Given** Gate A ist freigegeben und ein aktiver Snapshot enthält anstehende Spiele
+**When** der Nutzer `/` oder `/vorhersagen` öffnet (UX-DR2)
 **Then** listet sie alle Spiele der abgedeckten Wettbewerbe im vorberechneten Spielstatus anstehend (core-Enum der Pipeline, nie aus Anstoßzeit und Systemuhr abgeleitet), gruppiert nach Wettbewerb und innerhalb sortiert nach Anstoßzeit (FR-16, AR-8)
-**And** jede Zeile zeigt Anstoß, Teams, 1X2-Wahrscheinlichkeiten, vorhergesagtes Ergebnis und Empfehlung mit Konfidenz-Einordnung aus derselben kanonischen Zeile wie Badge und Panel (FR-16, FR-13, AR-9) sowie Wetter aus den Spieldaten des Snapshots (Mechanik aus Epic 2, bei fehlendem Geocode ausgeblendet, konsistent zu FR-5)
+**And** `/` führt zur Forecast-Übersicht; vor Gate A zeigt die Route einen typisierten Entwicklungszustand statt eines stillen Match-first Redirects (UX-DR2)
+**And** jede Zeile zeigt Anstoß, Teams, 1X2-Wahrscheinlichkeiten, Ergebnis, Empfehlung, Konfidenz, Freeze-Zeit, Coverage und Modellstand aus derselben kanonischen Zeile wie Badge und Panel sowie Wetter aus dem Snapshot (FR-16, FR-13, AR-9, AR-24)
 **And** die Empfehlungs-Spalte trägt sichtbar den Hinweis "Analyse-Demonstration, keine Wettberatung" (FR-13, AR-19)
 
 **Given** anstehende Spiele ohne Vorhersage in der Liste
 **When** die Tabelle rendert
-**Then** tragen diese Zeilen die Kennzeichnung "keine Vorhersage · Datenlage" als Mono-Text statt leerer Zellen oder Fehler (FR-16, UX-DR5, UX-DR15)
+**Then** tragen diese Zeilen die Kennzeichnung "keine Vorhersage · Datenlage" plus den vorberechneten Coverage-Grund statt leerer Zellen oder Fehler (FR-16, UX-DR5, UX-DR15, AR-24)
 
 **Given** die geöffnete Tabelle
 **When** der Nutzer einen Wettbewerbs-Filter-Chip aktiviert
@@ -1705,6 +1733,12 @@ So that ich alle Modell-Einschätzungen auf einen Blick vergleichen und die Tref
 **When** die Tabelle öffnet
 **Then** erscheint ein erklärender Leerzustand mit Hinweis auf den Datenstand statt einer leeren Tabelle oder eines Fehlers (UX-DR14)
 
+**Given** der repräsentative Beispiel-Snapshot und die dokumentierte Referenzumgebung
+**When** `/vorhersagen` in einem reproduzierbaren Performance-Check geöffnet wird
+**Then** ist Tabelle oder definierter Leerzustand einschließlich Skeleton-Zeit in weniger als 2,0 Sekunden interaktiv (NFR-6)
+**And** dokumentiert der Check Snapshot, Umgebung, fünf Messläufe und den schlechtesten Wert
+**And** bleibt die Query-Anzahl bei wachsender Spielzahl konstant; ein Query je Zeile lässt den Check scheitern
+
 ### Story 5.4: Backtest- und Kalibrierungs-Report mit laufender Treffer-Statistik
 
 As an Analyst,
@@ -1720,14 +1754,16 @@ So that ich die Modellgüte gegen naive Baselines und den Quoten-Benchmark trans
 
 **Given** ein Snapshot-Build mit trainiertem 1X2-Modell
 **When** die Pipeline den Backtest rechnet
-**Then** liegen Trefferquote, Brier Score und Log Loss auf dem temporalen Test-Split als strukturierte Snapshot-Tabellen vor, mit model_version und Testzeitraum je Kennzahl (FR-15, AR-16, NFR-4)
+**Then** liegen Trefferquote, Brier Score und Log Loss auf einem fixierten temporalen Holdout als strukturierte Snapshot-Tabellen vor, mit model_version, Feature-Set, Splitmanifest und Testzeitraum je Kennzahl (FR-15, AR-16, AR-24, NFR-4)
 **And** der Report enthält den Vergleich gegen die naiven Baselines Heimvorteil (konstante 1X2-Wahrscheinlichkeiten aus den Tendenz-Basisraten des Trainingszeitraums) und Elo-only (1X2-Wahrscheinlichkeiten allein aus der Elo-Differenz der Teams) sowie den Quoten-Benchmark auf identischen Testzeiträumen, die Baseline-Definitionen samt Parametern liegen justierbar in configs/domain.yaml (FR-15, AR-13)
-**And** die Kalibrierungsdaten (vorhergesagte vs. beobachtete Häufigkeit je Bin) liegen als Rohreihen vor, nie als gerenderte Bilder (AR-11)
+**And** die Kalibrierungsdaten, Reliability/ECE und Coverage inklusive ausgeschlossener Spiele und Gründe liegen als strukturierte Rohreihen vor, nie als gerenderte Bilder (AR-11, AR-24)
+**And** ein Test belegt, dass die Kalibrierungsmethode ausschließlich den getrennten Kalibrierungssplit sieht und der Holdout bis zur finalen Evaluation verborgen bleibt (AR-24)
 
 **Given** fehlende Quoten für einen Teil des Testzeitraums
 **When** die Pipeline den Quoten-Benchmark rechnet
 **Then** wird der Benchmark nur auf dem quoten-abgedeckten Zeitraum ausgewiesen und diese Einschränkung im Report sichtbar gekennzeichnet, fehlende Quoten werden nie als 0 gewertet (AR-11, UX-DR21)
 **And** gilt der Quoten-Benchmark je Wettbewerb nur bei Quoten-Abdeckung, Wettbewerbe ohne Quoten erscheinen im Report ausschließlich im Baseline-Vergleich mit sichtbarer Kennzeichnung (FR-15)
+**And** ist das Schlagen des Quoten-Benchmarks kein Freigabekriterium; er dient ausschließlich als transparent eingeschränkter Vergleich (AR-24)
 
 **Given** ein aktiver Snapshot mit Report-Tabellen
 **When** der Nutzer den Modell-Report aus dem Vorhersagen-Bereich öffnet (UX-DR21)
@@ -1754,9 +1790,11 @@ As a Scout,
 I want Vereinsprofile mit Spielstil-Dimensionen, Liga, Budgetrahmen und Positionsbedarf anlegen, editieren und löschen, mit einem gekennzeichneten Auto-Vorschlag aus Teamdaten,
 So that ich die Vereins-DNA einmal sauber festhalte und alle Fit-Bewertungen darauf aufbauen.
 
+**Vorabentscheidung Spielstil-Taxonomie:** Sofern die Dateninventur keinen Widerspruch zeigt, gelten Ballbesitzorientierung (Ballbesitz-Perzentil), Direktheit (Anteil langer Bälle und Vorwärtsprogression), Flügelnutzung (Flanken- und Außenbahnanteil) und Defensivaktivität (Tacklings, Interceptions und Balleroberungen je gegnerischem Besitz). Alle Dimensionen liegen als Liga-/Saison-Perzentile auf 0 bis 100; nicht belegbare Dimensionen sind `null`, nie 0. Die Entscheidung wird vor Story-Start versioniert und anschließend in `configs/domain.yaml` übertragen.
+
 **Acceptance Criteria:**
 
-**Given** die Transfer-Fit-Baustufe definiert erstmals die Spielstil-Dimensionen
+**Given** die vor Story-Start versionierte Spielstil-Taxonomie
 **When** der Snapshot gebaut und die API gestartet wird
 **Then** steht die Dimensionsliste samt Wertebereichen genau einmal in `configs/domain.yaml` und ist nirgends im Code hartkodiert (AR-13, AR-21)
 **And** die API liefert Dimensionen und Schwellen als `meta.parameters` aus, sodass Formular und Fit-Score dieselbe Quelle nutzen (AR-13)
@@ -1937,9 +1975,15 @@ So that ich meine Shortlist für den eigenen Verein selbst pflege und sie nach N
 **When** der Scout die Kandidatenliste öffnet
 **Then** erscheint der definierte Erst-Lauf-Leerzustand mit erklärendem Hinweis, dass Kandidaten aus dem Spielerprofil heraus aufgenommen werden, kein Fehler (UX-DR14)
 
-## Epic 7: Spieltags-Prognosen und News-Signal
+## Epic 7: Forecast Plus und berichteter Spielerkontext
 
-Nutzer sehen vor Anpfiff die voraussichtliche Aufstellung mit Konfidenz und historischer Trefferquote, nach Abpfiff den Abgleich prognostiziert vs. real, einen experimentellen Nächstes-Spiel-Forecast je Spieler mit Unsicherheitsintervall und ein News-Panel mit getaggten Schlagzeilen, deren Verletzungs- und Sperren-Tags einzig die Aufstellungs-Prognose speisen.
+Nutzer erhalten in getrennten Ausbauschritten eine voraussichtliche Aufstellung, einen experimentellen Spielerforecast und später einen quellengebundenen berichteten Spielerkontext ohne Charakterbewertung oder Einfluss auf sportliche Modelle.
+
+**Gate 7A – Forecast Plus:** Stories 7.1 und 7.2 nach Epic 4, mit eigenem Abschluss.
+
+**Gate 7B – Berichteter Spielerkontext:** Stories 7.3 und 7.4 nach Epic 6, mit eigenem Abschluss.
+
+Epic 6 und Gate 7A sind voneinander unabhängig. Die Basis-Aufstellungsprognose und der Spielerforecast bleiben kontext-/newsfrei.
 
 ### Story 7.1: Voraussichtliche Aufstellung mit Konfidenz und Abgleich
 
@@ -1953,8 +1997,8 @@ So that ich meine Spielvorbereitung auf die wahrscheinlichste Gegner-Elf ausrich
 **When** der Snapshot-Build den Freeze-Schritt ausführt
 **Then** erzeugt die Pipeline je Team mit ausreichender Datenbasis eine Aufstellungs-Prognose (Formation plus elf Starter) als vorberechnetes ml-Artefakt (FR-9, AR-8)
 **And** schreibt sie vor Anpfiff in den Aufstellungs-Namespace des append-only Prognose-Ledgers (data/predictions/lineup/, Schlüssel game_id, model_version, snapshot_id), alle erzeugten Team-Prognosen eines Spiels liegen in genau einer kanonischen Ledger-Zeile und ein Team ohne Datenbasis ist darin als Absenz vermerkt, nach Anpfiff nie verändert, Leser lesen den Aufstellungs-Namespace, nie rekursiv über den Ledger-Root (AR-9)
-**And** die Basis-Prognose (unangereicherte model_version) bezieht ihre Features ausschließlich aus definierten Feature-Views ohne News-Referenz, die einzige zulässige Ausnahme regelt AR-15 (Verletzungs-/Sperren-Tags), nachweisbar über die Feature-Set-Referenz am ml-Artefakt (AR-15, PRD §8.1 Stufe 8)
-**And** der Lineage-Test belegt über die Feature-Set-Referenz, dass die Basis-Version der Aufstellungs-Prognose newsfrei ist (AR-15), die Prüfung der angereicherten Version folgt in Story 7.4
+**And** die Basis-Prognose bezieht ihre Features ausschließlich aus definierten Feature-Views ohne berichteten Spielerkontext, nachweisbar über die Feature-Set-Referenz (AR-15)
+**And** der Lineage-Test belegt, dass diese Basis-Version unabhängig von Stories 7.3/7.4 reproduzierbar bleibt; eine spätere verfügbarkeitsangereicherte Version erhält eine eigene model_version
 
 **Given** ein anstehendes Spiel mit geschriebener Aufstellungs-Prognose
 **When** ein Nutzer den Aufstellungen-Tab des Spieldetails öffnet
@@ -2011,70 +2055,61 @@ So that ich vor dem Spieltag eine ehrliche, mit Unsicherheit ausgewiesene Einsch
 **When** sein Profil geöffnet wird
 **Then** liefert die API eine typisierte Absenz (no_prediction bzw. below_threshold) mit deutschem Erklärtext, nie eine 0 als Ersatzwert (AR-11)
 
-### Story 7.3: News-Sammlung und News-Feed je Spieler
+### Story 7.3: Offizieller Feed-Ingest und Spielerzuordnung
 
 As an Analyst,
-I want dass jeder Refresh-Lauf die RSS-Schlagzeilen zu Spielern einsammelt und ich sie im Profil mit Quelle, Zeitstempel und Link lese,
-So that ich die aktuelle Nachrichtenlage eines Spielers kenne, ohne dass sie unbemerkt in Bewertungen einfließt.
+I want zugelassene offizielle Feeds regelkonform sammeln, deduplizieren und sicher Spielern zuordnen,
+So that Goalgebra später berichteten Kontext mit überprüfbarer Herkunft anzeigen kann, ohne Artikel zu scrapen oder Volltexte zu kopieren.
 
 **Acceptance Criteria:**
 
-**Given** konfigurierte RSS-Quellen und ein laufender Refresh
-**When** der News-Schritt (registriert im Refresh-Framework aus Epic 1) ausgeführt wird
-**Then** persistiert die Pipeline je Item nur Headline/Teaser, Quelle, Zeitstempel und Link im append-only News-Raw-Bestand unter data/raw/, niemals Artikel-Volltexte (AR-4, NFR-7)
-**And** greift strikt sequenziell je Quelle unter Einhaltung der Rate Limits zu, der Verbrauch ist im Job-Log protokolliert (NFR-2, AR-18)
+**Given** die Source Registry
+**When** eine Feed-Quelle registriert wird
+**Then** definiert sie Transport, `article_fetch_allowed`, zulässige Speicherfelder, Zusammenfassungsmodus, Retention und Rate Limits genau einmal (AR-23)
+**And** ist für Transfermarkt der Transport `rss` und `article_fetch_allowed: false`; ein Netzwerktest schlägt bei Zugriffen auf Spieler- oder Artikelseiten fehl (FR-37, NFR-7)
 
-**Given** ein bereits gesammeltes RSS-Item im Raw-Bestand
-**When** dieselbe Quelle erneut gepollt wird
-**Then** entsteht kein Duplikat, das Item wird über einen stabilen Schlüssel dedupliziert (FR-39)
-**And** kein Aufräum- oder Rebuild-Schritt löscht den News-Raw-Bestand, da er nicht wiederbeschaffbar ist (AR-4)
+**Given** ein laufender Refresh mit einer zugelassenen Feed-Quelle
+**When** der Feed-Schritt ausgeführt wird
+**Then** persistiert die Pipeline ausschließlich Feed-ID, Titel, Teaser, Quelle, Zeitstempel und Originallink im append-only Raw-Bestand, nie Volltext oder Bild (AR-4, AR-23, NFR-7)
+**And** dedupliziert sie über Feed-ID beziehungsweise normalisierten Link und Zeitfenster; wiederholtes Pollen erzeugt kein Duplikat (FR-39)
+**And** protokolliert sie Rate-Limit-Verbrauch und Quellfehler, ohne den Gesamt-Refresh abzubrechen (FR-47)
 
-**Given** gesammelte News-Items und der Gazetteer aus den Kaderdaten von Epic 3
-**When** der Snapshot-Build die Spieler-Zuordnung rechnet
-**Then** werden Items per Gazetteer-Abgleich Spielern zugeordnet, nicht sicher zuordenbare Items bleiben unmatched statt falsch zugeordnet (AR-5)
-**And** die Trefferqualität ist auf einer dokumentierten Stichprobe von mindestens 30 zufällig gezogenen zugeordneten Items geprüft, Umfang, Datum und Fehlzuordnungs-Quote sind als Report-Felder ausgewiesen und in der Stichprobe wird keine falsch-positive Zuordnung akzeptiert (unmatched ist erlaubt, analog SM-C2) (FR-39)
+**Given** gesammelte Feed-Items und der Gazetteer aus Epic 3
+**When** der Snapshot-Build die Spielerzuordnung rechnet
+**Then** werden sichere Treffer Spielern zugeordnet und unsichere Items bleiben unmatched (AR-5)
+**And** weist ein strukturierter Stichprobenreport Umfang, Datum und False-positive-Quote aus; unmatched ist besser als falsch zugeordnet (FR-39)
 
-**Given** ein Spieler mit zugeordneten News-Items
-**When** ein Nutzer sein Profil öffnet
-**Then** zeigt das News-Panel die Schlagzeilen mit Quelle, Zeitstempel und Link zur Originalquelle, nur Headline/Teaser (FR-37, NFR-7)
-**And** ist das Panel sichtbar vom SV-Rating getrennt und trägt den Isolations-Hinweis, dass News nicht ins Rating einfließen (UX-DR20)
-
-**Given** ein Spieler ohne zugeordnete News oder eine beim Refresh ausgefallene RSS-Quelle
-**When** das Profil geöffnet wird bzw. der Refresh läuft
-**Then** zeigt das News-Panel einen erklärenden Leerzustand oder eine gekennzeichnete Degradation, nie einen Fehler (UX-DR14, NFR-3)
-**And** der Quell-Ausfall ist im Refresh-Protokoll je Quelle ausgewiesen und bricht den Lauf nicht ab (FR-47)
-
-### Story 7.4: Ereignis-Tags und Anreicherung der Aufstellungs-Prognose
+### Story 7.4: Quellengebundene Ereignisse, Zusammenfassung und Kontext-UI
 
 As a Scout,
-I want getaggte Schlagzeilen (Verletzung, Sperre, Skandal, Wechselgerücht, Sonstiges) mit sichtbarer Konfidenz und eine Aufstellungs-Prognose, die Verletzungs- und Sperren-Tags mit Quellen-Ausweis berücksichtigt,
-So that ich Ausfallrisiken auf einen Blick erkenne und die voraussichtliche Aufstellung den aktuellen Personalstand widerspiegelt.
+I want zeitgebundene berichtete Ereignisse mit Herkunft, Status und vorsichtiger Zusammenfassung im Spielerprofil lesen,
+So that ich Recherchekontext erhalte, ohne dass Goalgebra daraus Charakterurteile oder sportliche Scores erzeugt.
 
 **Acceptance Criteria:**
 
-**Given** gesammelte, Spielern zugeordnete News-Items aus Story 7.3
+**Given** gesammelte, Spielern zugeordnete Feed-Items aus Story 7.3
 **When** der Snapshot-Build läuft
-**Then** erhält jedes Item genau ein Ereignis-Tag aus Verletzung, Sperre, Skandal, Wechselgerücht oder Sonstiges mit Konfidenzwert (FR-38, bewusste Einengung des PRD, das Mehrfach-Tags offenlässt: bei Mehrdeutigkeit gewinnt das prognoserelevanteste Tag in der Reihenfolge Verletzung, Sperre, Rest)
-**And** das News-Panel zeigt das Tag als Mono-Uppercase-Tag-Komponente mit der Konfidenz als Mono-Zusatz (UX-DR6)
-**And** die Herkunft des Konfidenzwerts (Heuristik oder Modell) ist dokumentiert und eine dokumentierte Stichproben-Prüfung von mindestens 30 zufällig gezogenen getaggten Items weist die Präzision je Klasse als Report-Feld aus, mindestens für die Klassen Verletzung und Sperre, weil nur diese die Aufstellungs-Prognose speisen, und die Präzision dieser zwei Klassen erreicht jeweils mindestens die Schwelle aus configs/domain.yaml (FR-38, AR-13)
+**Then** kann daraus ein Ereignis der Kategorien Verfügbarkeit, Disziplin, berichtetes Trainingsverhalten, zugeschriebenes Führungs-/Teamverhalten, Transfer oder Sonstiges entstehen (FR-38)
+**And** trägt jedes Ereignis Quellitem-Referenzen, Datum, Zeitraum, Konfidenz und Status `confirmed`, `reported`, `unconfirmed` oder `disputed` (AR-23)
+**And** verbietet das Schema Felder und Scores für Charakter, Professionalität, Reputation, Persönlichkeit und medizinische Diagnose (FR-38)
 
-**Given** die Feature-Views von SV-Rating, Fit-Score und Spielvorhersage
+**Given** eine Quelle mit `summary_mode: llm`
+**When** eine Zusammenfassung erzeugt wird
+**Then** persistiert sie Modell-, Prompt- und Quellitem-Provenienz und trennt belegte Information, Attribution und Widersprüche (FR-39, AR-23)
+**And** werden unbelegte Claims verworfen; bei Ambiguität oder zu geringer Quellenlage erscheint ein neutrales Template oder keine Zusammenfassung (FR-39)
+
+**Given** die Feature-Views aller sportlichen Modelle und Kandidatenqueries
 **When** ein Lineage-Test die Feature-Set-Referenzen aller ml-Artefakte prüft
-**Then** referenziert keines dieser Artefakte News-Daten oder Ereignis-Tags, die Isolation ist nachweisbar (AR-15, FR-38)
-**And** die angereicherte model_version der Aufstellungs-Prognose referenziert ausschließlich Verletzungs- und Sperren-Tags als News-Feature, keine anderen News-Daten (AR-15)
+**Then** referenzieren 1X2, Rating, Similar Player, Fit, Transfer-/Spielerforecast und Kandidatenliste weder Feed-Items noch Ereignisse oder Zusammenfassungen (AR-15, FR-38)
+**And** darf ausschließlich grobe, separat bestätigte Verfügbarkeit eine neue model_version der Aufstellungsprognose anreichern; Quelle und Status werden am betroffenen Spieler ausgewiesen (AR-15)
 
-**Given** ein Verletzungs- oder Sperren-Tag mit Konfidenz über der Schwelle aus configs/domain.yaml (AR-13) für einen Kader-Spieler eines anstehenden Spiels
-**When** der Build-Freeze die Aufstellungs-Prognose aus Story 7.1 rechnet
-**Then** fließt das Tag als einzige AR-15-Ausnahme in die Prognose ein
-**And** die angereicherte Prognose landet als neue model_version im append-only Ledger, bestehende Ledger-Zeilen bleiben unverändert (AR-9)
-**And** der Aufstellungen-Tab zeigt die kanonische Ledger-Zeile: die jüngste vor realem Anpfiff eingefrorene model_version (bei Spielverlegung entscheidet der reale Anpfiff), historische Trefferquote und Nach-Abpfiff-Abgleich werden je model_version getrennt ausgewiesen (AR-9)
+**Given** ein Spielerprofil mit zugeordnetem Kontext
+**When** der Nutzer „Berichteter Kontext“ öffnet
+**Then** zeigt jede Karte Titel, Teaser, Quelle, Datum, Originallink, Ereignistyp, Status, Konfidenz und Zeitraum (UX-DR20)
+**And** steht permanent „Berichteter Kontext – keine Charakterdiagnose und keine sportliche Bewertung.“ (FR-39)
+**And** rendert fehlender oder widersprüchlicher Kontext als erklärender Leer-/Disputed-Zustand, nie als Fehler oder definitive Charakteraussage (UX-DR14)
 
-**Given** eine durch Verletzungs- oder Sperren-Tags beeinflusste Aufstellungs-Prognose
-**When** ein Nutzer den Aufstellungen-Tab öffnet
-**Then** ist die Quelle am betroffenen Spieler ausgewiesen: Tag, Konfidenz und verlinkte Original-Schlagzeile (FR-38)
-**And** ohne einschlägige Tags bleibt die Prognose identisch zur unangereicherten Berechnung, reproduzierbar prüfbar über feste Seeds (NFR-4)
-
-## Epic 8: CV-Videoanalyse
+## Epic 8: Goalgebra Vision — verpflichtender Praktikumsstrang
 
 Nutzer laden ein Spielvideo hoch, verfolgen die asynchrone CV-Analyse mit Phase, Fortschritt und Abbruch und erkunden Distanzen, Geschwindigkeiten, Sprints, Ballbesitz, 2D-Replay und Heatmaps mit Qualitäts-Kennzeichnung und manueller Team-Korrektur.
 
@@ -2099,7 +2134,7 @@ So that ich keine Rechenzeit auf ungeeignetes Material verschwende und ungeeigne
 
 **Given** eine Videodatei innerhalb aller Grenzen
 **When** der Upload abgeschlossen ist
-**Then** legt die API zuerst die Analyse-Metadaten-Zeile im Nutzer-Store an und speichert das Video unter data/cv/<analyse-id>/ (AR-7)
+**Then** legt die API zuerst die Analyse-Metadaten-Zeile im Nutzer-Store an und speichert das Video unter `data/cv/<analyse-id>/input/`; weitere Artefakte folgen der Struktur `preflight/`, `tracks/`, `calibration/`, `metrics/`, `quality/`, `replay/` plus `manifest.json` (AR-7, AR-22)
 **And** startet danach den Pre-Flight-Eignungs-Check als eigenen detachten Job mit atomar geschriebener status.json (Zustands-Enum, Phase, Fortschritt, PID, Heartbeat) und Klartext-Log (AR-10)
 **And** der Check misst definierte Eignungs-Kriterien modellfrei über klassische Bildverarbeitung (Mindestanzahl detektierter Feldlinien in N Stichproben-Frames und eine erfolgreiche Probe-Homographie), ohne Abhängigkeit zur Detektionsmodell-Wahl aus Story 8.2, die Schwellen und die Frame-Anzahl liegen in configs/domain.yaml und erscheinen als meta.parameters (FR-40, AR-13)
 **And** der Voll-Lauf startet nicht automatisch
@@ -2129,11 +2164,14 @@ As an Analyst,
 I want die Tracking-Hälfte der CV-Analyse (Objekterkennung, Team-Zuordnung, Spieler- und Ball-Tracking) als asynchronen Job mit sichtbarer Phase, Fortschritt und Abbruch-Möglichkeit verfolgen,
 So that ich lange Tracking-Läufe kontrolliert im Blick behalte und die Analyse auf einer dokumentiert lizenz-sauberen Modellbasis läuft.
 
+**Auswahl-Gate vor Story-Start:** Mindestens zwei lizenzzulässige Detector-/Tracker-Kombinationen werden auf demselben annotierten Segment des versionierten Referenzvideos verglichen. Der Entscheid dokumentiert Kandidaten, Versionen, Lizenz, Hardware, Laufzeit, Detection Precision/Recall, Track-Abdeckung und ID-Wechsel. Muss-Schwellen werden vor dem Lauf in `configs/domain.yaml` eingefroren. Nur eine Kombination, die alle Muss-Schwellen erfüllt, darf als gewählter Stack eingehen; erfüllt keine Kombination die Schwellen, wird die Story nicht still fortgesetzt.
+
 **Acceptance Criteria:**
 
 **Given** die gewählten Detektions- und Tracking-Modelle (die Wahl fällt in dieser Story, AR-21)
 **When** das Manifest der Analyse geprüft wird
 **Then** referenziert es jedes CV-Modell-Artefakt mit Lizenz und Trainingsdaten-Herkunft (AR-15), die Lizenz stammt aus einer dokumentierten Allowlist in configs/ (kein AGPL-lizenziertes YOLO, keine rein nicht-kommerziellen Gewichte) und ein Test bricht bei Artefakten ohne Lizenz-Referenz (NFR-7)
+**And** trägt das Manifest Input-Hash, Modell-/Tracker-Versionen, Parameter, Artefakt-Stand und die Qualitäts-Schwellen des Laufs (AR-22)
 
 **Given** ein bestandener oder trotz Warnung bestätigter Eignungs-Check aus Story 8.1
 **When** der Analyst den Voll-Lauf startet
@@ -2143,7 +2181,7 @@ So that ich lange Tracking-Läufe kontrolliert im Blick behalte und die Analyse 
 
 **Given** ein laufender Voll-Lauf
 **When** der Analyst den Abbruch auslöst
-**Then** beendet sich der Job kooperativ über die Cancel-Datei an einem definierten Haltepunkt, wobei Haltepunkte auch innerhalb langer Phasen liegen (z. B. an Frame-Batch-Grenzen des Trackings), sodass der Abbruch nicht erst am Phasenende wirkt (FR-41, AR-10, im Architecture Spine als Präzisierung von AD-6 nachzuziehen)
+**Then** beendet sich der Job kooperativ über die Cancel-Datei an einem definierten Haltepunkt, wobei Haltepunkte auch innerhalb langer Phasen liegen (z. B. an Frame-Batch-Grenzen des Trackings), sodass der Abbruch nicht erst am Phasenende wirkt (FR-41, AR-10)
 **And** die Analyse erscheint in der Liste als abgebrochen und ist neu startbar (UX-DR20)
 
 **Given** der Lauf schlägt in einer Tracking-Phase fehl (z. B. die Objekterkennung findet dauerhaft keine Spieler)
@@ -2161,13 +2199,16 @@ So that ich lange Tracking-Läufe kontrolliert im Blick behalte und die Analyse 
 
 **Given** ein bereits laufender CV-Voll-Lauf
 **When** ein zweiter Voll-Lauf gestartet werden soll
-**Then** lehnt die API den Start mit verständlicher Meldung ab, Single-Flight über OS-Lockfile (AR-10)
+**Then** lehnt die API den Start mit verständlicher Meldung ab, Single-Flight über `data/jobs/.vision.lock` (AR-10)
+**And** ein paralleler Snapshot-/Forecast-Refresh wird nicht durch das Vision-Lock blockiert; eine Ressourcenrichtlinie darf ihn nur mit eigenem Klartextgrund verhindern (AR-10, AR-22)
 
 ### Story 8.3: Feldkalibrierung, Kamerabewegungs-Kompensation und Kennzahlen-Aggregation mit persistenten Ergebnissen
 
 As an Analyst,
 I want dass die Analyse die Tracks über Feldkalibrierung und Kamerabewegungs-Kompensation in reale Feldkoordinaten bringt und daraus Distanzen, Geschwindigkeiten, Sprints, Ballbesitz sowie Pass- und Schuss-Heuristiken als persistierte Artefakte berechnet,
 So that die Ergebnisansicht auf fertigen Kennzahlen aufsetzt und ich Ergebnisse auch nach einem Neustart wieder aufrufen kann.
+
+**Getrennte Abnahme-Gates:** **8.3A Geometrie** umfasst Feldkalibrierung, Kamerakompensation, Pitch-Koordinaten und Reprojektionsgüte. **8.3B Aggregation** umfasst physische Metriken, Ballbesitz sowie Pass-/Schuss-Heuristiken und beginnt erst nach grünem 8.3A. Pass-/Schuss-Heuristiken werden gegen mindestens zehn annotierte Videominuten ausgewiesen. Startschwellen sind Pass-Präzision ≥ 0,70 und Schuss-Präzision ≥ 0,60; Recall und Stichprobengröße werden immer berichtet. Unterhalb der Schwelle bleibt der Wert sichtbar als „eingeschränkt belastbar“ degradiert und darf Gate B nicht als belastbare Kennzahl passieren.
 
 **Acceptance Criteria:**
 
@@ -2265,58 +2306,75 @@ So that ich die Belastbarkeit der Zahlen einschätzen kann und Team-Statistiken 
 **When** gespeicherte Team-Korrekturen des vorherigen Laufs vorliegen
 **Then** sind Korrekturen an den Artefakt-Stand ihres Laufs gebunden und werden beim Neu-Lauf als nicht anwendbar gekennzeichnet statt auf falsche Tracks angewendet zu werden (AR-7, AR-11)
 
-## Epic 9: Showcase
+**Given** das versionierte Goalgebra-Vision-Referenzvideo
+**When** das Gate-B-End-to-End-Szenario ausgeführt wird
+**Then** bestehen Upload, Preflight, alle Jobphasen, Track-Abdeckung, Reprojektionsgrenze, persistierte Metriken, Replay und Qualitätsdarstellung (AR-22)
+**And** erzeugen Teamkorrektur, Zurücksetzen und Neustart deterministisch denselben erwarteten Artefaktstand, ohne Rohtracks zu überschreiben (AR-22, NFR-4)
 
-Der Betreiber (Robin) kommt per README und mitgeliefertem Beispiel-Snapshot in unter 15 Minuten zur gefüllten App und sieht das Demo-Video der Kern-Flows.
+## Epic 9: Zweistufiges Showcase
 
-### Story 9.1: Quickstart: README-Endfassung mit Beispiel-Snapshot und gemessenem 15-Minuten-Test
+Der Betreiber kann Goalgebra Forecast direkt nach Gate A reproduzierbar bewerten; nach allen Pflichtgates stehen finaler Gesamt-Quickstart und Demo-Video bereit.
+
+**Gate 9A – Forecast Review Package:** Story 9.1.
+
+**Gate 9B – Finale Showcase-Verpackung:** Stories 9.2 und 9.3 nach Gate B sowie den Stories 3.1, 3.2, 4.1, 4.2 und 4.5.
+
+### Story 9.1: Forecast-MVP Quickstart und Review-Paket
 
 As a Betreiber (Robin),
-I want eine README mit vollständiger Setup-Anleitung, mitgeliefertem Beispiel-Snapshot und verlinkten Modell-Reports,
-So that ich die gefüllte App in unter 15 Minuten selbst starte und Architektur, Datenquellen und Modellgüte ohne Suchen nachvollziehen kann.
+I want Goalgebra Forecast unmittelbar nach Epic 5 reproduzierbar starten und bewerten,
+So that der erste Produktwert vor Vision und Scout ehrlich demonstrierbar ist.
 
 **Acceptance Criteria:**
 
-**Given** die README-Endfassung im Repo
-**When** der Betreiber (Robin) sie liest
-**Then** nennt sie die Architektur (Drei-Stationen-Trennung Pipeline, Snapshot, Serving), alle Datenquellen und die eingesetzten Modelle und verlinkt die Modell-Reports (Backtest und Kalibrierung, Rating-Validierung, Mapping-Report), die als reguläre App-Views erreichbar sind (FR-49, AR-16)
-**And** sie enthält die StatsBomb-Attribution und die Lizenz-Hinweise der genutzten Quellen, das Repo ist privat und der Beispiel-Snapshot ist nicht zur öffentlichen Weitergabe bestimmt (AR-19, NFR-7)
+**Given** Epic 5 ist abgenommen
+**When** der Forecast-MVP-Demo-Pfad gestartet wird
+**Then** öffnet die App auf `/vorhersagen` mit Beispielprognosen, Freeze-Status, Coverage und Match-Drill-down aus derselben kanonischen Ledger-Sicht (FR-49, AR-9, AR-24)
+**And** sind Modellreport, Splitmanifest, Brier Score, Log Loss, Baselines, Reliability/ECE und Kalibrierungsdaten als App-Views verlinkt (FR-15, AR-16)
 
-**Given** ein frischer Klon auf einem Rechner, der nur die dokumentierten Voraussetzungen erfüllt
-**When** die Setup-Schritte der README ausgeführt werden
-**Then** ruft das Start-Script bei leerem DATA_DIR den Pipeline-CLI-Import auf, der die per example.json markierte Beispiel-Version aus seed/ übernimmt und aktiviert (Schema- und Manifest-Check statt DQ-Lauf), die App startet danach offline ohne jeden Scraping-Schritt und Spielübersicht, Spieldetail und Spieler-Profil sind gefüllt (FR-49, NFR-1, AR-4)
-**And** der Beispiel-Snapshot ist ein regulärer Voll-Build ohne Lizenz-Filter mit allen Quellen inklusive gescrapter Bestände, die Repo-Kopien (Beispiel-Snapshot plus Prognose-Ledger-Sicherung als append-only Merge je Freeze) liegen unter seed/ und example.json markiert die Beispiel-Version analog active.json mit der Pipeline-CLI als einzigem Schreiber (AR-4)
+**Given** ein frischer lokaler Checkout mit dokumentierten Voraussetzungen
+**When** die Forecast-MVP-Schritte ausgeführt werden
+**Then** startet Goalgebra offline aus dem Beispiel-Snapshot ohne Scraping und der dokumentierte Pfad Forecast → Match → Report ist vollständig (FR-49, NFR-1)
+**And** nennt ein Review-Protokoll Umgebung, Datenstand, Modellversion, Dauer und bekannte Absenzen.
 
-**Given** eine Umgebung ohne Vorarbeiten gemäß den dokumentierten Voraussetzungen
-**When** der Quickstart einmal vollständig durchgeführt und die Dauer gemessen wird
-**Then** vergehen vom Klon bis zur gefüllten Spielübersicht im Browser unter 15 Minuten (FR-49)
-**And** das Messprotokoll (Datum, Umgebung, gemessene Dauer, aufgetretene Stolpersteine) liegt versioniert im Repo
-
-**Given** eine fehlende Voraussetzung (z. B. uv oder Node nicht installiert)
-**When** die Anleitung befolgt wird
-**Then** nennt die README je Voraussetzung einen Prüfbefehl mit erwarteter Ausgabe, sodass der Abbruchpunkt ohne Debugging erkennbar ist (FR-49)
-
-### Story 9.2: Demo-Video der Kern-Flows
+### Story 9.2: Finale README und gemessener Gesamt-Quickstart
 
 As a Betreiber (Robin),
-I want ein im README verlinktes Demo-Video der Kern-Flows,
-So that das Projekt auch ohne eigenes Setup vollständig beurteilbar ist.
+I want nach allen verpflichtenden Gates eine vollständige README und einen gemessenen Gesamt-Quickstart,
+So that Architektur, Quellen, Forecast, Vision und die realisierten Scout-Flows ohne Suchen nachvollziehbar sind.
 
 **Acceptance Criteria:**
 
-**Given** die fertiggestellte App nach Abschluss aller vorherigen Epics und der Story 9.1, diese Story ist die letzte des Projekts
+**Given** Gate A und Gate B sowie die Scout-Stories 3.1, 3.2, 4.1, 4.2 und 4.5 sind abgenommen
+**When** die README-Endfassung gelesen wird
+**Then** beschreibt sie Pipeline–Snapshot–Serving, Modulgrenzen, alle tatsächlich genutzten Quellen und Modelle und verlinkt Forecast-, Vision-, Rating-, Mapping- und Coverage-Reports (FR-49, AR-16, AR-22)
+**And** enthält sie Attribution, Lizenzhinweise, Source-Registry-Grenzen und den Hinweis, dass der Beispiel-Snapshot nicht automatisch weitergabefähig ist (AR-19, AR-23, NFR-7)
+**And** dürfen weitere abgeschlossene Scout-Stories dokumentiert werden, ohne Gate-Voraussetzung zu sein
+
+**Given** ein frischer Checkout auf einer dokumentierten Umgebung
+**When** der Gesamt-Quickstart vollständig ausgeführt und gemessen wird
+**Then** vergehen bis zur gefüllten Forecast-Übersicht im Browser unter 15 Minuten (FR-49)
+**And** liegen Datum, Umgebung, Dauer und Stolpersteine versioniert vor; fehlende Voraussetzungen besitzen Prüfbefehle mit erwarteter Ausgabe.
+
+### Story 9.3: Finales Demo-Video der Goalgebra-Kernflows
+
+As a Betreiber (Robin),
+I want ein im README verlinktes finales Demo-Video,
+So that Goalgebra auch ohne eigenes Setup vollständig beurteilbar ist.
+
+**Acceptance Criteria:**
+
+**Given** die finale App und Story 9.2 sind abgeschlossen und diese Story ist die letzte des Projekts
 **When** das Demo-Video aufgenommen wird
-**Then** zeigt es die Kern-Flows Spielübersicht, Spieldetail, Spieler-Profil, Similar-Player, Vorhersage und CV-Analyse in der finalen App-Fassung (FR-50)
-**And** die Vorhersage-Sequenz zeigt sichtbar den Hinweis "Analyse-Demonstration, keine Wettberatung" (UX-DR5, AR-19)
-**And** die CV-Sequenz zeigt den Analyse-Fortschritt mit Phase und das 2D-Replay mit Transportsteuerung (UX-DR13)
+**Then** zeigt es Goalgebra Forecast als Einstieg, Prognose → Match → Report, Goalgebra Vision von Upload/Phase bis Qualitätsansicht und Korrektur sowie mindestens die durch Stories 3.1, 3.2, 4.1, 4.2 und 4.5 belegten Goalgebra-Scout-Flows (FR-50)
+**And** zeigt die Forecast-Sequenz „Analyse-Demonstration, keine Wettberatung“ und die Vision-Sequenz sichtbar „Goalgebra Vision · Praktikumsstrang“ (UX-DR2, AR-19)
 
 **Given** das fertige Demo-Video
 **When** die README geöffnet wird
 **Then** ist das Video dort verlinkt und der Link ohne lokales Setup abrufbar (FR-50)
-**And** die README-Änderung bricht keinen Schritt des gemessenen Quickstarts aus Story 9.1
+**And** die README-Änderung bricht keinen Schritt des gemessenen Quickstarts aus Story 9.2
 
 **Given** das veröffentlichte Video
 **When** es abgespielt wird
 **Then** sind die UI-Texte in der gewählten Auflösung lesbar und jeder Kern-Flow ist über Kapitel oder Zeitmarken im README direkt ansteuerbar (FR-50)
 **And** die Videolänge liegt im Richtwert von wenigen Minuten (Zielkorridor 3 bis 5 Minuten), eine Abweichung ist im README kurz begründet (FR-50)
-

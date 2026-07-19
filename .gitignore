@@ -18,3 +18,8 @@ npm-debug.log*
 
 # OS / Editor
 .DS_Store
+
+.agents
+
+# Referenzvideo-Volldaten (SoccerTrack v2, ~10 GB), nur der Auszug wird spaeter versioniert
+downloaded_files/soccertrack_v2/

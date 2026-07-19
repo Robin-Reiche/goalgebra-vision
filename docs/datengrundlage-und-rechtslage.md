@@ -55,7 +55,7 @@ Passt zur Tutorial-Pipeline, aber NICHT zur festen Amateur-Weitwinkelkamera. Fü
 | Roboflow **soccer-tracking-1fcpe** | 927 Bilder | 4 Klassen | CC BY 4.0 | wie oben |
 | Roboflow **football-ball-detection-rejhg** | ~1.237 Bilder | nur Ball | CC BY 4.0 | wie oben |
 | **keremberke/football-object-detection** (HuggingFace) | 1.232 Bilder | player, ball | CC BY 4.0 | wie oben |
-| **DFL Bundesliga Data Shootout** (Kaggle) | ~12 lange Videos plus Clips | echtes Broadcast-Video plus Event-Labels | Kaggle-Wettbewerbsregeln | **Nein** (nur nicht-kommerziell) |
+| **DFL Bundesliga Data Shootout** (Kaggle) | ~12 lange Videos plus Clips | echtes Broadcast-Video plus Event-Labels | Kaggle-Wettbewerbsregeln (Sec. 7A/7B) | **Nein** (jede Nutzung nach Wettbewerbsende untersagt, Download abgeschaltet, siehe Update unten) |
 | **SoccerNet** (500+50 Spiele) | ~764 h plus Tracking, Kalibrierung, Re-ID, Jersey | Broadcast plus reiche Labels | NDA, research-only | **Nein** |
 | **SportsMOT** | 240 Clips, 1,6 Mio. Boxen | Player-Tracking, 3 Sportarten | CC BY-NC 4.0 | **Nein** |
 
@@ -87,7 +87,7 @@ Die Annahme "die Trainingsdaten bleiben privat, also ist es sicher" trifft die f
 
 | Datensatz | Kommerziell | Grund |
 |---|---|---|
-| DFL Bundesliga Data Shootout | **Nein** | Wettbewerbsregeln nur nicht-kommerziell, vertraglich bindend |
+| DFL Bundesliga Data Shootout | **Nein** | Wettbewerbsregeln untersagen jede Nutzung nach Wettbewerbsende und verlangen Löschung aller Kopien (Sec. 7A), vertraglich bindend |
 | SoccerNet | **Nein** | NDA nicht-kommerziell, FAQ: "sammle eigene Videos für ein Business" |
 | SportsMOT | **Nein** | CC BY-NC |
 | Roboflow CC-BY-4.0-Sets | **Grau** | Annotationen frei, Broadcast-Frames mit Restrisiko |
@@ -217,7 +217,7 @@ Zwei Konsequenzen:
 
 ## 10. Empfehlung und nächste Schritte
 
-**Für die WBS-Abgabe (jetzt):** Nimm frei, was du brauchst (DFL, SoccerNet, Roboflow), nicht-kommerziell ist gedeckt. Quellen dokumentieren. Die Tutorial-Repos mit ihren Modellen zum Laufen bringen, DFL-Clip zum Testen.
+**Für die WBS-Abgabe (jetzt), berichtigt per Update 2026-07-16:** Die ursprüngliche Empfehlung "DFL-Clip zum Testen" ist überholt. Die Kaggle-Regeln (Sec. 7A/7B, per Wayback-Snapshot verifiziert) untersagen jede Nutzung nach Wettbewerbsende inklusive Publikationen und verlangen die Löschung aller Kopien, der offizielle Download ist abgeschaltet. DFL fällt damit auch nicht-kommerziell aus, erst recht für ein versioniertes Referenzvideo im öffentlichen Repo. SoccerNet bleibt NDA-gebunden (keine Weitergabe, nie ins Repo). Referenzvideo der Wahl ist **SoccerTrack v2** (CC BY 4.0, feste Panorama-Vollfeldkamera, Track- und Event-Annotationen auf demselben Material), Details und verifizierter Bezugsweg in `studie/implementation-artifacts/beschaffung-referenzvideo-goalgebra-vision.md`.
 
 **Für den kommerziellen Ausbau (in dieser Reihenfolge):**
 1. Stack: RF-DETR plus ByteTrack (Apache/MIT) statt YOLO/AGPL. Homographie einmal pro Platz kalibrieren.

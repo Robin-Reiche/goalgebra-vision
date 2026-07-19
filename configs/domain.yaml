@@ -515,3 +515,36 @@ dq:
         min: 0.0
         max: 1.0
         severity: kritisch
+
+# Goalgebra Vision (Epic 8): vor den Story-Loops eingefrorene Schwellen
+# (Vision-first Kurskorrektur 2026-07-19; Kandidaten, Lizenzen und Referenz-
+# video-Details in implementation-artifacts/beschaffung-referenzvideo-goalgebra-vision.md).
+# Das Referenzvideo ist ein gestitchtes 2-3-Kamera-Panorama (BePro), KEIN
+# Einzel-Pinhole: die Feldkalibrierung (Story 8.3A) muss Panorama-Homographie
+# koennen, dokumentierte Abweichung siehe Beschaffungs-Notiz.
+# Validierungs- und meta.parameters-Export-Hook folgen mit den Epic-8-Stories.
+vision:
+  auswahl_gate:
+    # Messbasis: annotiertes Benchmark-Segment des Referenz-Auszugs
+    # (GSR-Ground-Truth), IoU 0.5, nur Feld-Akteure nach Pitch-Polygon-Filter.
+    # Ball ist ausgewiesene Kennzahl OHNE Muss-Schwelle: die Qualitaet fangen
+    # die 8.3B-Gates plus die "eingeschraenkt belastbar"-Degradation ab.
+    kandidaten:
+      - detector: rtdetr-l   # Apache-2.0
+        tracker: bytetrack   # MIT
+      - detector: yolo11m    # AGPL-3.0, Dokumentationspflicht
+        tracker: botsort     # boxmot, AGPL-3.0
+    muss_schwellen:
+      detection_precision: 0.90
+      detection_recall: 0.85
+      track_abdeckung: 0.90
+      id_wechsel_pro_spieler_10min: 1.5
+  upload:
+    formate: [mp4, mov]
+    max_groesse_gb: 8
+    max_laenge_minuten: 130
+  qualitaet:
+    reprojektionsfehler_max_meter: 2.0
+    track_abdeckung_min: 0.85   # darunter Kennzeichnung als degradiert (Story 8.5)
+    pass_praezision_min: 0.70   # darunter "eingeschraenkt belastbar" (Story 8.3B)
+    schuss_praezision_min: 0.60

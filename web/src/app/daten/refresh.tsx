@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Fortschritt } from "@/components/fortschritt";
 import { formatStichtag } from "@/components/shell/datenstand-chip";
 import { Button } from "@/components/ui/button";
 import {
@@ -386,6 +387,9 @@ export function RefreshSektion() {
         <span className="text-meta text-text-muted">
           Phase: {PHASE_LABELS[job.phase] ?? job.phase}
         </span>
+        {/* Kein Fortschrittsbalken ohne Zahl: der Refresh meldet heute keinen
+            numerischen Fortschritt, dann bleibt es bei der Phase (AR-11). */}
+        <Fortschritt wert={job.fortschritt ?? null} label="Fortschritt des Laufs" />
         {job.started_at_utc ? (
           <span className="text-meta text-text-muted">
             gestartet {formatStichtag(job.started_at_utc)}

@@ -45,6 +45,12 @@ SUBDIRS = (
 )
 MANIFEST_FILENAME = "manifest.json"
 BEFUND_FILENAME = "befund.json"
+# Modell-Gewichte liegen lokal (NFR-1, Story 8.2 E-5): cv-modelle-holen legt
+# sie ab, der Tracking-Job liest sie nur (local_files_only=True).
+MODELS_DIRNAME = "models"
+LAUF_FILENAME = "lauf.json"
+DETEKTIONEN_FILENAME = "detektionen.parquet"
+TRACKS_FILENAME = "tracks.parquet"
 # Der Upload speichert nie unter dem hochgeladenen Namen (angreiferkontrolliert):
 # immer <STEM><Endung aus der Allowlist>, siehe Story 8.1 E-6.
 INPUT_STEM = "original"
@@ -67,6 +73,63 @@ class VisionConfigError(ValueError):
 
 
 @dataclass(frozen=True)
+class Kandidat:
+    """Eine Detector-/Tracker-Kombination des Auswahl-Gates (AR-21)."""
+
+    name: str
+    detector: str
+    detector_klasse: str
+    tracker: str
+
+
+@dataclass(frozen=True)
+class AuswahlGateConfig:
+    """Kandidaten und die vor dem Gate eingefrorenen Muss-Schwellen."""
+
+    kandidaten: tuple[Kandidat, ...]
+    detection_precision: float
+    detection_recall: float
+    track_abdeckung: float
+    id_wechsel_pro_spieler_10min: float
+    # Der Gate-Entscheid (T-9.4). None heisst: noch nicht entschieden — kein
+    # stiller Fallback auf den ersten Kandidaten, der Aufrufer muss ihn dann
+    # ausdruecklich nennen (AR-11: unbekannt ist null, nicht "irgendwas").
+    gewaehlt: str | None = None
+
+    def kandidat(self, name: str) -> Kandidat:
+        for eintrag in self.kandidaten:
+            if eintrag.name == name:
+                return eintrag
+        erlaubt = ", ".join(k.name for k in self.kandidaten)
+        raise VisionConfigError(
+            f"Unbekannter Kandidat '{name}'. Erlaubt sind: {erlaubt}."
+        )
+
+
+@dataclass(frozen=True)
+class QualitaetConfig:
+    """Qualitaets-Schwellen des Laufs; sie wandern ins Manifest (AR-22)."""
+
+    reprojektionsfehler_max_meter: float
+    track_abdeckung_min: float
+    pass_praezision_min: float
+    schuss_praezision_min: float
+
+
+@dataclass(frozen=True)
+class TrackingConfig:
+    """Parameter des Tracking-Laufs (Story 8.2); kein Hardcoding im Job."""
+
+    seed: int
+    batch_frames: int
+    frame_schritt: int
+    detektion_min_konfidenz: float
+    team_stichprobe_detektionen: int
+    team_max_abstand_lab: float
+    rasen_pruef_radius_px: int
+
+
+@dataclass(frozen=True)
 class VisionConfig:
     """vision-Sektion aus configs/domain.yaml (AR-13, genau eine Quelle)."""
 
@@ -79,6 +142,9 @@ class VisionConfig:
     homographie_min_treffer: int
     homographie_reprojektionsfehler_max_meter: float
     ffprobe_timeout_s: float
+    auswahl_gate: AuswahlGateConfig
+    qualitaet: QualitaetConfig
+    tracking: TrackingConfig
 
     @property
     def max_groesse_bytes(self) -> int:
@@ -118,6 +184,95 @@ def _ganzzahl(section: dict, key: str, parent: str, *, minimum: int = 1) -> int:
             f"configs/domain.yaml: {parent}.{key} muss eine Ganzzahl >= {minimum} sein."
         )
     return value
+
+
+def _text(section: dict, key: str, parent: str) -> str:
+    value = section.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.{key} muss ein nicht-leerer Text sein."
+        )
+    return value.strip()
+
+
+def _load_auswahl_gate(vision: dict) -> AuswahlGateConfig:
+    gate = _section(vision, "auswahl_gate", "vision.auswahl_gate")
+    kandidaten_raw = gate.get("kandidaten")
+    if not isinstance(kandidaten_raw, list) or len(kandidaten_raw) < 2:
+        raise VisionConfigError(
+            "configs/domain.yaml: vision.auswahl_gate.kandidaten braucht "
+            "mindestens zwei Eintraege — das Gate vergleicht Kombinationen "
+            "gegeneinander, mit weniger als zwei gibt es nichts zu vergleichen."
+        )
+    kandidaten = []
+    for index, eintrag in enumerate(kandidaten_raw):
+        parent = f"vision.auswahl_gate.kandidaten[{index}]"
+        if not isinstance(eintrag, dict):
+            raise VisionConfigError(f"configs/domain.yaml: {parent} muss ein Mapping sein.")
+        kandidaten.append(
+            Kandidat(
+                name=_text(eintrag, "name", parent),
+                detector=_text(eintrag, "detector", parent),
+                detector_klasse=_text(eintrag, "detector_klasse", parent),
+                tracker=_text(eintrag, "tracker", parent),
+            )
+        )
+    namen = [k.name for k in kandidaten]
+    if len(set(namen)) != len(namen):
+        raise VisionConfigError(
+            "configs/domain.yaml: vision.auswahl_gate.kandidaten tragen doppelte "
+            f"Namen ({', '.join(namen)}); --kandidat waere nicht eindeutig."
+        )
+    gewaehlt = gate.get("gewaehlt")
+    if gewaehlt is not None:
+        if not isinstance(gewaehlt, str) or gewaehlt not in namen:
+            raise VisionConfigError(
+                f"configs/domain.yaml: vision.auswahl_gate.gewaehlt ist '{gewaehlt}', "
+                f"das ist kein Kandidat. Erlaubt sind: {', '.join(namen)}."
+            )
+    schwellen = _section(gate, "muss_schwellen", "vision.auswahl_gate.muss_schwellen")
+    parent = "vision.auswahl_gate.muss_schwellen"
+    return AuswahlGateConfig(
+        gewaehlt=gewaehlt,
+        kandidaten=tuple(kandidaten),
+        detection_precision=_zahl(schwellen, "detection_precision", parent),
+        detection_recall=_zahl(schwellen, "detection_recall", parent),
+        track_abdeckung=_zahl(schwellen, "track_abdeckung", parent),
+        id_wechsel_pro_spieler_10min=_zahl(
+            schwellen, "id_wechsel_pro_spieler_10min", parent
+        ),
+    )
+
+
+def _load_qualitaet(vision: dict) -> QualitaetConfig:
+    parent = "vision.qualitaet"
+    qualitaet = _section(vision, "qualitaet", parent)
+    return QualitaetConfig(
+        reprojektionsfehler_max_meter=_zahl(qualitaet, "reprojektionsfehler_max_meter", parent),
+        track_abdeckung_min=_zahl(qualitaet, "track_abdeckung_min", parent),
+        pass_praezision_min=_zahl(qualitaet, "pass_praezision_min", parent),
+        schuss_praezision_min=_zahl(qualitaet, "schuss_praezision_min", parent),
+    )
+
+
+def _load_tracking(vision: dict) -> TrackingConfig:
+    parent = "vision.tracking"
+    tracking = _section(vision, "tracking", parent)
+    konfidenz = _zahl(tracking, "detektion_min_konfidenz", parent)
+    if konfidenz > 1.0:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.detektion_min_konfidenz ist ein "
+            "Score zwischen 0 und 1, keine Prozentzahl."
+        )
+    return TrackingConfig(
+        seed=_ganzzahl(tracking, "seed", parent, minimum=0),
+        batch_frames=_ganzzahl(tracking, "batch_frames", parent),
+        frame_schritt=_ganzzahl(tracking, "frame_schritt", parent),
+        detektion_min_konfidenz=konfidenz,
+        team_stichprobe_detektionen=_ganzzahl(tracking, "team_stichprobe_detektionen", parent),
+        team_max_abstand_lab=_zahl(tracking, "team_max_abstand_lab", parent),
+        rasen_pruef_radius_px=_ganzzahl(tracking, "rasen_pruef_radius_px", parent),
+    )
 
 
 def load_vision_config() -> VisionConfig:
@@ -178,6 +333,9 @@ def load_vision_config() -> VisionConfig:
             preflight, "homographie_reprojektionsfehler_max_meter", "vision.preflight"
         ),
         ffprobe_timeout_s=_zahl(preflight, "ffprobe_timeout_s", "vision.preflight"),
+        auswahl_gate=_load_auswahl_gate(vision),
+        qualitaet=_load_qualitaet(vision),
+        tracking=_load_tracking(vision),
     )
 
 
@@ -203,3 +361,17 @@ def analyse_dir(data_dir: Path, analyse_id: str) -> Path:
 
 def befund_path(data_dir: Path, analyse_id: str) -> Path:
     return analyse_dir(data_dir, analyse_id) / PREFLIGHT_DIRNAME / BEFUND_FILENAME
+
+
+def models_dir(data_dir: Path) -> Path:
+    return data_dir / MODELS_DIRNAME
+
+
+def modell_pfad(data_dir: Path, repo_id: str) -> Path:
+    """Ablage eines Hugging-Face-Repos: der Slug ersetzt nur den Namens-Slash.
+
+    Genau eine Stelle fuer die Slug-Regel: ``cv-modelle-holen`` schreibt
+    hierhin, der Tracking-Job liest von hier. Zwei Schreibweisen waeren ein
+    Modell, das der Job nie findet.
+    """
+    return models_dir(data_dir) / repo_id.replace("/", "--")

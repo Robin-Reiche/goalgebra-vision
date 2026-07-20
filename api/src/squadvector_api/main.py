@@ -25,7 +25,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date, datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
-from typing import Any, AsyncIterator, Literal
+from typing import Any, AsyncIterator, Callable, Literal
 from zoneinfo import ZoneInfo
 
 import duckdb
@@ -58,6 +58,10 @@ from squadvector_core.userstore import (
     CV_PREFLIGHT_FEHLGESCHLAGEN,
     CV_PREFLIGHT_LAEUFT,
     CV_PREFLIGHT_WARNUNG,
+    CV_TRACKING_ABGEBROCHEN,
+    CV_TRACKING_FEHLGESCHLAGEN,
+    CV_TRACKING_FERTIG,
+    CV_TRACKING_LAEUFT,
     CvAnalyse,
     UserStoreError,
     connect_for_api,
@@ -128,9 +132,26 @@ class VisionPreflightParameters(BaseModel):
     homographie_reprojektionsfehler_max_meter: float
 
 
+class VisionTrackingParameters(BaseModel):
+    """Justierbare Parameter des Voll-Laufs (AR-13) plus der Gate-Entscheid.
+
+    ``kandidat`` ist der in configs/domain.yaml eingetragene gewaehlte Stack
+    (vision.auswahl_gate.gewaehlt). null heisst: der Gate-Entscheid steht noch
+    aus, ein Start braucht dann den Kandidaten ausdruecklich (AR-11).
+    """
+
+    seed: int
+    batch_frames: int
+    frame_schritt: int
+    detektion_min_konfidenz: float
+    kandidat: str | None
+    kandidaten: list[str]
+
+
 class VisionParameters(BaseModel):
     upload: VisionUploadParameters
     preflight: VisionPreflightParameters
+    tracking: VisionTrackingParameters
 
 
 class ResponseMeta(BaseModel):
@@ -895,6 +916,9 @@ class JobData(BaseModel):
     message: str | None
     cancel_requested: bool
     sources: list[JobSourceRow]
+    # null heisst unbekannt, nie 0 (AR-11): Jobs ohne messbaren Fortschritt
+    # liefern das Feld leer, die Anzeige zeigt dann nur die Phase.
+    fortschritt: float | None = None
 
 
 class JobResponse(BaseModel):
@@ -2904,7 +2928,7 @@ _JOB_START_TIMEOUT_S = 20.0
 # Job-Typen je Lock-Domaene (AD-6): je Domaene laeuft hoechstens ein Job,
 # aber Vision blockiert keinen Forecast-Refresh und taucht auch nicht in
 # der Forecast-Job-Historie auf.
-_VISION_JOB_TYPES = frozenset({"cv-preflight"})
+_VISION_JOB_TYPES = frozenset({"cv-preflight", "cv-tracking"})
 
 
 def _jobs_data_dir():
@@ -2977,6 +3001,7 @@ def _job_data(status: core_jobs.JobStatus) -> JobData:
             )
             for s in status.sources
         ],
+        fortschritt=status.fortschritt,
     )
 
 
@@ -3198,6 +3223,7 @@ def post_jobs_refresh(request: JobStartRequest) -> JobResponse:
         ),
         cancel_requested=False,
         sources=[],
+        fortschritt=None,
     )
     return JobResponse(data=_job_data(synthetic), meta=_response_meta(state))
 
@@ -3390,6 +3416,14 @@ def _vision_response_meta(
                     config.homographie_reprojektionsfehler_max_meter
                 ),
             ),
+            tracking=VisionTrackingParameters(
+                seed=config.tracking.seed,
+                batch_frames=config.tracking.batch_frames,
+                frame_schritt=config.tracking.frame_schritt,
+                detektion_min_konfidenz=config.tracking.detektion_min_konfidenz,
+                kandidat=config.auswahl_gate.gewaehlt,
+                kandidaten=[k.name for k in config.auswahl_gate.kandidaten],
+            ),
         ),
     )
 
@@ -3408,13 +3442,21 @@ class VisionAnalyseData(BaseModel):
         "preflight_warnung",
         "preflight_bestaetigt",
         "preflight_fehlgeschlagen",
+        "tracking_laeuft",
+        "tracking_fertig",
+        "tracking_fehlgeschlagen",
+        "tracking_abgebrochen",
     ]
     preflight_job_id: str | None
+    tracking_job_id: str | None
     # Der Befund kommt woertlich aus befund.json (Kriterien mit gemessenem
     # Wert, Schwelle und deutschem Erklaertext): das Frontend formatiert nur.
     befund: dict[str, Any] | None
     grund: str | None
     phase: str | None
+    # 0.0 bis 1.0. null heisst unbekannt, nie 0 (AR-11): kurze Phasen und
+    # abgeschlossene Laeufe tragen keinen Fortschritt.
+    fortschritt: float | None
     angelegt_utc: str
     geaendert_utc: str
 
@@ -3556,7 +3598,9 @@ def _vision_store():
         ) from exc
 
 
-def _analyse_data(analyse: CvAnalyse, *, phase: str | None = None) -> VisionAnalyseData:
+def _analyse_data(
+    analyse: CvAnalyse, *, phase: str | None = None, fortschritt: float | None = None
+) -> VisionAnalyseData:
     befund: dict[str, Any] | None = None
     if analyse.befund_json:
         try:
@@ -3572,9 +3616,11 @@ def _analyse_data(analyse: CvAnalyse, *, phase: str | None = None) -> VisionAnal
         container_format=analyse.container_format,
         zustand=analyse.zustand,
         preflight_job_id=analyse.preflight_job_id,
+        tracking_job_id=analyse.tracking_job_id,
         befund=befund,
         grund=analyse.grund,
         phase=phase,
+        fortschritt=fortschritt,
         angelegt_utc=analyse.angelegt_utc,
         geaendert_utc=analyse.geaendert_utc,
     )
@@ -3607,15 +3653,116 @@ def _juenger_als_verwaist_schwelle(zeitpunkt_utc: str, config: core_jobs.JobsCon
     return alter <= config.orphan_after_seconds + _JOB_START_TIMEOUT_S
 
 
-def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[CvAnalyse, str | None]:
+def _tracking_artefakte_fehlen(data_dir, analyse_id: str) -> str | None:
+    """Deutscher Grund, wenn ein succeeded-Lauf sein Ergebnis nicht hinterlegt hat.
+
+    Story 8.1 legt manifest.json als leere Huelle ``{}`` an: eine reine
+    Existenzpruefung wuerde einen Lauf durchwinken, der nichts geschrieben hat.
+    Geprueft wird deshalb auf ein gefuelltes Manifest.
+    """
+    try:
+        verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
+    except core_vision.VisionConfigError:
+        return "Die Analyse-ID ist unbrauchbar; die Artefakte des Laufs sind nicht auffindbar."
+    if not (verzeichnis / core_vision.TRACKS_DIRNAME / core_vision.TRACKS_FILENAME).is_file():
+        return (
+            "Der Voll-Lauf meldet Erfolg, hat aber keine Tracks hinterlegt. "
+            "Bitte den Lauf neu starten."
+        )
+    try:
+        manifest = json.loads(
+            (verzeichnis / core_vision.MANIFEST_FILENAME).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError):
+        manifest = None
+    if not isinstance(manifest, dict) or not manifest:
+        return (
+            "Der Voll-Lauf meldet Erfolg, hat aber kein lesbares Manifest hinterlegt. "
+            "Bitte den Lauf neu starten."
+        )
+    return None
+
+
+def _ziehe_tracking_nach(
+    store, data_dir, config, analyse: CvAnalyse
+) -> tuple[CvAnalyse, str | None, float | None]:
+    """Gleicht einen laufenden Voll-Lauf gegen seinen Job ab (AC-2 bis AC-5).
+
+    Gleiche Ehrlichkeitsregeln wie beim Preflight: kein Statuskanal heisst
+    innerhalb des Kaltstart-Fensters "noch nichts", danach fehlgeschlagen mit
+    deutschem Grund. Ein Abbruch ist abgebrochen, nicht fehlgeschlagen (AC-3),
+    und ein fehlendes Artefakt trotz succeeded ist typisierte Absenz, nie 500
+    (AR-7).
+    """
+    try:
+        verzeichnis = core_jobs.job_dir(data_dir, analyse.tracking_job_id)
+        status = _read_job_checked(verzeichnis, config)
+    except core_jobs.JobStatusError:
+        if _juenger_als_verwaist_schwelle(analyse.geaendert_utc, config):
+            return analyse, None, None
+        return (
+            set_cv_analyse_zustand(
+                store,
+                analyse.analyse_id,
+                CV_TRACKING_FEHLGESCHLAGEN,
+                grund=(
+                    "Der Voll-Lauf hat keinen lesbaren Status hinterlassen und läuft "
+                    "nicht mehr. Bitte den Lauf neu starten."
+                ),
+            ),
+            None,
+            None,
+        )
+    if status.state not in core_jobs.TERMINAL_STATES:
+        return analyse, status.phase, status.fortschritt
+    if status.state == core_jobs.STATE_SUCCEEDED:
+        fehlt = _tracking_artefakte_fehlen(data_dir, analyse.analyse_id)
+        neuer_zustand = CV_TRACKING_FERTIG if fehlt is None else CV_TRACKING_FEHLGESCHLAGEN
+        return (
+            set_cv_analyse_zustand(store, analyse.analyse_id, neuer_zustand, grund=fehlt),
+            None,
+            None,
+        )
+    if status.state == core_jobs.STATE_CANCELLED:
+        return (
+            set_cv_analyse_zustand(
+                store,
+                analyse.analyse_id,
+                CV_TRACKING_ABGEBROCHEN,
+                grund=status.message or "Der Voll-Lauf wurde abgebrochen.",
+            ),
+            None,
+            None,
+        )
+    # failed — auch die Verwaist-Ueberlagerung landet hier, ihr Grund steht
+    # dann in status.message (AC-5).
+    return (
+        set_cv_analyse_zustand(
+            store,
+            analyse.analyse_id,
+            CV_TRACKING_FEHLGESCHLAGEN,
+            grund=(
+                status.message or "Der Voll-Lauf ist ohne Angabe eines Grundes fehlgeschlagen."
+            ),
+        ),
+        None,
+        None,
+    )
+
+
+def _ziehe_zustand_nach(
+    store, data_dir, config, analyse: CvAnalyse
+) -> tuple[CvAnalyse, str | None, float | None]:
     """Gleicht eine laufende Analyse gegen ihren Job ab (AC-4 bis AC-6).
 
     Der Job schreibt nie in app.db (AR-6): die API liest Job-Status plus
     befund.json und pflegt die Zeile. Fehlt der Befund trotz succeeded, ist
     das typisierte Absenz mit deutschem Grund, nie ein 500 (AR-7).
     """
+    if analyse.zustand == CV_TRACKING_LAEUFT and analyse.tracking_job_id:
+        return _ziehe_tracking_nach(store, data_dir, config, analyse)
     if analyse.zustand != CV_PREFLIGHT_LAEUFT or not analyse.preflight_job_id:
-        return analyse, None
+        return analyse, None, None
     try:
         verzeichnis = core_jobs.job_dir(data_dir, analyse.preflight_job_id)
         status = _read_job_checked(verzeichnis, config)
@@ -3627,7 +3774,7 @@ def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[Cv
         # Neustart-Gates (nur aus preflight_fehlgeschlagen) auch nicht mehr
         # anstossbar — beide Haelften von AC-6 fielen aus.
         if _juenger_als_verwaist_schwelle(analyse.geaendert_utc, config):
-            return analyse, None
+            return analyse, None, None
         return (
             set_cv_analyse_zustand(
                 store,
@@ -3639,9 +3786,10 @@ def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[Cv
                 ),
             ),
             None,
+            None,
         )
     if status.state not in core_jobs.TERMINAL_STATES:
-        return analyse, status.phase
+        return analyse, status.phase, None
     if status.state == core_jobs.STATE_SUCCEEDED:
         befund = _lies_befund(data_dir, analyse.analyse_id)
         if befund is None:
@@ -3656,6 +3804,7 @@ def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[Cv
                     ),
                 ),
                 None,
+                None,
             )
         geeignet = bool(befund.get("geeignet"))
         return (
@@ -3666,6 +3815,7 @@ def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[Cv
                 befund_json=json.dumps(befund, ensure_ascii=False),
             ),
             None,
+            None,
         )
     grund = status.message or (
         "Der Eignungs-Check wurde abgebrochen."
@@ -3674,6 +3824,7 @@ def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[Cv
     )
     return (
         set_cv_analyse_zustand(store, analyse.analyse_id, CV_PREFLIGHT_FEHLGESCHLAGEN, grund=grund),
+        None,
         None,
     )
 
@@ -3691,12 +3842,12 @@ def _preflight_command(job_id: str, analyse_id: str) -> list[str]:
     ]
 
 
-def _starte_preflight(data_dir, config, analyse_id: str) -> str:
-    """Detachter Job-Start nach dem Muster post_jobs_refresh (AD-6).
+def _pruefe_vision_domaene_frei(data_dir, config, belegt_detail: str) -> None:
+    """Single-Flight der Vision-Domaene, wirft 409 wenn belegt (AR-10).
 
-    Wirft HTTPException(409), wenn die Vision-Domaene belegt ist; das
-    Aufraeumen der Zeile entscheidet der Aufrufer (der Upload behaelt sie,
-    damit der Nutzer nicht erneut hochladen muss).
+    Eigene Funktion, damit ein Aufrufer den 409 holen kann, BEVOR er etwas
+    Zerstoerendes tut. Der Voll-Lauf raeumt alte Tracks weg, und ein 409 danach
+    haette den vorigen Lauf geloescht, obwohl die Zeile weiter 'fertig' zeigt.
     """
     _reap_spawned_jobs()
     owner = core_jobs.probe_lock_owner(data_dir, domain=core_jobs.LOCK_DOMAIN_VISION)
@@ -3705,13 +3856,31 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
     # Kaltstart-Pruefung endet ein zweiter, schnell nachgeschobener Upload
     # erst am flock als failed statt hier sauber mit 409.
     if owner is not None or _active_job_id(data_dir, config, vision=True):
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Ein anderer Vision-Lauf ist aktiv. Der Eignungs-Check lässt sich "
-                "über 'Neu starten' erneut anstoßen."
-            ),
-        )
+        raise HTTPException(status_code=409, detail=belegt_detail)
+
+
+def _starte_vision_job(
+    data_dir,
+    config,
+    *,
+    job_type: str,
+    kommando: Callable[[str], list[str]],
+    bezeichnung: str,
+    belegt_detail: str,
+) -> str:
+    """Detachter Job-Start nach dem Muster post_jobs_refresh (AD-6).
+
+    Beide Vision-Jobs (Eignungs-Check und Voll-Lauf) teilen sich denselben
+    Ablauf: Single-Flight ueber die Vision-Domaene inklusive Kaltstart-Fenster,
+    Popen mit Log-Datei, kurzer Poll auf das erste status.json und ein echter
+    Platzhalter-Status bei Timeout. Nur Kommando, Job-Typ und die deutschen
+    Texte unterscheiden sich.
+
+    Wirft HTTPException(409), wenn die Vision-Domaene belegt ist; das
+    Aufraeumen der Zeile entscheidet der Aufrufer (der Upload behaelt sie,
+    damit der Nutzer nicht erneut hochladen muss).
+    """
+    _pruefe_vision_domaene_frei(data_dir, config, belegt_detail)
     job_id = core_jobs.new_job_id()
     directory = core_jobs.job_dir(data_dir, job_id)
     try:
@@ -3724,7 +3893,7 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
     try:
         with open(directory / core_jobs.LOG_FILENAME, "a", encoding="utf-8") as log_handle:
             proc = subprocess.Popen(  # noqa: S603 - Listen-Argumente, validierte IDs
-                _preflight_command(job_id, analyse_id),
+                kommando(job_id),
                 start_new_session=True,
                 stdout=log_handle,
                 stderr=subprocess.STDOUT,
@@ -3733,7 +3902,7 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
     except OSError as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Der Eignungs-Check lässt sich nicht starten: {exc}",
+            detail=f"{bezeichnung} lässt sich nicht starten: {exc}",
         ) from exc
     with _spawned_jobs_lock:
         _spawned_jobs.append(proc)
@@ -3755,10 +3924,10 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
     # Heartbeat sind echt, damit der Eintrag nicht sofort als verwaist gilt
     # und der Job-Prozess ihn mit seinem eigenen Status ueberschreibt.
     log.warning(
-        "Eignungs-Check %s: nach %.0fs noch kein status.json (Analyse %s).",
+        "%s (Job %s): nach %.0fs noch kein status.json.",
+        bezeichnung,
         job_id,
         _JOB_START_TIMEOUT_S,
-        analyse_id,
     )
     jetzt = core_jobs.utc_now_iso()
     try:
@@ -3766,7 +3935,7 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
             directory,
             core_jobs.JobStatus(
                 job_id=job_id,
-                job_type="cv-preflight",
+                job_type=job_type,
                 state=core_jobs.STATE_QUEUED,
                 phase="wartet",
                 pid=proc.pid,
@@ -3779,13 +3948,61 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
                 ),
                 cancel_requested=False,
                 sources=[],
+                fortschritt=None,
             ),
         )
     except OSError as exc:
         # Der Status-Kanal gehoert dem Job-Prozess: schlaegt das Schreiben
         # fehl, bleibt es beim Verhalten von vorher.
-        log.warning("Eignungs-Check %s: Platzhalter-Status nicht schreibbar: %s", job_id, exc)
+        log.warning(
+            "%s (Job %s): Platzhalter-Status nicht schreibbar: %s", bezeichnung, job_id, exc
+        )
     return job_id
+
+
+def _starte_preflight(data_dir, config, analyse_id: str) -> str:
+    return _starte_vision_job(
+        data_dir,
+        config,
+        job_type="cv-preflight",
+        kommando=lambda job_id: _preflight_command(job_id, analyse_id),
+        bezeichnung="Der Eignungs-Check",
+        belegt_detail=(
+            "Ein anderer Vision-Lauf ist aktiv. Der Eignungs-Check lässt sich "
+            "über 'Neu starten' erneut anstoßen."
+        ),
+    )
+
+
+def _tracking_command(job_id: str, analyse_id: str, kandidat: str) -> list[str]:
+    return [
+        sys.executable,
+        "-m",
+        "squadvector_pipeline.cli",
+        "cv-tracking",
+        "--job-id",
+        job_id,
+        "--analyse-id",
+        analyse_id,
+        "--kandidat",
+        kandidat,
+    ]
+
+
+_TRACKING_BELEGT_DETAIL = (
+    "Ein anderer Vision-Lauf ist aktiv. Der Voll-Lauf lässt sich starten, sobald er beendet ist."
+)
+
+
+def _starte_tracking(data_dir, config, analyse_id: str, kandidat: str) -> str:
+    return _starte_vision_job(
+        data_dir,
+        config,
+        job_type="cv-tracking",
+        kommando=lambda job_id: _tracking_command(job_id, analyse_id, kandidat),
+        bezeichnung="Der Voll-Lauf",
+        belegt_detail=_TRACKING_BELEGT_DETAIL,
+    )
 
 
 @app.post(
@@ -3954,8 +4171,10 @@ def get_vision_analysen() -> VisionAnalysenListResponse:
     try:
         zeilen = []
         for analyse in list_cv_analysen(store):
-            aktuell, phase = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
-            zeilen.append(_analyse_data(aktuell, phase=phase))
+            aktuell, phase, fortschritt = _ziehe_zustand_nach(
+                store, data_dir, jobs_config, analyse
+            )
+            zeilen.append(_analyse_data(aktuell, phase=phase, fortschritt=fortschritt))
     except UserStoreError as exc:
         raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
     finally:
@@ -3991,13 +4210,14 @@ def get_vision_analyse(analyse_id: str) -> VisionAnalyseResponse:
     store = _vision_store()
     try:
         analyse = _analyse_oder_404(store, analyse_id)
-        analyse, phase = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
+        analyse, phase, fortschritt = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
     except UserStoreError as exc:
         raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
     finally:
         store.close()
     return VisionAnalyseResponse(
-        data=_analyse_data(analyse, phase=phase), meta=_vision_response_meta(state, config)
+        data=_analyse_data(analyse, phase=phase, fortschritt=fortschritt),
+        meta=_vision_response_meta(state, config),
     )
 
 
@@ -4078,6 +4298,243 @@ def post_vision_analyse_preflight(analyse_id: str) -> VisionAnalyseResponse:
     )
 
 
+# Aus diesen Zustaenden darf ein Voll-Lauf starten. preflight_warnung fehlt
+# bewusst: AD-6 verlangt einen bestandenen ODER ausdruecklich bestaetigten
+# Eignungs-Check, der Nutzer muss erst ueber /confirm.
+_TRACKING_START_ZUSTAENDE = frozenset(
+    {
+        CV_PREFLIGHT_BESTANDEN,
+        CV_PREFLIGHT_BESTAETIGT,
+        CV_TRACKING_FEHLGESCHLAGEN,
+        CV_TRACKING_ABGEBROCHEN,
+        CV_TRACKING_FERTIG,
+    }
+)
+
+
+class VisionTrackingRequest(BaseModel):
+    """Optionaler Kandidat. null heisst: den Gate-Entscheid aus der Config nehmen."""
+
+    kandidat: str | None = None
+
+
+def _kandidat_fuer_lauf(config: core_vision.VisionConfig, gewuenscht: str | None) -> str:
+    """Der Kandidat des Laufs: ausdrueckliche Angabe vor Gate-Entscheid.
+
+    Ohne Angabe UND ohne Eintrag unter vision.auswahl_gate.gewaehlt gibt es
+    keinen stillen Fallback auf den ersten Kandidaten — die Modellwahl waere
+    dann nicht nachvollziehbar, und genau das fordert AR-21.
+    """
+    if gewuenscht is not None:
+        try:
+            return config.auswahl_gate.kandidat(gewuenscht.strip()).name
+        except core_vision.VisionConfigError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    gewaehlt = config.auswahl_gate.gewaehlt
+    if gewaehlt is None:
+        erlaubt = ", ".join(k.name for k in config.auswahl_gate.kandidaten)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Es ist noch kein Modell-Stack entschieden: configs/domain.yaml trägt "
+                "unter vision.auswahl_gate.gewaehlt keinen Kandidaten. Bitte den Lauf "
+                f"mit einem ausdrücklichen Kandidaten starten ({erlaubt}) oder den "
+                "Entscheid des Auswahl-Gates eintragen."
+            ),
+        )
+    return gewaehlt
+
+
+# Die API ist ein Prozess und sync-Handler laufen im Threadpool: dieses Lock
+# serialisiert Domaenen-Check, Beiseitestellen und Job-Start des Voll-Laufs.
+# Ohne das Lock belegt ein paralleler Request die Vision-Domaene zwischen
+# Check und Re-Check in _starte_vision_job, und der 409 kaeme erst NACH dem
+# Wegraeumen der alten Artefakte.
+_vision_start_lock = threading.Lock()
+
+# Beiseitegestellte Artefakte eines Neu-Laufs, bis der Start verbucht ist.
+_TRACKS_STASH_DIRNAME = f"{core_vision.TRACKS_DIRNAME}.alt"
+
+
+def _stelle_tracks_zurueck(verzeichnis: Path) -> None:
+    """Beiseitegestellte Artefakte nach einem Fehlstart zurueckstellen.
+
+    Nur aktiv, wenn das Umbenennen nach tracks.alt/ ueberhaupt stattfand;
+    tracks/ traegt zu diesem Zeitpunkt hoechstens das frische, leere
+    Verzeichnis. Best effort: schlaegt das Zurueckstellen selbst fehl, bleibt
+    der Stash liegen und der naechste Start raeumt ihn weg. Der urspruengliche
+    Fehler geht in jedem Fall unveraendert an den Client.
+    """
+    tracks = verzeichnis / core_vision.TRACKS_DIRNAME
+    stash = verzeichnis / _TRACKS_STASH_DIRNAME
+    if not stash.is_dir():
+        return  # das Umbenennen kam nie zustande, tracks/ ist unangetastet
+    try:
+        _entferne_verzeichnis(tracks)
+        altes_manifest = stash / core_vision.MANIFEST_FILENAME
+        if altes_manifest.is_file():
+            altes_manifest.replace(verzeichnis / core_vision.MANIFEST_FILENAME)
+        stash.replace(tracks)
+    except OSError as exc:
+        log.warning(
+            "Alte Tracking-Artefakte unter %s liessen sich nicht zurueckstellen: %s",
+            stash,
+            exc,
+        )
+
+
+@app.post(
+    "/api/vision/analyses/{analyse_id}/tracking",
+    response_model=VisionAnalyseResponse,
+    summary="Voll-Lauf starten: Objekterkennung, Team-Zuordnung und Tracking",
+    responses=_PROBLEM_RESPONSES,
+)
+def post_vision_analyse_tracking(
+    analyse_id: str, anfrage: VisionTrackingRequest | None = None
+) -> VisionAnalyseResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        if analyse.zustand not in _TRACKING_START_ZUSTAENDE:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Der Voll-Lauf braucht einen bestandenen oder ausdrücklich "
+                    "bestätigten Eignungs-Check. Diese Analyse steht auf "
+                    f"'{analyse.zustand}'."
+                ),
+            )
+        # Kandidat erst NACH Analyse und Zustand aufloesen (T-6.4): eine
+        # unbekannte Analyse ist ein 404, kein 409 oder 422 wegen des
+        # Kandidaten.
+        kandidat = _kandidat_fuer_lauf(config, anfrage.kandidat if anfrage else None)
+        verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
+        tracks = verzeichnis / core_vision.TRACKS_DIRNAME
+        stash = verzeichnis / _TRACKS_STASH_DIRNAME
+        manifest_pfad = verzeichnis / core_vision.MANIFEST_FILENAME
+        # Single-Flight, Beiseitestellen und Start unter dem Lock: ein 409
+        # nach dem Wegräumen hätte die Artefakte des vorigen Laufs gelöscht,
+        # während die Zeile weiter 'fertig' anzeigt.
+        with _vision_start_lock:
+            _pruefe_vision_domaene_frei(data_dir, jobs_config, _TRACKING_BELEGT_DETAIL)
+            # Alte Tracks und Manifest nicht löschen, sondern nach tracks.alt/
+            # beiseitestellen: endgültig überflüssig sind sie erst, wenn der
+            # neue Lauf gestartet UND in der Zeile verbucht ist. Ein neuer
+            # Lauf vergibt neue anonyme Track-IDs, das frische tracks/ ist per
+            # Konstruktion leer, alte und neue Dateien mischen sich nie.
+            try:
+                _entferne_verzeichnis(stash)  # Rest eines früheren Fehlstarts
+                if tracks.is_dir():
+                    tracks.replace(stash)
+                else:
+                    stash.mkdir(parents=True, exist_ok=True)
+                if manifest_pfad.is_file():
+                    manifest_pfad.replace(stash / core_vision.MANIFEST_FILENAME)
+                tracks.mkdir(parents=True, exist_ok=True)
+                # manifest.json frisch als leere Hülle, wie der Upload sie
+                # anlegt: das alte Manifest beschriebe nach Abbruch oder
+                # Fehlschlag des Neu-Laufs gelöschte Artefakte. Atomar wie
+                # core_jobs.write_status (Temp-Datei, dann rename).
+                tmp = manifest_pfad.with_name(
+                    f".{core_vision.MANIFEST_FILENAME}.tmp-{threading.get_ident()}"
+                )
+                try:
+                    tmp.write_text("{}\n", encoding="utf-8")
+                    tmp.replace(manifest_pfad)
+                finally:
+                    tmp.unlink(missing_ok=True)
+            except OSError as exc:
+                _stelle_tracks_zurueck(verzeichnis)
+                raise HTTPException(
+                    status_code=500, detail=f"Der Voll-Lauf lässt sich nicht vorbereiten: {exc}"
+                ) from exc
+            # Erst starten, dann die Zeile umschreiben (Muster Preflight-Neustart):
+            # es entsteht nie ein 'tracking_laeuft' ohne Job.
+            try:
+                job_id = _starte_tracking(data_dir, jobs_config, analyse_id, kandidat)
+            except HTTPException:
+                # 409 aus dem Re-Check oder Popen-Fehler: das frische tracks/
+                # ist wertlos, die alten Artefakte kommen unverändert zurück.
+                _stelle_tracks_zurueck(verzeichnis)
+                raise
+            try:
+                analyse = set_cv_analyse_zustand(
+                    store, analyse_id, CV_TRACKING_LAEUFT, tracking_job_id=job_id
+                )
+            except UserStoreError as exc:
+                # Der Job läuft, aber keine Zeile kennt ihn: ohne Marke
+                # rechnete er unbeobachtet weiter und würde nie eingesammelt.
+                # tracks/ gehört jetzt dem laufenden Job, kein Zurückstellen.
+                _setze_cancel_marke(data_dir, jobs_config, job_id)
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"Nutzer-Store nicht beschreibbar: {exc}. Der bereits "
+                        "gestartete Voll-Lauf wird abgebrochen."
+                    ),
+                ) from exc
+            # Erst jetzt sind die alten Artefakte endgültig überflüssig.
+            _entferne_verzeichnis(stash)
+    finally:
+        store.close()
+    return VisionAnalyseResponse(
+        data=_analyse_data(analyse), meta=_vision_response_meta(state, config)
+    )
+
+
+@app.post(
+    "/api/vision/analyses/{analyse_id}/tracking/cancel",
+    response_model=VisionAnalyseResponse,
+    summary="Laufenden Voll-Lauf abbrechen (löscht nichts)",
+    responses=_PROBLEM_RESPONSES,
+)
+def post_vision_analyse_tracking_cancel(analyse_id: str) -> VisionAnalyseResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        # Erst nachziehen: ein terminaler Job steht danach nicht mehr auf
+        # 'tracking_laeuft' und der Abbruch ist ehrlich ein 409.
+        analyse, phase, fortschritt = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
+        if analyse.zustand != CV_TRACKING_LAEUFT or not analyse.tracking_job_id:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Abbrechen ist nur möglich, solange der Voll-Lauf läuft. Diese "
+                    f"Analyse steht auf '{analyse.zustand}'."
+                ),
+            )
+        # Nur die Marke setzen und zurückkommen: der Job hält an seinem nächsten
+        # Haltepunkt an (AC-3), das Frontend pollt den Zustandswechsel. Die
+        # Analyse bleibt bestehen und ist neu startbar — anders als beim Löschen
+        # wird hier nichts entfernt.
+        if _setze_cancel_marke(data_dir, jobs_config, analyse.tracking_job_id) is None:
+            # Das Fenster nach dem Nachziehen: der Job ist gerade eben terminal
+            # geworden. Ein 200 sähe nach einem gesetzten Abbruch aus, den es
+            # nie gab.
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Der Voll-Lauf ist inzwischen beendet, es gibt nichts mehr "
+                    "abzubrechen. Die Ansicht aktualisiert sich beim nächsten Abruf."
+                ),
+            )
+    finally:
+        store.close()
+    return VisionAnalyseResponse(
+        data=_analyse_data(analyse, phase=phase, fortschritt=fortschritt),
+        meta=_vision_response_meta(state, config),
+    )
+
+
 @app.delete(
     "/api/vision/analyses/{analyse_id}",
     status_code=204,
@@ -4092,8 +4549,16 @@ def delete_vision_analyse(analyse_id: str) -> Response:
     try:
         analyse = _analyse_oder_404(store, analyse_id)
         # 1. Laufenden Job kooperativ abbrechen und auf den Endzustand warten.
+        # Beide Job-Kanäle: ein Löschen während eines Voll-Laufs würde sonst
+        # Zeile und Dateien unter dem laufenden Job wegräumen.
         if analyse.preflight_job_id:
-            _brich_preflight_ab(data_dir, jobs_config, analyse.preflight_job_id)
+            _brich_vision_job_ab(
+                data_dir, jobs_config, analyse.preflight_job_id, bezeichnung="Der Eignungs-Check"
+            )
+        if analyse.tracking_job_id:
+            _brich_vision_job_ab(
+                data_dir, jobs_config, analyse.tracking_job_id, bezeichnung="Der Voll-Lauf"
+            )
         # 2. Zeile zuerst (AR-7): Dateien ohne Zeile sind ein Rest, den ein
         # Aufraeumschritt entfernt — eine Zeile ohne Dateien waere schlimmer.
         try:
@@ -4109,26 +4574,39 @@ def delete_vision_analyse(analyse_id: str) -> Response:
     return Response(status_code=204)
 
 
-def _brich_preflight_ab(data_dir, jobs_config, job_id: str) -> None:
-    """Cancel-Marke setzen und auf einen terminalen Zustand warten (AC-7)."""
+def _setze_cancel_marke(data_dir, jobs_config, job_id: str):
+    """Cancel-Marke setzen. None heisst: es gibt nichts abzubrechen.
+
+    Gemeinsame Haelfte von Abbruch (Story 8.2, AC-3) und Loeschen (Story 8.1,
+    AC-7): der Abbruch-Endpunkt kommt danach sofort zurueck, das Loeschen
+    wartet zusaetzlich auf den Endzustand.
+    """
     try:
         directory = core_jobs.job_dir(data_dir, job_id)
     except core_jobs.JobStatusError:
-        return  # kaputte Job-ID in der Zeile: nichts abzubrechen
+        return None  # kaputte Job-ID in der Zeile: nichts abzubrechen
     if not directory.is_dir():
-        return
+        return None
     try:
         status = _read_job_checked(directory, jobs_config)
     except core_jobs.JobStatusError:
-        return
+        return None
     if status.state in core_jobs.TERMINAL_STATES:
-        return
+        return None
     try:
         (directory / core_jobs.CANCEL_FILENAME).touch()
     except OSError as exc:
         raise HTTPException(
             status_code=409, detail=f"Cancel-Datei lässt sich nicht schreiben: {exc}"
         ) from exc
+    return directory
+
+
+def _brich_vision_job_ab(data_dir, jobs_config, job_id: str, *, bezeichnung: str) -> None:
+    """Cancel-Marke setzen und auf einen terminalen Zustand warten (AC-7)."""
+    directory = _setze_cancel_marke(data_dir, jobs_config, job_id)
+    if directory is None:
+        return
     deadline = time.monotonic() + _VISION_CANCEL_TIMEOUT_S
     while time.monotonic() < deadline:
         time.sleep(_VISION_CANCEL_POLL_S)
@@ -4141,7 +4619,7 @@ def _brich_preflight_ab(data_dir, jobs_config, job_id: str) -> None:
     raise HTTPException(
         status_code=409,
         detail=(
-            "Der Eignungs-Check läuft noch und reagiert nicht auf den Abbruch. "
+            f"{bezeichnung} läuft noch und reagiert nicht auf den Abbruch. "
             "Bitte in ein paar Sekunden erneut löschen."
         ),
     )

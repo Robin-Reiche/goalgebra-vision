@@ -34,8 +34,8 @@ export const VISION_QUERY_KEY = ["vision"] as const;
 
 type ProblemLike = { detail?: string; title?: string } | null;
 
-/** Analysen-Liste. Kurz-Polling nur solange ein Eignungs-Check läuft
- * (Muster useJob): danach steht die Query still. */
+/** Analysen-Liste. Kurz-Polling nur solange ein Eignungs-Check oder ein
+ * Voll-Lauf läuft (Muster useJob): danach steht die Query still. */
 export function useVisionAnalysen() {
   return useQuery({
     queryKey: [...VISION_QUERY_KEY, "analysen"],
@@ -43,7 +43,11 @@ export function useVisionAnalysen() {
       fetchApi<VisionAnalysenListResponse>("/api/vision/analyses"),
     refetchInterval: (query) => {
       const analysen = query.state.data?.data.analysen ?? [];
-      return analysen.some((a) => a.zustand === "preflight_laeuft") ? 2000 : false;
+      return analysen.some(
+        (a) => a.zustand === "preflight_laeuft" || a.zustand === "tracking_laeuft"
+      )
+        ? 2000
+        : false;
     },
     retry: 1,
     refetchOnWindowFocus: false,
@@ -84,9 +88,18 @@ export async function uploadVideo(datei: File): Promise<VisionAnalyseResponse> {
 
 async function visionPost(
   pfad: string,
-  beschreibung: string
+  beschreibung: string,
+  koerper?: unknown
 ): Promise<VisionAnalyseResponse> {
-  const res = await fetch(pfad, { method: "POST" });
+  const res = await fetch(pfad, {
+    method: "POST",
+    ...(koerper === undefined
+      ? {}
+      : {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(koerper),
+        }),
+  });
   if (!res.ok) {
     return problemFehler(res, beschreibung);
   }
@@ -108,6 +121,29 @@ export function restartPreflight(analyseId: string): Promise<VisionAnalyseRespon
   return visionPost(
     `/api/vision/analyses/${analyseId}/preflight`,
     "Der Neustart"
+  );
+}
+
+/** Voll-Lauf starten (AC-2). Ohne `kandidat` entscheidet der Gate-Eintrag
+ * aus configs/domain.yaml; steht der noch aus, antwortet die API mit 409
+ * und deutschem Grund — der wird angezeigt, nicht abgefangen. */
+export function startTracking(
+  analyseId: string,
+  kandidat?: string
+): Promise<VisionAnalyseResponse> {
+  return visionPost(
+    `/api/vision/analyses/${analyseId}/tracking`,
+    "Der Voll-Lauf",
+    kandidat === undefined ? undefined : { kandidat }
+  );
+}
+
+/** Laufenden Voll-Lauf abbrechen (AC-3). Löscht nichts: Analyse, Video und
+ * Eignungs-Befund bleiben, der Lauf ist neu startbar. */
+export function cancelTracking(analyseId: string): Promise<VisionAnalyseResponse> {
+  return visionPost(
+    `/api/vision/analyses/${analyseId}/tracking/cancel`,
+    "Der Abbruch"
   );
 }
 

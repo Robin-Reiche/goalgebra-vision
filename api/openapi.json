@@ -1296,6 +1296,17 @@
             ],
             "title": "Finished At Utc"
           },
+          "fortschritt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fortschritt"
+          },
           "heartbeat_utc": {
             "anyOf": [
               {
@@ -2866,6 +2877,17 @@
             "title": "Dauer S",
             "type": "number"
           },
+          "fortschritt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fortschritt"
+          },
           "geaendert_utc": {
             "title": "Geaendert Utc",
             "type": "string"
@@ -2907,13 +2929,28 @@
             ],
             "title": "Preflight Job Id"
           },
+          "tracking_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Job Id"
+          },
           "zustand": {
             "enum": [
               "preflight_laeuft",
               "preflight_bestanden",
               "preflight_warnung",
               "preflight_bestaetigt",
-              "preflight_fehlgeschlagen"
+              "preflight_fehlgeschlagen",
+              "tracking_laeuft",
+              "tracking_fertig",
+              "tracking_fehlgeschlagen",
+              "tracking_abgebrochen"
             ],
             "title": "Zustand",
             "type": "string"
@@ -2927,9 +2964,11 @@
           "container_format",
           "zustand",
           "preflight_job_id",
+          "tracking_job_id",
           "befund",
           "grund",
           "phase",
+          "fortschritt",
           "angelegt_utc",
           "geaendert_utc"
         ],
@@ -2989,13 +3028,17 @@
           "preflight": {
             "$ref": "#/components/schemas/VisionPreflightParameters"
           },
+          "tracking": {
+            "$ref": "#/components/schemas/VisionTrackingParameters"
+          },
           "upload": {
             "$ref": "#/components/schemas/VisionUploadParameters"
           }
         },
         "required": [
           "upload",
-          "preflight"
+          "preflight",
+          "tracking"
         ],
         "title": "VisionParameters",
         "type": "object"
@@ -3032,6 +3075,73 @@
           "homographie_reprojektionsfehler_max_meter"
         ],
         "title": "VisionPreflightParameters",
+        "type": "object"
+      },
+      "VisionTrackingParameters": {
+        "description": "Justierbare Parameter des Voll-Laufs (AR-13) plus der Gate-Entscheid.\n\n``kandidat`` ist der in configs/domain.yaml eingetragene gewaehlte Stack\n(vision.auswahl_gate.gewaehlt). null heisst: der Gate-Entscheid steht noch\naus, ein Start braucht dann den Kandidaten ausdruecklich (AR-11).",
+        "properties": {
+          "batch_frames": {
+            "title": "Batch Frames",
+            "type": "integer"
+          },
+          "detektion_min_konfidenz": {
+            "title": "Detektion Min Konfidenz",
+            "type": "number"
+          },
+          "frame_schritt": {
+            "title": "Frame Schritt",
+            "type": "integer"
+          },
+          "kandidat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kandidat"
+          },
+          "kandidaten": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kandidaten",
+            "type": "array"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seed",
+          "batch_frames",
+          "frame_schritt",
+          "detektion_min_konfidenz",
+          "kandidat",
+          "kandidaten"
+        ],
+        "title": "VisionTrackingParameters",
+        "type": "object"
+      },
+      "VisionTrackingRequest": {
+        "description": "Optionaler Kandidat. null heisst: den Gate-Entscheid aus der Config nehmen.",
+        "properties": {
+          "kandidat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kandidat"
+          }
+        },
+        "title": "VisionTrackingRequest",
         "type": "object"
       },
       "VisionUploadParameters": {
@@ -4582,6 +4692,195 @@
           }
         },
         "summary": "Fehlgeschlagenen Eignungs-Check neu starten"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/tracking": {
+      "post": {
+        "operationId": "post_vision_analyse_tracking_api_vision_analyses__analyse_id__tracking_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/VisionTrackingRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Anfrage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Voll-Lauf starten: Objekterkennung, Team-Zuordnung und Tracking"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/tracking/cancel": {
+      "post": {
+        "operationId": "post_vision_analyse_tracking_cancel_api_vision_analyses__analyse_id__tracking_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Laufenden Voll-Lauf abbrechen (löscht nichts)"
       }
     }
   }

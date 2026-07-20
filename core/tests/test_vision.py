@@ -11,6 +11,34 @@ from squadvector_core import vision
 
 _GUT = """
 vision:
+  auswahl_gate:
+    kandidaten:
+      - name: a
+        detector: PekingU/rtdetr_v2_r50vd
+        detector_klasse: RTDetrV2ForObjectDetection
+        tracker: bytetrack
+      - name: b
+        detector: ustc-community/dfine-medium-coco
+        detector_klasse: DFineForObjectDetection
+        tracker: ocsort
+    muss_schwellen:
+      detection_precision: 0.90
+      detection_recall: 0.85
+      track_abdeckung: 0.90
+      id_wechsel_pro_spieler_10min: 1.5
+  tracking:
+    seed: 20260720
+    batch_frames: 16
+    frame_schritt: 1
+    detektion_min_konfidenz: 0.50
+    team_stichprobe_detektionen: 2000
+    team_max_abstand_lab: 30.0
+    rasen_pruef_radius_px: 12
+  qualitaet:
+    reprojektionsfehler_max_meter: 2.0
+    track_abdeckung_min: 0.85
+    pass_praezision_min: 0.70
+    schuss_praezision_min: 0.60
   upload:
     formate: [mp4, mov]
     max_groesse_gb: 8
@@ -75,6 +103,93 @@ def test_load_vision_config_rejects_more_required_frames_than_samples(tmp_path, 
     )
     with pytest.raises(vision.VisionConfigError, match="min_frames_mit_feldlinien"):
         vision.load_vision_config()
+
+
+def test_load_vision_config_reads_gate_tracking_and_qualitaet(tmp_path, monkeypatch):
+    """Story 8.2: die drei Sektionen haengen als eigene Dataclasses am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    config = vision.load_vision_config()
+    assert [k.name for k in config.auswahl_gate.kandidaten] == ["a", "b"]
+    assert config.auswahl_gate.kandidat("b").detector_klasse == "DFineForObjectDetection"
+    assert config.auswahl_gate.detection_precision == 0.90
+    assert config.tracking.seed == 20260720
+    assert config.tracking.batch_frames == 16
+    assert config.tracking.team_max_abstand_lab == 30.0
+    assert config.qualitaet.track_abdeckung_min == 0.85
+
+
+def test_auswahl_gate_rejects_unknown_kandidat(tmp_path, monkeypatch):
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    gate = vision.load_vision_config().auswahl_gate
+    with pytest.raises(vision.VisionConfigError, match="Unbekannter Kandidat"):
+        gate.kandidat("c")
+
+
+def _geaendertes_domain(tmp_path, monkeypatch, aendere) -> None:
+    """Schreibt _GUT mit einer Aenderung an der geparsten Struktur."""
+    import yaml
+
+    data = yaml.safe_load(_GUT)
+    aendere(data["vision"])
+    _write_domain(tmp_path, monkeypatch, yaml.safe_dump(data))
+
+
+@pytest.mark.parametrize("sektion", ["auswahl_gate", "tracking", "qualitaet"])
+def test_load_vision_config_requires_new_sections(tmp_path, monkeypatch, sektion):
+    """Fehlende Sektion ist ein harter Fehler mit deutscher Meldung, kein Default."""
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v.pop(sektion))
+    with pytest.raises(vision.VisionConfigError, match=sektion):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_rejects_single_kandidat(tmp_path, monkeypatch):
+    """Das Gate vergleicht Kombinationen: mit einem Kandidaten gibt es nichts zu vergleichen."""
+    def kuerze(v):
+        v["auswahl_gate"]["kandidaten"] = v["auswahl_gate"]["kandidaten"][:1]
+
+    _geaendertes_domain(tmp_path, monkeypatch, kuerze)
+    with pytest.raises(vision.VisionConfigError, match="mindestens zwei"):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_rejects_duplicate_kandidat_names(tmp_path, monkeypatch):
+    def dopple(v):
+        v["auswahl_gate"]["kandidaten"][1]["name"] = "a"
+
+    _geaendertes_domain(tmp_path, monkeypatch, dopple)
+    with pytest.raises(vision.VisionConfigError, match="doppelte"):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_rejects_missing_tracking_key(tmp_path, monkeypatch):
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v["tracking"].pop("batch_frames"))
+    with pytest.raises(vision.VisionConfigError, match="batch_frames"):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_tracking():
+    """Die versionierte configs/domain.yaml traegt die Tracking-Parameter (Spec 8.2)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    assert set(data["vision"]["tracking"]) == {
+        "seed",
+        "batch_frames",
+        "frame_schritt",
+        "detektion_min_konfidenz",
+        "team_stichprobe_detektionen",
+        "team_max_abstand_lab",
+        "rasen_pruef_radius_px",
+    }
+    # Die Muss-Schwellen bleiben eingefroren, nur die Kandidaten wurden
+    # korrigiert (Story 8.2, E-1).
+    assert data["vision"]["auswahl_gate"]["muss_schwellen"] == {
+        "detection_precision": 0.90,
+        "detection_recall": 0.85,
+        "track_abdeckung": 0.90,
+        "id_wechsel_pro_spieler_10min": 1.5,
+    }
 
 
 def test_repo_domain_yaml_carries_vision_preflight():

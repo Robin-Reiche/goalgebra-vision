@@ -717,3 +717,531 @@ def test_analyse_ohne_lesbaren_jobstatus_wird_nach_ablauf_fehlgeschlagen(
     assert zeile["grund"]
     # Und jetzt ist sie neu startbar (AC-6 zweite Haelfte).
     assert client.post(f"/api/vision/analyses/{analyse_id}/preflight").status_code == 200
+
+
+# --- Story 8.2, T-8.6: Voll-Lauf starten, abbrechen, nachziehen ------------
+
+
+def _zeile(data_dir, analyse_id):
+    con = connect_for_api(data_dir)
+    try:
+        for eintrag in list_cv_analysen(con):
+            if eintrag.analyse_id == analyse_id:
+                return eintrag
+    finally:
+        con.close()
+    raise AssertionError(f"Analyse {analyse_id} steht nicht im Nutzer-Store.")
+
+
+def _schreibe_jobstatus(
+    data_dir,
+    job_id,
+    job_type,
+    *,
+    state,
+    phase="abgeschlossen",
+    message=None,
+    fortschritt=None,
+    pid=None,
+    heartbeat=None,
+):
+    terminal = state in core_jobs.TERMINAL_STATES
+    core_jobs.write_status(
+        core_jobs.job_dir(data_dir, job_id),
+        core_jobs.JobStatus(
+            job_id=job_id,
+            job_type=job_type,
+            state=state,
+            phase=phase,
+            pid=pid,
+            heartbeat_utc=heartbeat or core_jobs.utc_now_iso(),
+            started_at_utc=core_jobs.utc_now_iso(),
+            finished_at_utc=core_jobs.utc_now_iso() if terminal else None,
+            message=message,
+            cancel_requested=False,
+            sources=[],
+            fortschritt=fortschritt,
+        ),
+    )
+
+
+def _bestandene_analyse(data_dir) -> str:
+    """Upload plus bestandener Eignungs-Check: der Ausgangspunkt des Voll-Laufs."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    _schreibe_jobstatus(
+        data_dir,
+        _zeile(data_dir, analyse_id).preflight_job_id,
+        "cv-preflight",
+        state="succeeded",
+        message="fertig",
+    )
+    _schreibe_befund(data_dir, analyse_id, geeignet=True)
+    zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
+    assert zustand == "preflight_bestanden"
+    return analyse_id
+
+
+def _starte_lauf(analyse_id, **koerper):
+    return client.post(f"/api/vision/analyses/{analyse_id}/tracking", json=koerper or {})
+
+
+def _schreibe_ergebnis(data_dir, analyse_id, *, manifest=True, tracks=True):
+    verzeichnis = vision.analyse_dir(data_dir, analyse_id)
+    (verzeichnis / vision.TRACKS_DIRNAME).mkdir(parents=True, exist_ok=True)
+    if tracks:
+        (verzeichnis / vision.TRACKS_DIRNAME / vision.TRACKS_FILENAME).write_bytes(b"PAR1")
+    if manifest:
+        (verzeichnis / vision.MANIFEST_FILENAME).write_text(
+            json.dumps({"schema_version": 1, "analyse_id": analyse_id}), encoding="utf-8"
+        )
+
+
+def _bis_fertig(data_dir, analyse_id) -> str:
+    """Analyse ueber einen abgeschlossenen Voll-Lauf nach tracking_fertig bringen."""
+    assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
+    job_id = _zeile(data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(data_dir, job_id, "cv-tracking", state="succeeded", message="fertig")
+    _schreibe_ergebnis(data_dir, analyse_id)
+    zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
+    assert zustand == "tracking_fertig"
+    return job_id
+
+
+def test_voll_lauf_start_aus_bestandenem_check(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    antwort = _starte_lauf(analyse_id, kandidat="a")
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["zustand"] == "tracking_laeuft"
+    assert daten["tracking_job_id"]
+
+    kommando = FakePopen.aufrufe[-1]
+    assert "cv-tracking" in kommando
+    assert kommando[kommando.index("--kandidat") + 1] == "a"
+    assert kommando[kommando.index("--analyse-id") + 1] == analyse_id
+    assert kommando[kommando.index("--job-id") + 1] == daten["tracking_job_id"]
+
+
+def test_voll_lauf_aus_warnung_ist_409_ohne_job(isolated_data_dir, kein_ffprobe_bedarf):
+    """AD-6: erst bestaetigen, dann laufen lassen. preflight_warnung startet nicht."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        _zeile(isolated_data_dir, analyse_id).preflight_job_id,
+        "cv-preflight",
+        state="succeeded",
+    )
+    _schreibe_befund(isolated_data_dir, analyse_id, geeignet=False)
+    assert (
+        client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
+        == "preflight_warnung"
+    )
+    vorher = len(FakePopen.aufrufe)
+
+    antwort = _starte_lauf(analyse_id, kandidat="a")
+    assert antwort.status_code == 409
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert "preflight_warnung" in antwort.json()["detail"]
+    assert len(FakePopen.aufrufe) == vorher
+    assert _zeile(isolated_data_dir, analyse_id).zustand == "preflight_warnung"
+
+    # Nach dem Bestaetigen laeuft er.
+    assert client.post(f"/api/vision/analyses/{analyse_id}/confirm").status_code == 200
+    assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
+
+
+def test_belegtes_vision_lock_laesst_den_zustand_stehen(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            core_jobs, "probe_lock_owner", lambda data_dir, domain="snapshot": "job:anderer"
+        )
+        vorher = len(FakePopen.aufrufe)
+        antwort = _starte_lauf(analyse_id, kandidat="a")
+    assert antwort.status_code == 409
+    assert "Vision-Lauf" in antwort.json()["detail"]
+    assert len(FakePopen.aufrufe) == vorher
+    # Kein 'tracking_laeuft' ohne Job: der Ausgangszustand bleibt.
+    zeile = _zeile(isolated_data_dir, analyse_id)
+    assert zeile.zustand == "preflight_bestanden"
+    assert zeile.tracking_job_id is None
+
+
+def test_belegtes_vision_lock_loescht_die_alten_tracks_nicht(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Regression: der 409 muss VOR dem Wegraeumen von tracks/ kommen.
+
+    Ein Neu-Lauf raeumt die alten Artefakte weg, weil er neue anonyme
+    Track-IDs vergibt. Kam der Lock-409 danach, waren die Artefakte des
+    vorigen Laufs weg, die Zeile stand weiter auf 'fertig' und der
+    Zustands-Abgleich fasst eine terminale Zeile nie wieder an: die
+    Oberflaeche zeigte dauerhaft 'fertig' ohne Ergebnis.
+    """
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    tracks = verzeichnis / vision.TRACKS_DIRNAME
+    tracks.mkdir(parents=True, exist_ok=True)
+    (tracks / "tracks.parquet").write_bytes(b"alter-lauf")
+    manifest = verzeichnis / vision.MANIFEST_FILENAME
+    manifest.write_text('{"schema_version": 1}', encoding="utf-8")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            core_jobs, "probe_lock_owner", lambda data_dir, domain="snapshot": "job:anderer"
+        )
+        antwort = _starte_lauf(analyse_id, kandidat="a")
+
+    assert antwort.status_code == 409
+    assert (tracks / "tracks.parquet").read_bytes() == b"alter-lauf"
+    assert manifest.read_text(encoding="utf-8") == '{"schema_version": 1}'
+
+
+def test_ohne_gate_entscheid_und_ohne_kandidat_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
+    """Kein stiller Fallback auf den ersten Kandidaten: die Modellwahl muss
+    nachvollziehbar sein (AR-21). Solange vision.auswahl_gate.gewaehlt fehlt,
+    braucht der Start den Kandidaten ausdruecklich."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    assert main._vision_config().auswahl_gate.gewaehlt is None
+    antwort = client.post(f"/api/vision/analyses/{analyse_id}/tracking", json={})
+    assert antwort.status_code == 409
+    assert "vision.auswahl_gate.gewaehlt" in antwort.json()["detail"]
+    assert FakePopen.aufrufe[-1][3] != "cv-tracking"
+
+
+def test_unbekannter_kandidat_ist_422(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    antwort = _starte_lauf(analyse_id, kandidat="z")
+    assert antwort.status_code == 422
+    assert "z" in antwort.json()["detail"]
+
+
+def test_unbekannte_analyse_ist_404_vor_der_kandidaten_pruefung(isolated_data_dir):
+    """T-6.4 Reihenfolge: erst die Analyse laden, dann den Kandidaten
+    aufloesen. Sonst antwortete eine unbekannte Analyse ohne Kandidat mit 409
+    (kein Gate-Entscheid) und mit unbekanntem Kandidaten mit 422."""
+    ohne_kandidat = client.post("/api/vision/analyses/gibtsnicht/tracking", json={})
+    assert ohne_kandidat.status_code == 404
+    falscher_kandidat = client.post(
+        "/api/vision/analyses/gibtsnicht/tracking", json={"kandidat": "z"}
+    )
+    assert falscher_kandidat.status_code == 404
+
+
+def test_laufendes_tracking_blockiert_refresh_nicht_aber_den_zweiten_lauf(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """AC-7, zweite Haelfte: das Vision-Lock haelt den Forecast-Refresh nicht
+    auf, wohl aber einen zweiten Voll-Lauf. Und ein cv-tracking-Job taucht auf
+    der Daten-Seite nicht auf (T-6.1)."""
+    erste = _bestandene_analyse(isolated_data_dir)
+    zweite = _bestandene_analyse(isolated_data_dir)
+    assert _starte_lauf(erste, kandidat="a").status_code == 200
+
+    assert client.post("/api/jobs/refresh", json={}).status_code == 200
+    assert client.get("/api/jobs").json()["data"]["jobs"] == []
+
+    zweiter = _starte_lauf(zweite, kandidat="a")
+    assert zweiter.status_code == 409
+    assert "Vision-Lauf" in zweiter.json()["detail"]
+    assert _zeile(isolated_data_dir, zweite).zustand == "preflight_bestanden"
+
+
+def test_phase_und_fortschritt_werden_durchgereicht(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        job_id,
+        "cv-tracking",
+        state="running",
+        phase="objekterkennung",
+        fortschritt=0.25,
+        pid=os.getpid(),
+    )
+    daten = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]
+    assert daten["zustand"] == "tracking_laeuft"
+    assert daten["phase"] == "objekterkennung"
+    assert daten["fortschritt"] == 0.25
+
+
+def test_succeeded_ohne_tracks_ist_fehlgeschlagen_statt_500(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """AR-7: fehlende Dateien bei existierender Zeile sind typisierte Absenz."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(isolated_data_dir, job_id, "cv-tracking", state="succeeded")
+    antwort = client.get("/api/vision/analyses")
+    assert antwort.status_code == 200
+    zeile = antwort.json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_fehlgeschlagen"
+    assert "Tracks" in zeile["grund"]
+
+
+def test_succeeded_mit_leerem_manifest_ist_fehlgeschlagen(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Story 8.1 legt manifest.json als leere Huelle '{}' an: eine reine
+    Existenzpruefung wuerde einen Lauf durchwinken, der nichts geschrieben hat."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(isolated_data_dir, job_id, "cv-tracking", state="succeeded")
+    _schreibe_ergebnis(isolated_data_dir, analyse_id, manifest=False)
+    assert (
+        json.loads(
+            (vision.analyse_dir(isolated_data_dir, analyse_id) / vision.MANIFEST_FILENAME)
+            .read_text(encoding="utf-8")
+        )
+        == {}
+    )
+    zeile = client.get("/api/vision/analyses").json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_fehlgeschlagen"
+    assert "Manifest" in zeile["grund"]
+
+
+def test_abgebrochener_lauf_ist_abgebrochen_nicht_fehlgeschlagen(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """AC-3: die Liste zeigt 'abgebrochen', und die Analyse ist neu startbar."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        job_id,
+        "cv-tracking",
+        state="cancelled",
+        message="Der Voll-Lauf wurde abgebrochen. Video und Eignungs-Befund bleiben erhalten.",
+    )
+    zeile = client.get("/api/vision/analyses").json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_abgebrochen"
+    assert "abgebrochen" in zeile["grund"]
+    assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
+
+
+def test_fehlgeschlagener_lauf_traegt_den_klartext_grund(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        job_id,
+        "cv-tracking",
+        state="failed",
+        message="Die Objekterkennung hat im ganzen Video keine Spieler gefunden.",
+    )
+    zeile = client.get("/api/vision/analyses").json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_fehlgeschlagen"
+    assert "keine Spieler" in zeile["grund"]
+    assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
+
+
+def test_verwaister_lauf_wird_fehlgeschlagen_mit_verwaist_grund(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """AC-5: ausgebliebener Heartbeat nach einem Neustart von API und App."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        job_id,
+        "cv-tracking",
+        state="running",
+        phase="objekterkennung",
+        heartbeat=(datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
+    )
+    zeile = client.get("/api/vision/analyses").json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_fehlgeschlagen"
+    assert zeile["grund"]
+
+
+def test_abbruch_setzt_die_marke_und_loescht_nichts(isolated_data_dir, kein_ffprobe_bedarf):
+    """AC-3: der Abbruch-Endpunkt haelt den Job an, entfernt aber nichts —
+    anders als das Loeschen aus Story 8.1."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        job_id,
+        "cv-tracking",
+        state="running",
+        phase="objekterkennung",
+        pid=os.getpid(),
+    )
+    antwort = client.post(f"/api/vision/analyses/{analyse_id}/tracking/cancel")
+    assert antwort.status_code == 200
+    assert antwort.json()["data"]["zustand"] == "tracking_laeuft"
+    assert (core_jobs.job_dir(isolated_data_dir, job_id) / core_jobs.CANCEL_FILENAME).exists()
+    assert vision.analyse_dir(isolated_data_dir, analyse_id).is_dir()
+    assert len(_analysen(isolated_data_dir)) == 1
+
+    # Der Job meldet den Abbruch: die Zeile zieht nach.
+    _schreibe_jobstatus(
+        isolated_data_dir, job_id, "cv-tracking", state="cancelled", message="Abbruch."
+    )
+    assert (
+        client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
+        == "tracking_abgebrochen"
+    )
+
+
+def test_abbruch_ohne_laufenden_lauf_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    antwort = client.post(f"/api/vision/analyses/{analyse_id}/tracking/cancel")
+    assert antwort.status_code == 409
+    assert "preflight_bestanden" in antwort.json()["detail"]
+
+
+def test_loeschen_bricht_laufendes_tracking_ab(isolated_data_dir, kein_ffprobe_bedarf, monkeypatch):
+    """T-6.7: ohne den Tracking-Zweig raeumte DELETE Zeile und Dateien unter
+    dem laufenden Job weg."""
+    monkeypatch.setattr(main, "_VISION_CANCEL_TIMEOUT_S", 0.3)
+    monkeypatch.setattr(main, "_VISION_CANCEL_POLL_S", 0.05)
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    verzeichnis = core_jobs.job_dir(isolated_data_dir, job_id)
+    _schreibe_jobstatus(
+        isolated_data_dir,
+        job_id,
+        "cv-tracking",
+        state="running",
+        phase="objekterkennung",
+        pid=os.getpid(),
+    )
+    # Der Job reagiert nicht: 409, nichts verschwindet.
+    antwort = client.delete(f"/api/vision/analyses/{analyse_id}")
+    assert antwort.status_code == 409
+    assert "Voll-Lauf" in antwort.json()["detail"]
+    assert (verzeichnis / core_jobs.CANCEL_FILENAME).exists()
+    assert len(_analysen(isolated_data_dir)) == 1
+    assert vision.analyse_dir(isolated_data_dir, analyse_id).exists()
+
+    # Erst mit dem terminalen Zustand verschwinden Zeile und Verzeichnis.
+    _schreibe_jobstatus(
+        isolated_data_dir, job_id, "cv-tracking", state="cancelled", message="Abbruch."
+    )
+    assert client.delete(f"/api/vision/analyses/{analyse_id}").status_code == 204
+    assert _analysen(isolated_data_dir) == []
+    assert not vision.analyse_dir(isolated_data_dir, analyse_id).exists()
+
+
+def test_neu_lauf_aus_fertig_raeumt_die_alten_tracks(isolated_data_dir, kein_ffprobe_bedarf):
+    """Neue Tracks tragen neue anonyme IDs: alte Artefakte duerfen nicht
+    daneben ueberleben (Story 8.5 setzt darauf auf)."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _bis_fertig(isolated_data_dir, analyse_id)
+    tracks = vision.analyse_dir(isolated_data_dir, analyse_id) / vision.TRACKS_DIRNAME
+    (tracks / "lauf.json").write_text("{}", encoding="utf-8")
+
+    assert _starte_lauf(analyse_id, kandidat="b").status_code == 200
+    assert _zeile(isolated_data_dir, analyse_id).zustand == "tracking_laeuft"
+    assert tracks.is_dir()
+    assert list(tracks.iterdir()) == []
+    assert FakePopen.aufrufe[-1][-1] == "b"
+
+
+def test_popen_fehler_stellt_alte_artefakte_zurueck(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Ein OSError aus Popen ist ein 500 — aber die Artefakte des vorigen
+    Laufs und der Zeilen-Zustand bleiben unangetastet (Umbenennen statt
+    Loeschen, Zuruecknehmen bei Fehlstart)."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _bis_fertig(isolated_data_dir, analyse_id)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    altes_manifest = (verzeichnis / vision.MANIFEST_FILENAME).read_text(encoding="utf-8")
+
+    def _kein_start(*args, **kwargs):
+        raise OSError("Prozess-Limit erreicht")
+
+    monkeypatch.setattr(main.subprocess, "Popen", _kein_start)
+    antwort = _starte_lauf(analyse_id, kandidat="b")
+
+    assert antwort.status_code == 500
+    tracks = verzeichnis / vision.TRACKS_DIRNAME
+    assert (tracks / vision.TRACKS_FILENAME).read_bytes() == b"PAR1"
+    assert (verzeichnis / vision.MANIFEST_FILENAME).read_text(encoding="utf-8") == altes_manifest
+    assert not (verzeichnis / main._TRACKS_STASH_DIRNAME).exists()
+    assert _zeile(isolated_data_dir, analyse_id).zustand == "tracking_fertig"
+
+
+def test_spaeter_lock_409_stellt_die_alten_artefakte_zurueck(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """TOCTOU-Rest: belegt ein paralleler Request die Vision-Domaene zwischen
+    dem ersten Check und dem Re-Check in _starte_vision_job, kommt der 409
+    nach dem Beiseitestellen — alte Tracks und altes Manifest muessen dann
+    unveraendert zurueckkommen."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _bis_fertig(isolated_data_dir, analyse_id)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    altes_manifest = (verzeichnis / vision.MANIFEST_FILENAME).read_text(encoding="utf-8")
+    antworten = iter([None])  # erster Check frei, Re-Check belegt
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            core_jobs,
+            "probe_lock_owner",
+            lambda data_dir, domain="snapshot": next(antworten, "job:anderer"),
+        )
+        vorher = len(FakePopen.aufrufe)
+        antwort = _starte_lauf(analyse_id, kandidat="b")
+
+    assert antwort.status_code == 409
+    assert "Vision-Lauf" in antwort.json()["detail"]
+    assert len(FakePopen.aufrufe) == vorher
+    tracks = verzeichnis / vision.TRACKS_DIRNAME
+    assert (tracks / vision.TRACKS_FILENAME).read_bytes() == b"PAR1"
+    assert (verzeichnis / vision.MANIFEST_FILENAME).read_text(encoding="utf-8") == altes_manifest
+    assert not (verzeichnis / main._TRACKS_STASH_DIRNAME).exists()
+    assert _zeile(isolated_data_dir, analyse_id).zustand == "tracking_fertig"
+
+
+def test_store_fehler_nach_start_bricht_den_gestarteten_lauf_ab(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Wirft der Nutzer-Store NACH dem erfolgreichen Start, kennt keine Zeile
+    den Job: ohne Cancel-Marke rechnete er unbeobachtet weiter und wuerde nie
+    eingesammelt."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+
+    def _nicht_beschreibbar(*args, **kwargs):
+        raise UserStoreError("Datei gesperrt")
+
+    monkeypatch.setattr(main, "set_cv_analyse_zustand", _nicht_beschreibbar)
+    antwort = _starte_lauf(analyse_id, kandidat="a")
+
+    assert antwort.status_code == 409
+    assert "abgebrochen" in antwort.json()["detail"]
+    kommando = FakePopen.aufrufe[-1]
+    job_id = kommando[kommando.index("--job-id") + 1]
+    assert (core_jobs.job_dir(isolated_data_dir, job_id) / core_jobs.CANCEL_FILENAME).exists()
+    assert _zeile(isolated_data_dir, analyse_id).zustand == "preflight_bestanden"
+
+
+def test_abbruch_auf_gerade_beendeten_lauf_ist_409(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Das Fenster nach dem Nachziehen: wird der Job terminal, bevor die Marke
+    faellt, waere ein 200 ein angesagter Abbruch, den es nie gab."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(isolated_data_dir, job_id, "cv-tracking", state="succeeded")
+    # Den Abgleich einfrieren: er sah den Job noch laufend.
+    monkeypatch.setattr(
+        main,
+        "_ziehe_zustand_nach",
+        lambda store, data_dir, config, analyse: (analyse, None, None),
+    )
+    antwort = client.post(f"/api/vision/analyses/{analyse_id}/tracking/cancel")
+    assert antwort.status_code == 409
+    assert "beendet" in antwort.json()["detail"]
+    assert not (core_jobs.job_dir(isolated_data_dir, job_id) / core_jobs.CANCEL_FILENAME).exists()

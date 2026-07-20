@@ -79,6 +79,29 @@ def test_parse_status_rejects_unknown_source_status():
         jobs.parse_status(data, origin="Test")
 
 
+def test_parse_status_without_fortschritt_is_none(tmp_path):
+    """Rueckwaertskompatibel (Story 8.2): eine alte status.json ohne das
+    Feld parst weiter und liefert None — unbekannt, nicht 0 (AR-11)."""
+    data = make_status().as_dict()
+    del data["fortschritt"]
+    assert jobs.parse_status(data, origin="Test").fortschritt is None
+
+
+def test_status_carries_fortschritt_through_roundtrip(tmp_path):
+    status = make_status(fortschritt=0.25)
+    jobs.write_status(tmp_path / "j1", status)
+    assert jobs.read_status(tmp_path / "j1").fortschritt == 0.25
+    assert status.as_dict()["fortschritt"] == 0.25
+
+
+@pytest.mark.parametrize("wert", [1.5, -0.1, "viel", True])
+def test_parse_status_rejects_invalid_fortschritt(wert):
+    data = make_status().as_dict()
+    data["fortschritt"] = wert
+    with pytest.raises(jobs.JobStatusError, match="fortschritt"):
+        jobs.parse_status(data, origin="Test")
+
+
 def test_list_job_ids_newest_first(tmp_path):
     for job_id in ("20260712T080000Z_aaaaaa", "20260712T090000Z_bbbbbb"):
         jobs.write_status(

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Fortschritt } from "@/components/fortschritt";
 import { Skeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,9 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import {
   befundKriterien,
+  cancelTracking,
   confirmAnalyse,
   deleteAnalyse,
   restartPreflight,
+  startTracking,
   uploadVideo,
   useVisionAnalysen,
   VISION_QUERY_KEY,
@@ -28,13 +31,19 @@ import {
 } from "@/lib/api/use-vision";
 import { cn } from "@/lib/utils";
 
-// Das Wort ist der Kanal, die Farbe nur der zweite (UX-DR16).
+// Das Wort ist der Kanal, die Farbe nur der zweite (UX-DR16). Deshalb tragen
+// die vier Tracking-Zustände "Voll-Lauf" im Text: "Fehlgeschlagen" allein
+// ließe sich nicht vom fehlgeschlagenen Eignungs-Check unterscheiden.
 const ZUSTAND_LABELS: Record<VisionZustand, string> = {
   preflight_laeuft: "Eignungs-Check läuft",
   preflight_bestanden: "Geeignet",
   preflight_warnung: "Wartet auf Bestätigung",
   preflight_bestaetigt: "Bestätigt",
   preflight_fehlgeschlagen: "Fehlgeschlagen",
+  tracking_laeuft: "Voll-Lauf läuft",
+  tracking_fertig: "Voll-Lauf fertig",
+  tracking_fehlgeschlagen: "Voll-Lauf fehlgeschlagen",
+  tracking_abgebrochen: "Voll-Lauf abgebrochen",
 };
 
 const ZUSTAND_CLASSES: Record<VisionZustand, string> = {
@@ -43,8 +52,16 @@ const ZUSTAND_CLASSES: Record<VisionZustand, string> = {
   preflight_warnung: "text-text-secondary",
   preflight_bestaetigt: "text-text-secondary",
   preflight_fehlgeschlagen: "text-r-bad-text",
+  tracking_laeuft: "text-r-mid-text",
+  tracking_fertig: "text-r-good-text",
+  tracking_fehlgeschlagen: "text-r-bad-text",
+  tracking_abgebrochen: "text-text-muted",
 };
 
+// Phasen kommen als technische Namen aus status.json, die Labels sind reine
+// Anzeige. Der Eignungs-Check steht oben, der Voll-Lauf darunter in seiner
+// Ablauf-Reihenfolge. Eine unbekannte Phase fällt als Rohtext durch
+// (`phaseLabel`), sie darf nie zu einer leeren Zeile werden.
 const PHASE_LABELS: Record<string, string> = {
   wartet: "wartet",
   "video oeffnen": "Video öffnen",
@@ -52,8 +69,19 @@ const PHASE_LABELS: Record<string, string> = {
   linien: "Feldlinien",
   homographie: "Probe-Kalibrierung",
   befund: "Befund",
+  "modelle laden": "Modelle laden",
+  "input-hash": "Eingabe-Prüfsumme",
+  objekterkennung: "Objekterkennung",
+  "team-zuordnung": "Team-Zuordnung",
+  "spieler-tracking": "Spieler-Tracking",
+  "ball-tracking": "Ball-Tracking",
+  manifest: "Manifest",
   abgeschlossen: "abgeschlossen",
 };
+
+function phaseLabel(phase: string | null): string | null {
+  return phase ? (PHASE_LABELS[phase] ?? phase) : null;
+}
 
 function fehlerText(error: unknown): string {
   if (error instanceof TypeError) {
@@ -158,17 +186,35 @@ function AnalyseZeile({
   analyse,
   onBestaetigen,
   onNeustart,
+  onVollLauf,
+  onVollLaufAbbruch,
   onLoeschen,
   aktionLaeuft,
 }: {
   analyse: VisionAnalyseData;
   onBestaetigen: (id: string) => void;
   onNeustart: (id: string) => void;
+  onVollLauf: (id: string) => void;
+  onVollLaufAbbruch: (analyse: VisionAnalyseData) => void;
   onLoeschen: (analyse: VisionAnalyseData) => void;
   aktionLaeuft: boolean;
 }) {
-  const laeuft = analyse.zustand === "preflight_laeuft";
-  const phase = analyse.phase ? (PHASE_LABELS[analyse.phase] ?? analyse.phase) : null;
+  const trackingLaeuft = analyse.zustand === "tracking_laeuft";
+  const laeuft = analyse.zustand === "preflight_laeuft" || trackingLaeuft;
+  const phase = phaseLabel(analyse.phase);
+  // Der Voll-Lauf ist auch aus einem beendeten Lauf heraus wieder startbar
+  // (AC-3, AC-4): abgebrochen und fehlgeschlagen sind keine Sackgassen, und
+  // ein Neu-Lauf über ein fertiges Ergebnis ist ausdrücklich erlaubt.
+  const startbar =
+    analyse.zustand === "preflight_bestanden" ||
+    analyse.zustand === "preflight_bestaetigt";
+  // Aus einem beendeten Lauf heraus heißt der Button "neu starten": ein
+  // zweiter Lauf verwirft die Artefakte des ersten, das darf nicht wie ein
+  // harmloser Erst-Start aussehen.
+  const neuStartbar =
+    analyse.zustand === "tracking_fertig" ||
+    analyse.zustand === "tracking_fehlgeschlagen" ||
+    analyse.zustand === "tracking_abgebrochen";
   return (
     <li className="border-b border-hairline px-pad-panel py-s3 last:border-b-0">
       <div className="flex flex-wrap items-start gap-s3">
@@ -183,6 +229,14 @@ function AnalyseZeile({
           <StatusTag zustand={analyse.zustand} />
           {laeuft && phase ? (
             <span className="font-mono text-meta text-text-muted">{phase}</span>
+          ) : null}
+          {/* Fortschritt nur während des Laufs, und nur wenn die API eine
+              Zahl liefert: bei null bleibt es bei der Phase (AR-11). */}
+          {laeuft ? (
+            <Fortschritt
+              wert={analyse.fortschritt}
+              label={`Fortschritt des Voll-Laufs von ${analyse.dateiname}`}
+            />
           ) : null}
         </div>
         <div className="flex items-center gap-s2">
@@ -206,10 +260,23 @@ function AnalyseZeile({
               Neu starten
             </Button>
           ) : null}
-          {analyse.zustand === "preflight_bestanden" ||
-          analyse.zustand === "preflight_bestaetigt" ? (
-            <Button size="sm" disabled title="Kommt mit Story 8.2">
-              Voll-Lauf starten
+          {startbar || neuStartbar ? (
+            <Button
+              size="sm"
+              disabled={aktionLaeuft}
+              onClick={() => onVollLauf(analyse.analyse_id)}
+            >
+              {neuStartbar ? "Voll-Lauf neu starten" : "Voll-Lauf starten"}
+            </Button>
+          ) : null}
+          {trackingLaeuft ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={aktionLaeuft}
+              onClick={() => onVollLaufAbbruch(analyse)}
+            >
+              Abbrechen
             </Button>
           ) : null}
           <Button
@@ -308,6 +375,9 @@ export function VideoAnalysen() {
   const [aktionsFehler, setAktionsFehler] = useState<string | null>(null);
   const [uploadFehler, setUploadFehler] = useState<string | null>(null);
   const [loeschKandidat, setLoeschKandidat] = useState<VisionAnalyseData | null>(null);
+  const [abbruchKandidat, setAbbruchKandidat] = useState<VisionAnalyseData | null>(
+    null
+  );
   const [ansage, setAnsage] = useState<{ text: string; nr: number } | null>(null);
   const ansageNr = useRef(0);
 
@@ -316,10 +386,15 @@ export function VideoAnalysen() {
     setAnsage({ text, nr: ansageNr.current });
   }
 
-  // Zustandswechsel ansagen (T-7.4, Muster daten/refresh.tsx): der Befund
-  // kommt über den Polling-Refetch herein, nicht über eine Mutation. Ohne
-  // diesen Effekt bliebe genau der Moment still, den AC-4 beschreibt —
-  // "wenn das Check-Ergebnis in der App ankommt".
+  // Zustands- UND Phasenwechsel ansagen (T-7.4, Muster daten/refresh.tsx):
+  // der Befund kommt über den Polling-Refetch herein, nicht über eine
+  // Mutation. Ohne diesen Effekt bliebe genau der Moment still, den AC-4
+  // beschreibt — "wenn das Check-Ergebnis in der App ankommt".
+  //
+  // Die Phase gehört in den Dedupe-Schlüssel, sonst bleiben die sieben
+  // Phasenwechsel innerhalb von tracking_laeuft stumm (AC-2, UX-DR16). Der
+  // Fortschrittswert gehört ausdrücklich NICHT hinein: er ändert sich nach
+  // jedem Frame-Batch, der Screenreader redete sonst durchgehend.
   const angesagteRef = useRef<Map<string, string>>(new Map());
   const erstsichtungRef = useRef(true);
   const analysenFuerAnsage = query.data?.data.analysen;
@@ -331,11 +406,21 @@ export function VideoAnalysen() {
     const erstsichtung = erstsichtungRef.current;
     erstsichtungRef.current = false;
     for (const analyse of analysenFuerAnsage) {
+      const schluessel = `${analyse.zustand}|${analyse.phase ?? ""}`;
       const vorher = gesehen.get(analyse.analyse_id);
-      gesehen.set(analyse.analyse_id, analyse.zustand);
+      gesehen.set(analyse.analyse_id, schluessel);
       // Beim Seitenaufbau nur merken, nicht vorlesen: sonst ratterte die
       // Region beim Öffnen jede Bestandszeile herunter.
-      if (erstsichtung || vorher === undefined || vorher === analyse.zustand) {
+      if (erstsichtung || vorher === undefined || vorher === schluessel) {
+        continue;
+      }
+      // Nur die Phase gewechselt: die kurze Ansage. Der Zustand steht schon
+      // aus der vorigen Ansage im Ohr, ihn zu wiederholen wäre Lärm.
+      const phase = phaseLabel(analyse.phase);
+      if (vorher.split("|")[0] === analyse.zustand) {
+        if (phase) {
+          announce(`${analyse.dateiname}: Phase ${phase}.`);
+        }
         continue;
       }
       const kern = `${analyse.dateiname}: ${ZUSTAND_LABELS[analyse.zustand]}`;
@@ -399,6 +484,40 @@ export function VideoAnalysen() {
     },
   });
 
+  // Ohne Kandidat-Argument: die API nimmt den Gate-Entscheid aus
+  // configs/domain.yaml. Steht der noch aus, kommt ein 409 mit deutschem
+  // Grund zurück, der hier als normaler Aktionsfehler erscheint.
+  const trackingMutation = useMutation({
+    mutationFn: (analyseId: string) => startTracking(analyseId),
+    onMutate: () => setAktionsFehler(null),
+    onSuccess: () => {
+      invalidate();
+      announce("Voll-Lauf gestartet.");
+    },
+    onError: (error) => {
+      const text = fehlerText(error);
+      setAktionsFehler(text);
+      announce(`Voll-Lauf nicht gestartet: ${text}`);
+    },
+  });
+
+  const trackingCancelMutation = useMutation({
+    mutationFn: cancelTracking,
+    onMutate: () => setAktionsFehler(null),
+    onSuccess: () => {
+      invalidate();
+      setAbbruchKandidat(null);
+      announce(
+        "Abbruch angefordert: der Lauf endet am nächsten Haltepunkt. Video und Eignungs-Befund bleiben erhalten."
+      );
+    },
+    onError: (error) => {
+      const text = fehlerText(error);
+      setAktionsFehler(text);
+      announce(`Abbruch nicht möglich: ${text}`);
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: deleteAnalyse,
     onMutate: () => setAktionsFehler(null),
@@ -415,7 +534,11 @@ export function VideoAnalysen() {
   });
 
   const aktionLaeuft =
-    confirmMutation.isPending || restartMutation.isPending || deleteMutation.isPending;
+    confirmMutation.isPending ||
+    restartMutation.isPending ||
+    trackingMutation.isPending ||
+    trackingCancelMutation.isPending ||
+    deleteMutation.isPending;
   const analysen = query.data?.data.analysen ?? [];
   const parameterRoh = query.data?.meta.parameters ?? null;
   // meta.parameters ist eine Union (Coverage oder Vision): nur die
@@ -491,6 +614,8 @@ export function VideoAnalysen() {
                     aktionLaeuft={aktionLaeuft}
                     onBestaetigen={(id) => confirmMutation.mutate(id)}
                     onNeustart={(id) => restartMutation.mutate(id)}
+                    onVollLauf={(id) => trackingMutation.mutate(id)}
+                    onVollLaufAbbruch={setAbbruchKandidat}
                     onLoeschen={setLoeschKandidat}
                   />
                 ))}
@@ -510,6 +635,51 @@ export function VideoAnalysen() {
         />
       </div>
 
+      {/* Eigener Dialog statt des Lösch-Dialogs: der Abbruch eines Voll-Laufs
+          löscht ausdrücklich NICHTS. Der Unterschied zum Preflight-Abbruch,
+          der Analyse und Video mitnimmt, muss im Text stehen — sonst klickt
+          niemand auf "Abbrechen", der sein Video behalten will. */}
+      <Dialog
+        open={abbruchKandidat !== null}
+        onOpenChange={(offen) => {
+          if (!offen) {
+            setAbbruchKandidat(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Voll-Lauf abbrechen?</DialogTitle>
+            <DialogDescription>
+              {`Der Voll-Lauf von "${abbruchKandidat?.dateiname}" endet am nächsten Haltepunkt. Es wird nichts gelöscht: die Analyse, das hochgeladene Video und der Eignungs-Befund bleiben erhalten, der Lauf lässt sich danach neu starten. Nur die Zwischenergebnisse des abgebrochenen Laufs werden verworfen.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAbbruchKandidat(null)}
+              disabled={trackingCancelMutation.isPending}
+            >
+              Weiterlaufen lassen
+            </Button>
+            <Button
+              size="sm"
+              disabled={trackingCancelMutation.isPending}
+              onClick={() => {
+                if (abbruchKandidat) {
+                  trackingCancelMutation.mutate(abbruchKandidat.analyse_id);
+                }
+              }}
+            >
+              {trackingCancelMutation.isPending
+                ? "Wird abgebrochen …"
+                : "Voll-Lauf abbrechen"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={loeschKandidat !== null}
         onOpenChange={(offen) => {
@@ -524,7 +694,9 @@ export function VideoAnalysen() {
             <DialogDescription>
               {loeschKandidat?.zustand === "preflight_laeuft"
                 ? `Der laufende Eignungs-Check von "${loeschKandidat?.dateiname}" wird abgebrochen, danach werden die Analyse und das hochgeladene Video gelöscht. Das lässt sich nicht rückgängig machen.`
-                : `Die Analyse "${loeschKandidat?.dateiname}" und das hochgeladene Video werden gelöscht. Das lässt sich nicht rückgängig machen.`}
+                : loeschKandidat?.zustand === "tracking_laeuft"
+                  ? `Der laufende Voll-Lauf von "${loeschKandidat?.dateiname}" wird abgebrochen, danach werden die Analyse und das hochgeladene Video gelöscht. Das lässt sich nicht rückgängig machen.`
+                  : `Die Analyse "${loeschKandidat?.dateiname}" und das hochgeladene Video werden gelöscht. Das lässt sich nicht rückgängig machen.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -295,6 +295,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/analyses/{analyse_id}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Voll-Lauf starten: Objekterkennung, Team-Zuordnung und Tracking */
+        post: operations["post_vision_analyse_tracking_api_vision_analyses__analyse_id__tracking_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/analyses/{analyse_id}/tracking/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Laufenden Voll-Lauf abbrechen (löscht nichts) */
+        post: operations["post_vision_analyse_tracking_cancel_api_vision_analyses__analyse_id__tracking_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -716,6 +750,8 @@ export interface components {
             cancel_requested: boolean;
             /** Finished At Utc */
             finished_at_utc: string | null;
+            /** Fortschritt */
+            fortschritt?: number | null;
             /** Heartbeat Utc */
             heartbeat_utc: string | null;
             /** Job Id */
@@ -1263,6 +1299,8 @@ export interface components {
             dateiname: string;
             /** Dauer S */
             dauer_s: number;
+            /** Fortschritt */
+            fortschritt: number | null;
             /** Geaendert Utc */
             geaendert_utc: string;
             /** Groesse Bytes */
@@ -1273,11 +1311,13 @@ export interface components {
             phase: string | null;
             /** Preflight Job Id */
             preflight_job_id: string | null;
+            /** Tracking Job Id */
+            tracking_job_id: string | null;
             /**
              * Zustand
              * @enum {string}
              */
-            zustand: "preflight_laeuft" | "preflight_bestanden" | "preflight_warnung" | "preflight_bestaetigt" | "preflight_fehlgeschlagen";
+            zustand: "preflight_laeuft" | "preflight_bestanden" | "preflight_warnung" | "preflight_bestaetigt" | "preflight_fehlgeschlagen" | "tracking_laeuft" | "tracking_fertig" | "tracking_fehlgeschlagen" | "tracking_abgebrochen";
         };
         /** VisionAnalyseResponse */
         VisionAnalyseResponse: {
@@ -1297,6 +1337,7 @@ export interface components {
         /** VisionParameters */
         VisionParameters: {
             preflight: components["schemas"]["VisionPreflightParameters"];
+            tracking: components["schemas"]["VisionTrackingParameters"];
             upload: components["schemas"]["VisionUploadParameters"];
         };
         /**
@@ -1314,6 +1355,36 @@ export interface components {
             min_frames_mit_feldlinien: number;
             /** Stichproben Frames */
             stichproben_frames: number;
+        };
+        /**
+         * VisionTrackingParameters
+         * @description Justierbare Parameter des Voll-Laufs (AR-13) plus der Gate-Entscheid.
+         *
+         *     ``kandidat`` ist der in configs/domain.yaml eingetragene gewaehlte Stack
+         *     (vision.auswahl_gate.gewaehlt). null heisst: der Gate-Entscheid steht noch
+         *     aus, ein Start braucht dann den Kandidaten ausdruecklich (AR-11).
+         */
+        VisionTrackingParameters: {
+            /** Batch Frames */
+            batch_frames: number;
+            /** Detektion Min Konfidenz */
+            detektion_min_konfidenz: number;
+            /** Frame Schritt */
+            frame_schritt: number;
+            /** Kandidat */
+            kandidat: string | null;
+            /** Kandidaten */
+            kandidaten: string[];
+            /** Seed */
+            seed: number;
+        };
+        /**
+         * VisionTrackingRequest
+         * @description Optionaler Kandidat. null heisst: den Gate-Entscheid aus der Config nehmen.
+         */
+        VisionTrackingRequest: {
+            /** Kandidat */
+            kandidat?: string | null;
         };
         /**
          * VisionUploadParameters
@@ -2250,6 +2321,118 @@ export interface operations {
         };
     };
     post_vision_analyse_preflight_api_vision_analyses__analyse_id__preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    post_vision_analyse_tracking_api_vision_analyses__analyse_id__tracking_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VisionTrackingRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    post_vision_analyse_tracking_cancel_api_vision_analyses__analyse_id__tracking_cancel_post: {
         parameters: {
             query?: never;
             header?: never;

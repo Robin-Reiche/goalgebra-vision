@@ -19,7 +19,43 @@ dependencies = [
     # core/ (AD-6, kein Pipeline-Import im Serving-Prozess). headless-Variante,
     # weil kein GUI-Backend gebraucht wird. Apache-2.0.
     "opencv-python-headless>=4.10,<5",
+    # trackers (Story 8.2) haengt hart an opencv-python, nicht an der
+    # headless-Variante. Beide liefern das Modul cv2, das zuletzt installierte
+    # gewinnt den Import. Ohne diese Schranke zieht uv opencv-python 5.x und
+    # cv2 kippt still auf die 5er-API: HoughLinesP liefert dort (N, 4) statt
+    # (N, 1, 4) und preflight.py bricht mit TypeError. Gleiche Major-Linie wie
+    # oben, damit egal ist, welches Paket den Import gewinnt.
+    "opencv-python>=4.10,<5",
     "numpy>=1.26,<3",
+    # Vision Story 8.2: Detektion und Tracking. Alles Apache-2.0 auf Code und
+    # Gewichten, kein AGPL (AC-1, NFR-7, configs/modell-lizenzen.yaml).
+    # transformers exakt gepinnt statt ">=": die Modell-Ausgabe driftet zwischen
+    # Minor-Versionen (RTDetrV2ForObjectDetection lieferte nach einem Minor-
+    # Upgrade bei identischem Input abweichende Logits,
+    # huggingface/transformers#43697). Die Version ist damit Teil des
+    # Determinismus-Vertrags (E-9, NFR-4) und steht im Manifest.
+    # 5.14.1 ist der am 2026-07-20 aktuelle Release.
+    "torch>=2.12,<2.14",
+    # torchvision ist keine Bequemlichkeit: ab transformers 5.x brauchen die
+    # Bild-Prozessoren (AutoImageProcessor fuer RT-DETRv2 und D-FINE) es hart,
+    # ohne das wirft der Import. Auch als CPU-Wheel, siehe [tool.uv.sources].
+    "torchvision>=0.23,<1",
+    "transformers==5.14.1",
+    "trackers>=2.5,<3",
+    # supervision liefert sv.Detections, den Austauschtyp der trackers-API.
+    # Direkt importiert (tracking.py, auswahl_gate.py), also direkt deklariert
+    # statt als stille transitive Kante ueber trackers. Apache-2.0. <0.30,
+    # weil 0.30 die deprecated Tracker-Module entfernt und ungeprueft ist.
+    "supervision>=0.26,<0.30",
+    # trackers zieht scipy (nicht lap, also keine Build-Falle) und
+    # numpy>=2.0.2; der bestehende numpy-Pin oben deckt das ab.
+    # >=1.15: kmeans2 kennt den rng-Parameter erst ab 1.15 (tracking.py,
+    # Team-Zuordnung), darunter endet die Phase als TypeError.
+    "scipy>=1.15",
+    # Auswahl-Gate (Story 8.2, T-9.2): der GSR-Ground-Truth-Slice ist bis zu
+    # 2,7 GB gross und wird gestreamt statt geladen, wie scripts/referenzvideo.py
+    # es schon tut. BSD-3-Clause.
+    "ijson>=3.2",
 ]
 
 [project.scripts]
@@ -32,6 +68,18 @@ dev = ["pytest>=8.4"]
 squadvector-core = { workspace = true }
 # soccerdata NUR als Fork-Pin (nie Upstream, nie PyPI), siehe daten-katalog.md Setup
 soccerdata = { git = "https://github.com/Robin-Reiche/soccerdata", rev = "1e62271" }
+# torch als CPU-Wheel: sonst zieht uv die CUDA-Variante samt gebuendelter
+# NVIDIA-Bibliotheken (mehrere GB) fuer einen Lauf, der per Default auf CPU
+# faehrt (Story 8.2, E-1, P-4).
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+# explicit = true ist zwingend: ohne das befragt uv den PyTorch-Index auch
+# fuer jede andere Dependency.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["hatchling"]

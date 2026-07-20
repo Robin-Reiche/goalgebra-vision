@@ -9,8 +9,12 @@ atomarer Aktivierung), ``mark-example`` (Beispiel-Version markieren),
 das DQ-Gate), ``backfill`` (Sofascore-Backfill ueber das konfigurierte
 Fenster, eigenes Budget, resumierbar), ``cache-sweep`` (Art.-9-Strip auf den
 ganzen Rohbestand), ``cv-preflight`` (modellfreier Eignungs-Check eines
-hochgeladenen Videos als Job) und ``jobs-cleanup`` (alte Job-Verzeichnisse
-raeumen).
+hochgeladenen Videos als Job), ``cv-modelle-holen`` (Modell-Gewichte der
+Auswahl-Gate-Kandidaten einmalig nach data/models/ laden), ``cv-tracking``
+(Voll-Lauf: Objekterkennung, Team-Zuordnung, Spieler- und Ball-Tracking als
+Job), ``cv-auswahl-gate`` (beide Kandidaten ueber dasselbe annotierte
+Referenz-Segment messen und den versionierten Entscheid schreiben) und
+``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
 Meldungen deutsch, Code englisch.
 """
 
@@ -153,6 +157,74 @@ def build_parser() -> argparse.ArgumentParser:
         "--analyse-id",
         required=True,
         help="Analyse-ID: das Video liegt unter data/cv/<analyse-id>/input/",
+    )
+
+    modelle = sub.add_parser(
+        "cv-modelle-holen",
+        help=(
+            "Modell-Gewichte der Auswahl-Gate-Kandidaten einmalig nach "
+            "data/models/ laden (der Tracking-Job laedt nie still nach)"
+        ),
+    )
+    modelle.add_argument(
+        "--kandidat",
+        default="alle",
+        help=(
+            "Nur diesen Kandidaten aus vision.auswahl_gate.kandidaten holen "
+            "(Default: alle)"
+        ),
+    )
+
+    tracking = sub.add_parser(
+        "cv-tracking",
+        help=(
+            "Tracking-Voll-Lauf eines hochgeladenen Videos als Job "
+            "(Objekterkennung, Team-Zuordnung, Spieler- und Ball-Tracking)"
+        ),
+    )
+    tracking.add_argument(
+        "--job-id",
+        required=True,
+        help="Job-ID des Aufrufers (setzt die API beim detachten Start)",
+    )
+    tracking.add_argument(
+        "--analyse-id",
+        required=True,
+        help="Analyse-ID: das Video liegt unter data/cv/<analyse-id>/input/",
+    )
+    tracking.add_argument(
+        "--kandidat",
+        required=True,
+        help="Kandidat aus vision.auswahl_gate.kandidaten, z. B. a",
+    )
+
+    gate = sub.add_parser(
+        "cv-auswahl-gate",
+        help=(
+            "Auswahl-Gate: beide Kandidaten ueber dasselbe annotierte Segment "
+            "des Referenzvideos messen (AR-21, kein Job, kein Server)"
+        ),
+    )
+    gate.add_argument(
+        "--video",
+        required=True,
+        help="Video-Auszug des Referenzvideos (scripts/referenzvideo.py excerpt)",
+    )
+    gate.add_argument(
+        "--gsr",
+        required=True,
+        help="GSR-Slice desselben Auszugs (Ground-Truth, COCO-artig)",
+    )
+    gate.add_argument(
+        "--minuten",
+        type=float,
+        default=10.0,
+        help="Laenge des Segments in Minuten (Default 10, traegt die ID-Wechsel-Kennzahl)",
+    )
+    gate.add_argument(
+        "--ausgabe",
+        required=True,
+        help="Ziel des Markdown-Berichts; die Rohzahlen gehen als .json daneben",
     )
 
     cleanup = sub.add_parser(
@@ -684,6 +756,117 @@ def _cmd_cv_preflight(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_tracking(args: argparse.Namespace) -> int:
+    from squadvector_core.jobs import JobStatusError, load_jobs_config
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.tracking import run_tracking
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        jobs_config = load_jobs_config()
+        vision_config = load_vision_config()
+    except (JobStatusError, VisionConfigError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_tracking(
+        data_dir,
+        jobs_config,
+        vision_config,
+        job_id=args.job_id,
+        analyse_id=args.analyse_id,
+        kandidat=args.kandidat,
+    )
+
+
+def _cmd_cv_auswahl_gate(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_preflight): das Gate zieht
+    # torch, transformers und trackers, das darf kein anderer CLI-Aufruf zahlen.
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.auswahl_gate import run_auswahl_gate
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_auswahl_gate(
+        data_dir,
+        vision_config,
+        video=Path(args.video),
+        gsr=Path(args.gsr),
+        minuten=args.minuten,
+        ausgabe=Path(args.ausgabe),
+    )
+
+
+def _cmd_cv_modelle_holen(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal: huggingface_hub zieht requests und
+    # transformers-Nachbarn, das kostet jeden anderen CLI-Aufruf Zeit.
+    import os
+
+    from squadvector_core.vision import (
+        VisionConfigError,
+        load_vision_config,
+        modell_pfad,
+        models_dir,
+    )
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    kandidaten = vision_config.auswahl_gate.kandidaten
+    if args.kandidat != "alle":
+        try:
+            kandidaten = (vision_config.auswahl_gate.kandidat(args.kandidat),)
+        except VisionConfigError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+
+    wurzel = models_dir(data_dir)
+    wurzel.mkdir(parents=True, exist_ok=True)
+    # HF_HOME auf data/models: der Zwischen-Cache landet neben den Gewichten
+    # und nicht im Home-Verzeichnis (NFR-1, lokal-first).
+    os.environ["HF_HOME"] = str(wurzel)
+
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import HfHubHTTPError
+
+    for kandidat in kandidaten:
+        ziel = modell_pfad(data_dir, kandidat.detector)
+        print(f"Kandidat {kandidat.name}: lade {kandidat.detector} ...")
+        try:
+            snapshot_download(kandidat.detector, local_dir=ziel)
+        except (HfHubHTTPError, OSError) as exc:
+            print(
+                f"Download von {kandidat.detector} fehlgeschlagen: {exc}",
+                file=sys.stderr,
+            )
+            return 1
+        groesse = sum(f.stat().st_size for f in ziel.rglob("*") if f.is_file())
+        print(f"  {ziel}  ({groesse / 1_048_576:.1f} MiB)")
+
+    print(
+        "Fertig. Der Tracking-Job liest ausschliesslich lokal "
+        "(local_files_only=True)."
+    )
+    return 0
+
+
 def _cmd_jobs_cleanup(args: argparse.Namespace) -> int:
     from squadvector_core.jobs import JobStatusError, load_jobs_config
 
@@ -745,6 +928,12 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_refresh(args)
     if args.command == "cv-preflight":
         return _cmd_cv_preflight(args)
+    if args.command == "cv-modelle-holen":
+        return _cmd_cv_modelle_holen(args)
+    if args.command == "cv-tracking":
+        return _cmd_cv_tracking(args)
+    if args.command == "cv-auswahl-gate":
+        return _cmd_cv_auswahl_gate(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

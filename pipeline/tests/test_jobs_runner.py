@@ -116,6 +116,34 @@ def test_check_cancel_raises_at_phase_boundary(data_dir):
         runner.finish_cancelled("abgebrochen")
 
 
+def test_set_fortschritt_writes_value_and_clears_to_none(data_dir):
+    """Story 8.2: eigener Kanal neben der Phase, None heisst unbekannt (AR-11)."""
+    runner = make_runner(data_dir)
+    runner.start()
+    try:
+        assert read(data_dir).fortschritt is None  # nie 0 ohne Messung
+        runner.set_fortschritt(0.4)
+        assert read(data_dir).fortschritt == 0.4
+        assert read(data_dir).phase == "wartet"  # die Phase bleibt unberuehrt
+        runner.set_fortschritt(None)
+        assert read(data_dir).fortschritt is None
+    finally:
+        runner.finish_succeeded("fertig")
+
+
+def test_set_fortschritt_clamps_rounding_artifacts(data_dir):
+    """Ein Rundungsartefakt im Aufrufer darf keine kaputte status.json schreiben."""
+    runner = make_runner(data_dir)
+    runner.start()
+    try:
+        runner.set_fortschritt(1.0000001)
+        assert read(data_dir).fortschritt == 1.0
+        runner.set_fortschritt(-0.2)
+        assert read(data_dir).fortschritt == 0.0
+    finally:
+        runner.finish_succeeded("fertig")
+
+
 def test_source_protokoll_is_capped(data_dir):
     runner = make_runner(data_dir)
     runner.start()

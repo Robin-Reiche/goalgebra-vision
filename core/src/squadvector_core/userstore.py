@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Callable
 
 USERSTORE_FILENAME = "app.db"
-USERSTORE_VERSION = 3
+USERSTORE_VERSION = 4
 
 ACTION_BESTAETIGT = "bestaetigt"
 ACTION_ABGELEHNT = "abgelehnt"
@@ -36,24 +36,44 @@ CV_PREFLIGHT_BESTANDEN = "preflight_bestanden"
 CV_PREFLIGHT_WARNUNG = "preflight_warnung"
 CV_PREFLIGHT_BESTAETIGT = "preflight_bestaetigt"
 CV_PREFLIGHT_FEHLGESCHLAGEN = "preflight_fehlgeschlagen"
+# Tracking-Voll-Lauf (Story 8.2): der Preflight endete bisher in Sackgassen.
+CV_TRACKING_LAEUFT = "tracking_laeuft"
+CV_TRACKING_FERTIG = "tracking_fertig"
+CV_TRACKING_FEHLGESCHLAGEN = "tracking_fehlgeschlagen"
+CV_TRACKING_ABGEBROCHEN = "tracking_abgebrochen"
 CV_ZUSTAENDE = (
     CV_PREFLIGHT_LAEUFT,
     CV_PREFLIGHT_BESTANDEN,
     CV_PREFLIGHT_WARNUNG,
     CV_PREFLIGHT_BESTAETIGT,
     CV_PREFLIGHT_FEHLGESCHLAGEN,
+    CV_TRACKING_LAEUFT,
+    CV_TRACKING_FERTIG,
+    CV_TRACKING_FEHLGESCHLAGEN,
+    CV_TRACKING_ABGEBROCHEN,
 )
+# Jeder neue Zustand braucht eine NEUE Migrationsstufe: die CHECK-Listen in
+# den bestehenden Migrationen sind eingefrorene Literale und wachsen nie mit.
 # Erlaubte Uebergaenge: der Check laeuft, endet in genau einem der drei
 # Ergebnisse, eine Warnung laesst sich bestaetigen (AC-4) und ein
 # Fehlschlag laesst sich neu starten (AC-6). Alles andere ist ein Fehler.
+# Der Voll-Lauf startet nur aus bestandenem oder bestaetigtem Preflight
+# (AD-6, Story 8.2 AC-2), aus preflight_warnung heraus nicht. Fehlschlag,
+# Abbruch und ein fertiger Lauf sind neu startbar (AC-3, AC-4).
 CV_UEBERGAENGE: dict[str, frozenset[str]] = {
     CV_PREFLIGHT_LAEUFT: frozenset(
         {CV_PREFLIGHT_BESTANDEN, CV_PREFLIGHT_WARNUNG, CV_PREFLIGHT_FEHLGESCHLAGEN}
     ),
-    CV_PREFLIGHT_BESTANDEN: frozenset(),
+    CV_PREFLIGHT_BESTANDEN: frozenset({CV_TRACKING_LAEUFT}),
     CV_PREFLIGHT_WARNUNG: frozenset({CV_PREFLIGHT_BESTAETIGT}),
-    CV_PREFLIGHT_BESTAETIGT: frozenset(),
+    CV_PREFLIGHT_BESTAETIGT: frozenset({CV_TRACKING_LAEUFT}),
     CV_PREFLIGHT_FEHLGESCHLAGEN: frozenset({CV_PREFLIGHT_LAEUFT}),
+    CV_TRACKING_LAEUFT: frozenset(
+        {CV_TRACKING_FERTIG, CV_TRACKING_FEHLGESCHLAGEN, CV_TRACKING_ABGEBROCHEN}
+    ),
+    CV_TRACKING_FERTIG: frozenset({CV_TRACKING_LAEUFT}),
+    CV_TRACKING_FEHLGESCHLAGEN: frozenset({CV_TRACKING_LAEUFT}),
+    CV_TRACKING_ABGEBROCHEN: frozenset({CV_TRACKING_LAEUFT}),
 }
 
 DecisionKey = tuple[str, str, str]  # (source, source_entity_id, entity_type)
@@ -137,8 +157,11 @@ def _migrate_to_3(con: sqlite3.Connection) -> None:
     # CV-Analysen (Story 8.1). Anders als mapping_decisions NICHT append-only:
     # der Zustand aendert sich ueber den Lebenszyklus und AC-7 verlangt
     # echtes Loeschen — deshalb keine no_update/no_delete-Trigger.
+    # CHECK-Liste als eingefrorenes Literal (Stand Story 8.1): wuerde sie aus
+    # CV_ZUSTAENDE interpoliert, aenderte jede Zustandserweiterung diese
+    # bestehende Stufe rueckwirkend.
     con.execute(
-        f"""
+        """
         CREATE TABLE IF NOT EXISTS cv_analysen (
             analyse_id        TEXT PRIMARY KEY,
             dateiname         TEXT NOT NULL,
@@ -146,7 +169,9 @@ def _migrate_to_3(con: sqlite3.Connection) -> None:
             dauer_s           REAL NOT NULL,
             container_format  TEXT NOT NULL,
             zustand           TEXT NOT NULL CHECK (zustand IN (
-                                  {", ".join(f"'{z}'" for z in CV_ZUSTAENDE)})),
+                                  'preflight_laeuft', 'preflight_bestanden',
+                                  'preflight_warnung', 'preflight_bestaetigt',
+                                  'preflight_fehlgeschlagen')),
             preflight_job_id  TEXT,
             befund_json       TEXT,
             grund             TEXT,
@@ -161,12 +186,62 @@ def _migrate_to_3(con: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_to_4(con: sqlite3.Connection) -> None:
+    # Story 8.2: die vier Tracking-Zustaende gehoeren in den CHECK-Constraint
+    # und der Voll-Lauf braucht seine eigene Job-Referenz. SQLite kann einen
+    # CHECK-Constraint nicht per ALTER TABLE aendern, deshalb Tabellen-Neubau
+    # statt Spalten-Anbau: neu anlegen, Zeilen kopieren, alte droppen,
+    # umbenennen, Index neu anlegen (der alte faellt mit der Tabelle).
+    # CHECK-Liste als eingefrorenes Literal (Stand Story 8.2): kuenftige
+    # Zustaende bekommen eine neue Stufe, diese hier bleibt unveraendert.
+    con.execute("DROP TABLE IF EXISTS cv_analysen_neu")
+    con.execute(
+        """
+        CREATE TABLE cv_analysen_neu (
+            analyse_id        TEXT PRIMARY KEY,
+            dateiname         TEXT NOT NULL,
+            groesse_bytes     INTEGER NOT NULL,
+            dauer_s           REAL NOT NULL,
+            container_format  TEXT NOT NULL,
+            zustand           TEXT NOT NULL CHECK (zustand IN (
+                                  'preflight_laeuft', 'preflight_bestanden',
+                                  'preflight_warnung', 'preflight_bestaetigt',
+                                  'preflight_fehlgeschlagen',
+                                  'tracking_laeuft', 'tracking_fertig',
+                                  'tracking_fehlgeschlagen',
+                                  'tracking_abgebrochen')),
+            preflight_job_id  TEXT,
+            befund_json       TEXT,
+            grund             TEXT,
+            angelegt_utc      TEXT NOT NULL,
+            geaendert_utc     TEXT NOT NULL,
+            tracking_job_id   TEXT
+        )
+        """
+    )
+    con.execute(
+        "INSERT INTO cv_analysen_neu (analyse_id, dateiname, groesse_bytes, dauer_s, "
+        "container_format, zustand, preflight_job_id, befund_json, grund, "
+        "angelegt_utc, geaendert_utc) "
+        "SELECT analyse_id, dateiname, groesse_bytes, dauer_s, container_format, "
+        "zustand, preflight_job_id, befund_json, grund, angelegt_utc, geaendert_utc "
+        "FROM cv_analysen"
+    )
+    con.execute("DROP TABLE cv_analysen")
+    con.execute("ALTER TABLE cv_analysen_neu RENAME TO cv_analysen")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cv_analysen_angelegt "
+        "ON cv_analysen (angelegt_utc DESC)"
+    )
+
+
 # Migrationskette (AR-6): streng aufsteigend, jede Stufe genau einmal.
 # Neue Stufen werden hinten angehaengt, bestehende nie veraendert.
 _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _migrate_to_1),
     (2, _migrate_to_2),
     (3, _migrate_to_3),
+    (4, _migrate_to_4),
 ]
 
 
@@ -393,11 +468,12 @@ class CvAnalyse:
     grund: str | None
     angelegt_utc: str
     geaendert_utc: str
+    tracking_job_id: str | None = None
 
 
 _CV_COLUMNS = (
     "analyse_id, dateiname, groesse_bytes, dauer_s, container_format, zustand, "
-    "preflight_job_id, befund_json, grund, angelegt_utc, geaendert_utc"
+    "preflight_job_id, befund_json, grund, angelegt_utc, geaendert_utc, tracking_job_id"
 )
 
 
@@ -414,6 +490,7 @@ def _row_to_cv_analyse(row: tuple) -> CvAnalyse:
         grund=row[8],
         angelegt_utc=row[9],
         geaendert_utc=row[10],
+        tracking_job_id=row[11],
     )
 
 
@@ -437,7 +514,7 @@ def insert_cv_analyse(
         with con:
             con.execute(
                 f"INSERT INTO cv_analysen ({_CV_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     analyse_id,
                     dateiname,
@@ -450,6 +527,7 @@ def insert_cv_analyse(
                     None,
                     jetzt,
                     jetzt,
+                    None,
                 ),
             )
     except sqlite3.IntegrityError as exc:
@@ -502,12 +580,16 @@ def set_cv_analyse_zustand(
     befund_json: str | None = None,
     grund: str | None = None,
     preflight_job_id: str | None = None,
+    tracking_job_id: str | None = None,
 ) -> CvAnalyse:
     """Setzt den Zustand entlang der erlaubten Uebergaenge (CV_UEBERGAENGE).
 
     Nicht mitgegebene Felder bleiben stehen. Ausnahme: der Neustart nach
     einem Fehlschlag raeumt Grund und Befund weg, sonst waere der alte
-    Fehlertext neben einem laufenden Check zu sehen.
+    Fehlertext neben einem laufenden Check zu sehen. Dieselbe Regel gilt
+    fuer den Start des Voll-Laufs: er raeumt den Grund des vorherigen
+    Tracking-Laufs weg, der Preflight-Befund bleibt (er gehoert zum Video,
+    nicht zum Lauf).
     """
     if zustand not in CV_ZUSTAENDE:
         raise UserStoreError(
@@ -522,16 +604,31 @@ def set_cv_analyse_zustand(
             "vorgesehen."
         )
     neustart = aktuell.zustand == CV_PREFLIGHT_FEHLGESCHLAGEN and zustand == CV_PREFLIGHT_LAEUFT
+    tracking_start = zustand == CV_TRACKING_LAEUFT
     neuer_befund = befund_json if befund_json is not None else (None if neustart else aktuell.befund_json)
-    neuer_grund = grund if grund is not None else (None if neustart else aktuell.grund)
+    neuer_grund = (
+        grund if grund is not None else (None if neustart or tracking_start else aktuell.grund)
+    )
     neue_job_id = preflight_job_id if preflight_job_id is not None else aktuell.preflight_job_id
+    neue_tracking_job_id = (
+        tracking_job_id if tracking_job_id is not None else aktuell.tracking_job_id
+    )
     jetzt = utc_now_iso()
     try:
         with con:
             con.execute(
                 "UPDATE cv_analysen SET zustand = ?, befund_json = ?, grund = ?, "
-                "preflight_job_id = ?, geaendert_utc = ? WHERE analyse_id = ?",
-                (zustand, neuer_befund, neuer_grund, neue_job_id, jetzt, analyse_id),
+                "preflight_job_id = ?, tracking_job_id = ?, geaendert_utc = ? "
+                "WHERE analyse_id = ?",
+                (
+                    zustand,
+                    neuer_befund,
+                    neuer_grund,
+                    neue_job_id,
+                    neue_tracking_job_id,
+                    jetzt,
+                    analyse_id,
+                ),
             )
     except sqlite3.Error as exc:
         raise UserStoreError(f"Nutzer-Store: Zustand laesst sich nicht setzen: {exc}") from exc
@@ -541,6 +638,7 @@ def set_cv_analyse_zustand(
         befund_json=neuer_befund,
         grund=neuer_grund,
         preflight_job_id=neue_job_id,
+        tracking_job_id=neue_tracking_job_id,
         geaendert_utc=jetzt,
     )
 

@@ -104,6 +104,22 @@ def test_get_job_running_with_live_pid_is_not_orphaned(isolated_data_dir):
     assert response.json()["data"]["state"] == "running"
 
 
+def test_get_job_passes_fortschritt_through(isolated_data_dir):
+    """Story 8.2: das Fortschritts-Feld gehoert in den Job-Vertrag."""
+    status = make_status(JOB_A, pid=os.getpid())
+    status.fortschritt = 0.5
+    write_job(isolated_data_dir, status)
+    data = client.get(f"/api/jobs/{JOB_A}").json()["data"]
+    assert data["fortschritt"] == 0.5
+
+
+def test_get_job_without_fortschritt_reports_null(isolated_data_dir):
+    """Refresh setzt es nie: null heisst unbekannt, nicht 0 (AR-11)."""
+    write_job(isolated_data_dir, make_status(JOB_A, pid=os.getpid()))
+    data = client.get(f"/api/jobs/{JOB_A}").json()["data"]
+    assert "fortschritt" in data and data["fortschritt"] is None
+
+
 def test_dead_pid_marks_orphaned_and_persists_final_failed(isolated_data_dir):
     """PID sicher tot: die API ueberlagert nicht nur, sie schreibt den
     finalen failed-Status atomar (dokumentierte Ausnahme laut AC)."""

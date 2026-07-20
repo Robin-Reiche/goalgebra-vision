@@ -47,6 +47,43 @@ def vision_config(**overrides) -> vision.VisionConfig:
         homographie_min_treffer=4,
         homographie_reprojektionsfehler_max_meter=5.0,
         ffprobe_timeout_s=60.0,
+        # Story 8.2 haengt drei Sektionen an den Config; der Preflight liest
+        # sie nicht, ohne sie liesse sich die Dataclass aber nicht bauen.
+        auswahl_gate=vision.AuswahlGateConfig(
+            kandidaten=(
+                vision.Kandidat(
+                    name="a",
+                    detector="PekingU/rtdetr_v2_r50vd",
+                    detector_klasse="RTDetrV2ForObjectDetection",
+                    tracker="bytetrack",
+                ),
+                vision.Kandidat(
+                    name="b",
+                    detector="ustc-community/dfine-medium-coco",
+                    detector_klasse="DFineForObjectDetection",
+                    tracker="ocsort",
+                ),
+            ),
+            detection_precision=0.90,
+            detection_recall=0.85,
+            track_abdeckung=0.90,
+            id_wechsel_pro_spieler_10min=1.5,
+        ),
+        qualitaet=vision.QualitaetConfig(
+            reprojektionsfehler_max_meter=2.0,
+            track_abdeckung_min=0.85,
+            pass_praezision_min=0.70,
+            schuss_praezision_min=0.60,
+        ),
+        tracking=vision.TrackingConfig(
+            seed=20260720,
+            batch_frames=16,
+            frame_schritt=1,
+            detektion_min_konfidenz=0.50,
+            team_stichprobe_detektionen=2000,
+            team_max_abstand_lab=30.0,
+            rasen_pruef_radius_px=12,
+        ),
     )
     werte.update(overrides)
     return vision.VisionConfig(**werte)

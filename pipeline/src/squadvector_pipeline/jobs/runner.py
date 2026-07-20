@@ -137,6 +137,17 @@ class JobRunner:
             self._status.phase = phase
             self._write()
 
+    def set_fortschritt(self, wert: float | None) -> None:
+        """Numerischer Fortschritt 0.0 bis 1.0; None heisst unbekannt (AR-11).
+
+        Geklemmt statt geworfen: ein Rundungsartefakt im Aufrufer
+        (verarbeitet/gesamt knapp ueber 1.0) darf einen langen Lauf nicht
+        beenden, eine kaputte status.json waere aber ein echter Schaden.
+        """
+        with self._lock:
+            self._status.fortschritt = None if wert is None else min(1.0, max(0.0, float(wert)))
+            self._write()
+
     def _source(self, name: str) -> JobSource:
         for source in self._status.sources:
             if source.name == name:

@@ -433,3 +433,173 @@ def test_cv_analyse_rejects_unknown_zustand(data_dir):
             userstore.set_cv_analyse_zustand(con, analyse.analyse_id, "quatsch")
     finally:
         con.close()
+
+
+# --- Tracking-Voll-Lauf (Story 8.2): Migration 4 und die neuen Uebergaenge ---
+
+
+_V3_CV_DDL = """
+CREATE TABLE cv_analysen (
+    analyse_id        TEXT PRIMARY KEY,
+    dateiname         TEXT NOT NULL,
+    groesse_bytes     INTEGER NOT NULL,
+    dauer_s           REAL NOT NULL,
+    container_format  TEXT NOT NULL,
+    zustand           TEXT NOT NULL CHECK (zustand IN (
+                          'preflight_laeuft', 'preflight_bestanden',
+                          'preflight_warnung', 'preflight_bestaetigt',
+                          'preflight_fehlgeschlagen')),
+    preflight_job_id  TEXT,
+    befund_json       TEXT,
+    grund             TEXT,
+    angelegt_utc      TEXT NOT NULL,
+    geaendert_utc     TEXT NOT NULL
+)
+"""
+
+
+def _v3_store(data_dir):
+    """Eine bestehende v3-Datei mit CV-Zeile (Schema vor Story 8.2)."""
+    con = connect_for_api(data_dir)
+    con.execute("DROP TABLE cv_analysen")
+    con.execute(_V3_CV_DDL)
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cv_analysen_angelegt "
+        "ON cv_analysen (angelegt_utc DESC)"
+    )
+    con.execute(
+        "INSERT INTO cv_analysen VALUES "
+        "('20260719T221530Z_a3f9c1', 'spiel.mp4', 1234, 90.5, 'mp4', "
+        "'preflight_bestanden', 'j1', '{\"geeignet\": true}', NULL, "
+        "'2026-07-19T22:15:30+00:00', '2026-07-19T22:16:00+00:00')"
+    )
+    con.execute("PRAGMA user_version = 3")
+    con.close()
+
+
+def test_migration_v3_to_v4_keeps_existing_rows(data_dir):
+    """Der Tabellen-Neubau (CHECK-Constraint) darf keine Zeile verlieren."""
+    _v3_store(data_dir)
+    con = connect_for_api(data_dir)
+    try:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == USERSTORE_VERSION
+        analysen = userstore.list_cv_analysen(con)
+        assert [a.analyse_id for a in analysen] == ["20260719T221530Z_a3f9c1"]
+        assert analysen[0].zustand == userstore.CV_PREFLIGHT_BESTANDEN
+        assert analysen[0].preflight_job_id == "j1"
+        assert analysen[0].befund_json == '{"geeignet": true}'
+        assert analysen[0].tracking_job_id is None  # neue Spalte, leer
+        # Der Index faellt mit der alten Tabelle und wird neu angelegt.
+        namen = [
+            row[0]
+            for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'cv_analysen'"
+            )
+        ]
+        assert "idx_cv_analysen_angelegt" in namen
+    finally:
+        con.close()
+
+
+def test_migration_3_check_bleibt_eingefroren():
+    """Bricht, wenn die CHECK-Liste wieder aus CV_ZUSTAENDE interpoliert wird:
+    eine frische v3-Datenbank kennt die Tracking-Zustaende noch nicht."""
+    con = sqlite3.connect(":memory:")
+    try:
+        userstore._migrate_to_3(con)
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute(
+                "INSERT INTO cv_analysen VALUES ('a1', 'spiel.mp4', 1, 1.0, "
+                "'mp4', 'tracking_laeuft', NULL, NULL, NULL, 't', 't')"
+            )
+    finally:
+        con.close()
+
+
+def test_migration_v3_to_v4_widens_check_constraint(data_dir):
+    """Der erweiterte CHECK laesst die vier Tracking-Zustaende zu."""
+    _v3_store(data_dir)
+    con = connect_for_api(data_dir)
+    try:
+        neu = userstore.set_cv_analyse_zustand(
+            con,
+            "20260719T221530Z_a3f9c1",
+            userstore.CV_TRACKING_LAEUFT,
+            tracking_job_id="t1",
+        )
+        assert neu.zustand == userstore.CV_TRACKING_LAEUFT
+        assert neu.tracking_job_id == "t1"
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(
+    "von, nach",
+    [
+        (userstore.CV_PREFLIGHT_BESTANDEN, userstore.CV_TRACKING_LAEUFT),
+        (userstore.CV_TRACKING_LAEUFT, userstore.CV_TRACKING_FERTIG),
+        (userstore.CV_TRACKING_LAEUFT, userstore.CV_TRACKING_FEHLGESCHLAGEN),
+        (userstore.CV_TRACKING_LAEUFT, userstore.CV_TRACKING_ABGEBROCHEN),
+        (userstore.CV_TRACKING_FERTIG, userstore.CV_TRACKING_LAEUFT),
+        (userstore.CV_TRACKING_FEHLGESCHLAGEN, userstore.CV_TRACKING_LAEUFT),
+        (userstore.CV_TRACKING_ABGEBROCHEN, userstore.CV_TRACKING_LAEUFT),
+    ],
+)
+def test_tracking_uebergaenge_sind_erlaubt(data_dir, von, nach):
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        con.execute(
+            "UPDATE cv_analysen SET zustand = ? WHERE analyse_id = ?",
+            (von, analyse.analyse_id),
+        )
+        neu = userstore.set_cv_analyse_zustand(con, analyse.analyse_id, nach)
+        assert neu.zustand == nach
+    finally:
+        con.close()
+
+
+def test_tracking_start_aus_preflight_warnung_wirft(data_dir):
+    """AD-6: der Voll-Lauf startet erst nach bestandenem oder bestaetigtem Check."""
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_PREFLIGHT_WARNUNG
+        )
+        with pytest.raises(UserStoreError, match="nicht vorgesehen"):
+            userstore.set_cv_analyse_zustand(
+                con, analyse.analyse_id, userstore.CV_TRACKING_LAEUFT
+            )
+    finally:
+        con.close()
+
+
+def test_tracking_neustart_raeumt_den_alten_grund_weg(data_dir):
+    """Der Preflight-Befund gehoert zum Video und bleibt, der Grund nicht."""
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        userstore.set_cv_analyse_zustand(
+            con,
+            analyse.analyse_id,
+            userstore.CV_PREFLIGHT_BESTANDEN,
+            befund_json='{"geeignet": true}',
+        )
+        userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_TRACKING_LAEUFT, tracking_job_id="t1"
+        )
+        userstore.set_cv_analyse_zustand(
+            con,
+            analyse.analyse_id,
+            userstore.CV_TRACKING_FEHLGESCHLAGEN,
+            grund="Objekterkennung fand keine Spieler.",
+        )
+        neu = userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_TRACKING_LAEUFT, tracking_job_id="t2"
+        )
+        assert neu.grund is None
+        assert neu.tracking_job_id == "t2"
+        assert neu.befund_json == '{"geeignet": true}'
+    finally:
+        con.close()

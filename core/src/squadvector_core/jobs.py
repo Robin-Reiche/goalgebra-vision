@@ -157,6 +157,10 @@ class JobStatus:
     message: str | None
     cancel_requested: bool
     sources: list[JobSource] = field(default_factory=list)
+    # Numerischer Fortschritt 0.0 bis 1.0 neben der groben Phase (Story 8.2,
+    # AR-10). None heisst unbekannt, nie 0 (AR-11): Jobs ohne messbaren
+    # Fortschritt setzen ihn nie, alte status.json ohne das Feld parsen weiter.
+    fortschritt: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -171,6 +175,7 @@ class JobStatus:
             "message": self.message,
             "cancel_requested": self.cancel_requested,
             "sources": [s.as_dict() for s in self.sources],
+            "fortschritt": self.fortschritt,
         }
 
 
@@ -220,6 +225,18 @@ def parse_status(data: Any, origin: str) -> JobStatus:
     sources_raw = data.get("sources", [])
     if not isinstance(sources_raw, list):
         raise JobStatusError(f"{origin}: sources muss eine Liste sein.")
+    fortschritt = data.get("fortschritt")
+    if fortschritt is not None:
+        if (
+            isinstance(fortschritt, bool)
+            or not isinstance(fortschritt, (int, float))
+            or not 0.0 <= float(fortschritt) <= 1.0
+        ):
+            raise JobStatusError(
+                f"{origin}: fortschritt muss eine Zahl zwischen 0.0 und 1.0 "
+                "oder null sein (null heisst unbekannt)."
+            )
+        fortschritt = float(fortschritt)
     return JobStatus(
         job_id=data["job_id"],
         job_type=data["job_type"],
@@ -232,6 +249,7 @@ def parse_status(data: Any, origin: str) -> JobStatus:
         message=data.get("message"),
         cancel_requested=bool(data.get("cancel_requested", False)),
         sources=[_parse_source(s, origin) for s in sources_raw],
+        fortschritt=fortschritt,
     )
 
 

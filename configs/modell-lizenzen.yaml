@@ -1,0 +1,20 @@
+# Lizenz-Allowlist fuer CV-Modell-Artefakte (Story 8.2, AC-1, NFR-7).
+# Jedes im Manifest referenzierte Modell-Artefakt muss eine Lizenz aus
+# "erlaubt" tragen. Kein Eintrag heisst: der Manifest-Schreiber bricht ab.
+erlaubt:
+  - spdx: Apache-2.0
+  - spdx: MIT
+  - spdx: BSD-3-Clause
+  - spdx: CC-BY-4.0
+    hinweis: "Nur fuer Trainingsdaten-Herkunft, nicht fuer Code."
+verboten:
+  - spdx: AGPL-3.0-only
+    grund: "Netzwerk-Copyleft erstreckt sich auf die umgebende Anwendung (NFR-7)."
+  - spdx: AGPL-3.0-or-later
+    grund: "Wie AGPL-3.0-only."
+  - spdx: GPL-3.0-only
+    grund: "Copyleft auf abgeleitete Werke, fuer eine importierte Bibliothek zu weitreichend."
+  - spdx: CC-BY-NC-4.0
+    grund: "Rein nicht-kommerzielle Gewichte sind per AC-1 ausgeschlossen."
+  - spdx: LicenseRef-Roboflow-PML-1.0
+    grund: "Proprietaer, Bedingungen nicht geprueft (RF-DETR XL/2XL, rfdetr_plus)."

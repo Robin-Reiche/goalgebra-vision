@@ -1,0 +1,578 @@
+"""Tracking-Voll-Lauf (Story 8.2, T-8.5).
+
+Testmaterial ist synthetisch: mit cv2 gezeichnete Frames, Rasen plus
+Rechtecke in zwei Trikotfarben. Das echte Referenzvideo ist 2,78 GB gross
+und darf keine Test-Fixture werden.
+
+Der Detektor wird per Monkeypatch ersetzt (``FakeDetektor``), nicht
+geladen: ein 200-MB-Modell gehoert in keine Test-Suite. Geprueft wird die
+Job-Mechanik (Phasen, Fortschritt, Abbruch, Fehlerpfade, Artefakt-Schema,
+Lizenz-Gate, Determinismus), NICHT die Erkennungsguete. Die misst allein
+das Auswahl-Gate gegen echtes Panorama-Material.
+"""
+
+import builtins
+import hashlib
+import json
+
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+np = pytest.importorskip("numpy")
+pl = pytest.importorskip("polars")
+sv = pytest.importorskip("supervision")
+
+from squadvector_core import vision  # noqa: E402
+from squadvector_core.jobs import (  # noqa: E402
+    CANCEL_FILENAME,
+    STATE_CANCELLED,
+    STATE_FAILED,
+    STATE_SUCCEEDED,
+    JobsConfig,
+    job_dir,
+    read_status,
+)
+from squadvector_pipeline.vision import tracking  # noqa: E402
+
+from test_vision_preflight import BREITE, HOEHE, RASEN, vision_config  # noqa: E402
+
+JOBS_CONFIG = JobsConfig(heartbeat_seconds=0.5, orphan_after_seconds=30.0, keep_last=10)
+
+# Zwei klar trennbare Trikotfarben (BGR) plus ein Ball.
+TRIKOT_A = (200, 60, 60)  # blau
+TRIKOT_B = (60, 60, 200)  # rot
+BALL = (240, 240, 240)
+
+# Boxen (x1, y1, x2, y2) je Akteur, konstant ueber alle Frames: der
+# FakeDetektor liefert sie unveraendert zurueck. Der Fusspunkt (Boxmitte
+# unten) liegt bei allen auf Rasen, der Zuschauer ausserhalb.
+SPIELER_A = [(100, 300, 140, 400), (200, 320, 240, 420)]
+SPIELER_B = [(400, 300, 440, 400), (500, 320, 540, 420)]
+BALL_BOX = (600, 380, 616, 396)
+# Fusspunkt in der schwarzen Randzone: der Feld-Akteur-Filter muss ihn
+# verwerfen (E-7).
+ZUSCHAUER = (700, 20, 740, 90)
+
+
+def _frame():
+    """Rasen mit vier Spielern in zwei Trikotfarben, Ball und Zuschauer.
+
+    Die gezeichnete Flaeche endet ein paar Pixel ueber der Box-Unterkante:
+    der Fusspunkt einer echten Detektion liegt auf dem Rasen, nicht auf
+    dem Akteur selbst. Genau das prueft der Feld-Akteur-Filter (E-7).
+    """
+    frame = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8)
+    frame[:120, :] = (20, 20, 20)  # Rand ohne Rasen (Tribuene)
+    for box, farbe in (
+        *[(b, TRIKOT_A) for b in SPIELER_A],
+        *[(b, TRIKOT_B) for b in SPIELER_B],
+        (BALL_BOX, BALL),
+        (ZUSCHAUER, (180, 180, 30)),
+    ):
+        cv2.rectangle(frame, (box[0], box[1]), (box[2], box[3] - 8), farbe, -1)
+    return frame
+
+
+def _schreibe_video(pfad, frames: int = 40, leer: bool = False):
+    writer = cv2.VideoWriter(str(pfad), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (BREITE, HOEHE))
+    if not writer.isOpened():
+        pytest.skip("Kein mp4v-Encoder verfuegbar")
+    try:
+        bild = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8) if leer else _frame()
+        for _ in range(frames):
+            writer.write(bild)
+    finally:
+        writer.release()
+
+
+def _lege_analyse_an(data_dir, frames: int = 40, video: bool = True, leer: bool = False):
+    analyse_id = vision.new_analyse_id()
+    verzeichnis = vision.analyse_dir(data_dir, analyse_id)
+    for name in vision.SUBDIRS:
+        (verzeichnis / name).mkdir(parents=True, exist_ok=True)
+    if video:
+        _schreibe_video(verzeichnis / vision.INPUT_DIRNAME / "original.mp4", frames, leer)
+    return analyse_id
+
+
+def _lege_modell_an(data_dir, kandidat, lizenz: str | None = "apache-2.0"):
+    """Minimaler lokaler Snapshot: Model-Card plus Revisions-Marke.
+
+    Der Manifest-Schreiber liest die Lizenz aus der Model-Card statt sie im
+    Code zu behaupten; genau das prueft der Lizenz-Test hier.
+    """
+    pfad = vision.modell_pfad(data_dir, kandidat.detector)
+    pfad.mkdir(parents=True, exist_ok=True)
+    (pfad / "config.json").write_text("{}", encoding="utf-8")
+    kopf = f"license: {lizenz}\n" if lizenz is not None else ""
+    (pfad / "README.md").write_text(
+        f"---\nlibrary_name: transformers\n{kopf}---\n", encoding="utf-8"
+    )
+    trees = pfad / ".cache" / "huggingface" / "trees"
+    trees.mkdir(parents=True, exist_ok=True)
+    (trees / f"{'a' * 40}.json").write_text("[]", encoding="utf-8")
+    return pfad
+
+
+class FakeDetektor:
+    """Liefert feste Boxen je Frame; ersetzt das echte 200-MB-Modell.
+
+    ``cancel_nach`` setzt die Cancel-Marke mitten im Lauf: nur so laesst
+    sich der Haltepunkt an der Batch-Grenze pruefen statt eines Abbruchs,
+    der schon vor der ersten Schleife greift (AC-3, E-10).
+    """
+
+    def __init__(self, boxen=None, cancel_nach=None, cancel_marke=None):
+        self.boxen = boxen
+        self.aufrufe = 0
+        self.cancel_nach = cancel_nach
+        self.cancel_marke = cancel_marke
+
+    def detektiere(self, frames):
+        self.aufrufe += len(frames)
+        if self.cancel_nach is not None and self.aufrufe >= self.cancel_nach:
+            self.cancel_marke.parent.mkdir(parents=True, exist_ok=True)
+            self.cancel_marke.write_text("", encoding="utf-8")
+        if self.boxen is not None:
+            return [list(self.boxen) for _ in frames]
+        gefunden = [(*b, 0.9, tracking.KLASSE_SPIELER) for b in SPIELER_A + SPIELER_B]
+        gefunden.append((*BALL_BOX, 0.8, tracking.KLASSE_BALL))
+        gefunden.append((*ZUSCHAUER, 0.85, tracking.KLASSE_SPIELER))
+        return [list(gefunden) for _ in frames]
+
+
+@pytest.fixture
+def fake_detektor(monkeypatch):
+    detektor = FakeDetektor()
+    monkeypatch.setattr(tracking, "_lade_detektor", lambda *a, **k: detektor)
+    return detektor
+
+
+def _status(data_dir, job_id):
+    return read_status(job_dir(data_dir, job_id))
+
+
+def _lauf(data_dir, analyse_id) -> dict:
+    pfad = (
+        vision.analyse_dir(data_dir, analyse_id)
+        / vision.TRACKS_DIRNAME
+        / vision.LAUF_FILENAME
+    )
+    return json.loads(pfad.read_text(encoding="utf-8"))
+
+
+def _manifest(data_dir, analyse_id) -> dict:
+    pfad = vision.analyse_dir(data_dir, analyse_id) / vision.MANIFEST_FILENAME
+    return json.loads(pfad.read_text(encoding="utf-8"))
+
+
+def _tracks(data_dir, analyse_id):
+    pfad = (
+        vision.analyse_dir(data_dir, analyse_id)
+        / vision.TRACKS_DIRNAME
+        / vision.TRACKS_FILENAME
+    )
+    return pl.read_parquet(pfad)
+
+
+def _lauf_starten(data_dir, analyse_id, job_id, config=None, kandidat="a"):
+    config = config or vision_config()
+    _lege_modell_an(data_dir, config.auswahl_gate.kandidat(kandidat))
+    return tracking.run_tracking(
+        data_dir,
+        JOBS_CONFIG,
+        config,
+        job_id=job_id,
+        analyse_id=analyse_id,
+        kandidat=kandidat,
+    )
+
+
+def test_vollstaendiger_lauf_schreibt_alle_artefakte(tmp_path, fake_detektor):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260720T101500Z_a1b2c3"
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 0
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_SUCCEEDED
+    assert status.phase == "abgeschlossen"
+
+    tracks = _tracks(data_dir, analyse_id)
+    assert tracks.height > 0
+    lauf = _lauf(data_dir, analyse_id)
+    assert lauf["spieler_tracks"] >= 1
+    assert lauf["frames_verarbeitet"] == 40
+    # Der Zuschauer steht ausserhalb des Rasens und faellt raus (E-7).
+    assert lauf["detektionen_verworfen_ausserhalb_rasen"] == 40
+    assert set(lauf["dauer_je_phase_s"]) == set(tracking.PHASEN)
+
+    manifest = _manifest(data_dir, analyse_id)
+    assert manifest["schema_version"] == 1
+    assert len(manifest["modelle"]) == 2
+    assert {m["rolle"] for m in manifest["modelle"]} == {"detector", "tracker"}
+    for eintrag in manifest["modelle"]:
+        assert eintrag["lizenz"] == "Apache-2.0"
+        assert eintrag["trainingsdaten"].strip()  # nie leer (AC-1)
+        assert eintrag["quelle"].startswith("https://")
+    assert len(manifest["input"]["sha256"]) == 64
+    assert manifest["parameter"]["seed"] == 20260720
+    assert {a["pfad"] for a in manifest["artefakte"]} == {
+        "tracks/detektionen.parquet",
+        "tracks/tracks.parquet",
+        "tracks/lauf.json",
+    }
+    # Das finale detektionen.parquet traegt die gefuellte team-Spalte: die
+    # Team-Phase schreibt die gestreamte Datei mit unveraendertem Schema neu.
+    detektionen = pl.read_parquet(
+        vision.analyse_dir(data_dir, analyse_id)
+        / vision.TRACKS_DIRNAME
+        / vision.DETEKTIONEN_FILENAME
+    )
+    assert set(detektionen["team"].drop_nulls().unique()) == {"a", "b"}
+    assert detektionen.columns[:4] == ["frame", "zeit_s", "klasse", "team"]
+
+
+def test_tracks_tragen_nur_anonyme_spalten(tmp_path, fake_detektor):
+    """AC-6: Schema-Vergleich gegen die erlaubte Spaltenliste, nicht Stichprobe.
+
+    Keine player_id, keine club_id, keine Trikotnummer, kein Name.
+    """
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    assert _lauf_starten(data_dir, analyse_id, "20260720T101501Z_a1b2c3") == 0
+
+    tracks = _tracks(data_dir, analyse_id)
+    assert tuple(tracks.columns) == tracking.TRACKS_SPALTEN
+    verboten = ("player", "club", "spieler_id", "trikot", "name")
+    assert not [s for s in tracks.columns if any(v in s.lower() for v in verboten)]
+    assert tracks["track_id"].dtype == pl.Int64
+    assert tracks["team"].drop_nulls().is_in(["a", "b"]).all()
+    # Zwei Trikotfarben im Bild muessen als zwei Teams ankommen, sonst
+    # bricht E-6 still und alles landet in einem Cluster.
+    spieler = tracks.filter(pl.col("klasse") == tracking.KLASSE_SPIELER)
+    assert set(spieler["team"].drop_nulls().unique()) == {"a", "b"}
+    # Der Ball traegt nie ein Team: er hat keine Trikotfarbe (AR-11).
+    assert tracks.filter(pl.col("klasse") == tracking.KLASSE_BALL)["team"].null_count() == (
+        tracks.filter(pl.col("klasse") == tracking.KLASSE_BALL).height
+    )
+    # Track-IDs sind ueber beide Klassen hinweg eindeutig.
+    je_klasse = tracks.group_by("track_id").agg(pl.col("klasse").n_unique().alias("n"))
+    assert je_klasse["n"].max() == 1
+
+
+def test_manifest_eintrag_ohne_lizenz_bricht_den_lauf(tmp_path, fake_detektor):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    config = vision_config()
+    _lege_modell_an(data_dir, config.auswahl_gate.kandidat("a"), lizenz=None)
+    job_id = "20260720T101502Z_a1b2c3"
+
+    assert (
+        tracking.run_tracking(
+            data_dir, JOBS_CONFIG, config, job_id=job_id, analyse_id=analyse_id, kandidat="a"
+        )
+        == 1
+    )
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "ohne Lizenz-Referenz" in status.message
+    analyse = vision.analyse_dir(data_dir, analyse_id)
+    assert not (analyse / vision.MANIFEST_FILENAME).exists()
+    # Der Fehlschlag kam NACH den geschriebenen Parquets: auch failed darf
+    # keine vollstaendig aussehenden Teil-Artefakte liegen lassen (E-10).
+    assert list((analyse / vision.TRACKS_DIRNAME).iterdir()) == []
+
+
+def test_verbotene_lizenz_bricht_mit_grund(tmp_path, fake_detektor):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    config = vision_config()
+    _lege_modell_an(data_dir, config.auswahl_gate.kandidat("a"), lizenz="AGPL-3.0-only")
+    job_id = "20260720T101503Z_a1b2c3"
+
+    assert (
+        tracking.run_tracking(
+            data_dir, JOBS_CONFIG, config, job_id=job_id, analyse_id=analyse_id, kandidat="a"
+        )
+        == 1
+    )
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "AGPL-3.0-only" in status.message
+    assert "Netzwerk-Copyleft" in status.message  # der hinterlegte Grund
+    assert not (vision.analyse_dir(data_dir, analyse_id) / vision.MANIFEST_FILENAME).exists()
+
+
+def test_abbruch_verwirft_teil_artefakte(tmp_path, monkeypatch):
+    """AC-3, E-10: Haltepunkt an der Batch-Grenze, nicht erst am Phasenende."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, frames=120)
+    job_id = "20260720T101504Z_a1b2c3"
+    # Die Marke faellt erst waehrend der Objekterkennung. Ein Abbruch, der
+    # schon vor der Schleife greift, wuerde nichts ueber die Haltepunkte
+    # INNERHALB der Phase beweisen.
+    detektor = FakeDetektor(cancel_nach=32, cancel_marke=job_dir(data_dir, job_id) / CANCEL_FILENAME)
+    monkeypatch.setattr(tracking, "_lade_detektor", lambda *a, **k: detektor)
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_CANCELLED
+    assert "erhalten" in status.message
+    # Abgebrochen weit vor dem Ende der 120 Frames, nicht erst am Phasenende.
+    assert detektor.aufrufe < 120
+
+    analyse = vision.analyse_dir(data_dir, analyse_id)
+    assert list((analyse / vision.TRACKS_DIRNAME).iterdir()) == []
+    assert (analyse / vision.INPUT_DIRNAME / "original.mp4").is_file()
+    assert (analyse / vision.PREFLIGHT_DIRNAME).is_dir()
+    assert not (analyse / vision.MANIFEST_FILENAME).exists()
+
+
+def test_abbruch_greift_schon_im_input_hash(tmp_path, fake_detektor):
+    """AC-3: auch die Hash-Phase hat Haltepunkte, nicht erst die Objekterkennung.
+
+    Die Cancel-Marke liegt schon vor dem Start: der erste Haltepunkt
+    ueberhaupt ist der Block-Loop von ``_input_hash``. Greift er nicht,
+    liefe der Lauf bis zur Objekterkennung weiter und der Phasenname in
+    der Meldung waere ein anderer.
+    """
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260720T101509Z_a1b2c3"
+    marke = job_dir(data_dir, job_id) / CANCEL_FILENAME
+    marke.parent.mkdir(parents=True, exist_ok=True)
+    marke.write_text("", encoding="utf-8")
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_CANCELLED
+    assert "input-hash" in status.message
+    # Der Detektor wurde nie gerufen: der Abbruch kam vor der Objekterkennung.
+    assert fake_detektor.aufrufe == 0
+
+
+def test_lauf_ohne_ball_detektionen_gelingt(tmp_path, monkeypatch):
+    """Leere Tracker-Updates mit dem ECHTEN Tracker: der Ball fehlt in
+    jedem Frame, die Ball-Phase updatet trotzdem jeden verarbeiteten Frame
+    (Zeitbasis = frame_rate) und der Lauf endet succeeded."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    boxen = [(*b, 0.9, tracking.KLASSE_SPIELER) for b in SPIELER_A + SPIELER_B]
+    monkeypatch.setattr(
+        tracking, "_lade_detektor", lambda *a, **k: FakeDetektor(boxen=boxen)
+    )
+    job_id = "20260720T101510Z_a1b2c3"
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 0
+    lauf = _lauf(data_dir, analyse_id)
+    assert lauf["ball_tracks"] == 0
+    assert lauf["spieler_tracks"] >= 1
+
+
+def test_ohne_spieler_detektion_faellt_der_lauf_durch(tmp_path, monkeypatch):
+    """AC-4 nennt genau diesen Fall woertlich als Beispiel."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    monkeypatch.setattr(
+        tracking, "_lade_detektor", lambda *a, **k: FakeDetektor(boxen=[])
+    )
+    job_id = "20260720T101505Z_a1b2c3"
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "keine einzige Spieler-Detektion" in status.message
+    assert not (vision.analyse_dir(data_dir, analyse_id) / vision.MANIFEST_FILENAME).exists()
+
+
+def test_unlesbares_video_faellt_mit_deutschem_grund_durch(tmp_path, fake_detektor):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, video=False)
+    pfad = vision.analyse_dir(data_dir, analyse_id) / vision.INPUT_DIRNAME / "original.mp4"
+    pfad.write_bytes(b"kein video")
+    job_id = "20260720T101506Z_a1b2c3"
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "lässt sich nicht öffnen" in status.message
+
+
+def test_fehlende_gewichte_nennen_das_holen_kommando(tmp_path):
+    """E-5: der Job laedt nie still nach, er sagt was zu tun ist."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260720T101507Z_a1b2c3"
+
+    assert (
+        tracking.run_tracking(
+            data_dir,
+            JOBS_CONFIG,
+            vision_config(),
+            job_id=job_id,
+            analyse_id=analyse_id,
+            kandidat="a",
+        )
+        == 1
+    )
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "cv-modelle-holen" in status.message
+    assert "data/models/" in status.message
+
+
+def test_unbekannter_kandidat_ist_ein_aufruf_fehler(tmp_path, fake_detektor):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    assert (
+        tracking.run_tracking(
+            data_dir,
+            JOBS_CONFIG,
+            vision_config(),
+            job_id="20260720T101508Z_a1b2c3",
+            analyse_id=analyse_id,
+            kandidat="z",
+        )
+        == 2
+    )
+
+
+def test_gleicher_seed_liefert_byte_identische_tracks(tmp_path, monkeypatch):
+    """NFR-4: derselbe Lauf zweimal ergibt dieselbe Datei."""
+    hashes = []
+    for lauf in range(2):
+        data_dir = tmp_path / f"data{lauf}"
+        analyse_id = _lege_analyse_an(data_dir)
+        monkeypatch.setattr(tracking, "_lade_detektor", lambda *a, **k: FakeDetektor())
+        job_id = f"20260720T10150{lauf}Z_bbbbbb"
+        assert _lauf_starten(data_dir, analyse_id, job_id) == 0
+        pfad = (
+            vision.analyse_dir(data_dir, analyse_id)
+            / vision.TRACKS_DIRNAME
+            / vision.TRACKS_FILENAME
+        )
+        hashes.append(hashlib.sha256(pfad.read_bytes()).hexdigest())
+    assert hashes[0] == hashes[1]
+
+
+def test_heartbeat_steht_vor_den_schweren_importen(tmp_path, monkeypatch):
+    """Regression: ``runner.start()`` muss VOR ``import cv2/torch`` stehen.
+
+    Die Importe kosten vom Repo unter /mnt/c bis zu 100 Sekunden. Steht der
+    Heartbeat dahinter, sieht die API bis dahin nur ihren eigenen Platzhalter
+    mit eingefrorenem Heartbeat, ueberlagert ihn nach orphan_after_seconds
+    (30 s) als verwaist und schreibt die Analyse-Zeile terminal auf
+    tracking_fehlgeschlagen, waehrend der Job in Ruhe weiterrechnet.
+    """
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260720T101500Z_bbccdd"
+    config = vision_config()
+    _lege_modell_an(data_dir, config.auswahl_gate.kandidat("a"))
+
+    echtes_import = builtins.__import__
+    beobachtet = {}
+
+    def kaputtes_import(name, *args, **kwargs):
+        if name == "supervision":
+            beobachtet["status_da"] = (job_dir(data_dir, job_id) / "status.json").exists()
+            raise ImportError("supervision fehlt (Testprobe)")
+        return echtes_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", kaputtes_import)
+    code = tracking.run_tracking(
+        data_dir, JOBS_CONFIG, config, job_id=job_id, analyse_id=analyse_id, kandidat="a"
+    )
+    monkeypatch.undo()
+
+    # Der Kern: die status.json stand schon, als der Import lief.
+    assert beobachtet["status_da"] is True
+    # Und ein Import-Fehler hinterlaesst kein eingefrorenes queued.
+    assert code == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "uv sync" in status.message
+
+
+def test_feld_akteur_filter_verwirft_fusspunkte_ausserhalb_des_rasens():
+    """E-7: der Fusspunkt muss in einer Rasen-Umgebung liegen."""
+    frame = _frame()
+    maske = tracking.rasen_maske(frame, cv2)
+    assert tracking._auf_rasen(maske, 120.0, 400.0, 12, np) is True
+    assert tracking._auf_rasen(maske, 720.0, 90.0, 12, np) is False
+    # Ausserhalb des Bildes ist kein Rasen, statt eines IndexErrors.
+    assert tracking._auf_rasen(maske, -50.0, -50.0, 12, np) is False
+
+
+def test_torso_ohne_messbare_farbe_ist_none_statt_null():
+    """AR-11: nur Rasen im Torso heisst unbekannt, nicht Lab (0, 0)."""
+    frame = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8)
+    maske = tracking.rasen_maske(frame, cv2)
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    assert tracking._torso_farbe(lab, maske, (100, 300, 140, 400), np) == (None, None)
+
+
+def _tracke_detektionen(frames: list[int], klasse: str, x_werte: list[float]):
+    """Minimaler Detektions-DataFrame fuer die _tracke-Unit-Tests."""
+    return pl.DataFrame(
+        {
+            "frame": frames,
+            "klasse": [klasse] * len(frames),
+            "bbox_x": x_werte,
+            "bbox_y": [0.0] * len(frames),
+            "bbox_w": [10.0] * len(frames),
+            "bbox_h": [10.0] * len(frames),
+            "konfidenz": [0.9] * len(frames),
+        }
+    )
+
+
+def test_tracke_vergibt_jede_detektion_nur_einmal():
+    """Die Rueck-Zuordnung Tracker-Box zu Detektion ist eins-zu-eins.
+
+    Beide Tracker-Ausgaben liegen naeher an der ZWEITEN Detektion: eine
+    Nearest-Zuordnung ohne 1:1-Garantie traefe zweimal dieselbe, die
+    spaetere ueberschriebe die fruehere still und die erste Detektion
+    bliebe ohne track_id.
+    """
+    detektionen = _tracke_detektionen([0, 0], tracking.KLASSE_SPIELER, [0.0, 6.0])
+
+    class EinFrameTracker:
+        def update(self, eingabe):
+            return sv.Detections(
+                xyxy=np.array([[5.0, 0.0, 15.0, 10.0], [6.5, 0.0, 16.5, 10.0]]),
+                tracker_id=np.array([7, 8]),
+            )
+
+    track_ids = [None, None]
+    naechste = tracking._tracke(
+        detektionen, track_ids, tracking.KLASSE_SPIELER, EinFrameTracker(), [0], np, sv, 0
+    )
+    # Greedy nach Distanz: ID 8 (0.5 Pixel) zur zweiten, ID 7 dann zur ersten.
+    assert track_ids == [7, 8]
+    assert naechste == 9
+
+
+def test_tracke_updatet_jeden_verarbeiteten_frame():
+    """Frames ohne Detektionen der Klasse loesen ein LEERES Update aus.
+
+    Der Tracker ist mit ``frame_rate`` instanziert; sein lost-Buffer altert
+    nur mit der echten Zeitbasis, wenn auch detektionsfreie Frames ein
+    Update bekommen.
+    """
+    detektionen = _tracke_detektionen([0, 2], tracking.KLASSE_BALL, [0.0, 0.0])
+
+    class ZaehlTracker:
+        def __init__(self):
+            self.laengen = []
+
+        def update(self, eingabe):
+            self.laengen.append(len(eingabe))
+            return sv.Detections.empty()
+
+    zaehler = ZaehlTracker()
+    tracking._tracke(
+        detektionen, [None, None], tracking.KLASSE_BALL, zaehler, [0, 1, 2], np, sv, 0
+    )
+    assert zaehler.laengen == [1, 0, 1]

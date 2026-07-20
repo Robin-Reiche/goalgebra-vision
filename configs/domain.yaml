@@ -534,10 +534,20 @@ vision:
     # Ball ist ausgewiesene Kennzahl OHNE Muss-Schwelle: die Qualitaet fangen
     # die 8.3B-Gates plus die "eingeschraenkt belastbar"-Degradation ab.
     kandidaten:
-      - detector: rtdetr-l   # Apache-2.0
-        tracker: bytetrack   # MIT
-      - detector: yolo11m    # AGPL-3.0, Dokumentationspflicht
-        tracker: botsort     # boxmot, AGPL-3.0
+      # Korrektur 2026-07-20 (Story 8.2, E-1): die vorherige Liste nannte
+      # "rtdetr-l  # Apache-2.0". Falsch: rtdetr-l.pt ist eine Ultralytics-
+      # Gewichtsdatei und damit AGPL-3.0, Apache-2.0 gilt nur der Architektur
+      # RT-DETR (Baidu). Beide vorherigen Kandidaten waren AGPL, das Gate
+      # haette null lizenzzulaessige Kombinationen gehabt (AC-1, NFR-7).
+      # Die Muss-Schwellen darunter sind unveraendert.
+      - name: a
+        detector: PekingU/rtdetr_v2_r50vd    # Apache-2.0, via transformers
+        detector_klasse: RTDetrV2ForObjectDetection
+        tracker: bytetrack                   # Apache-2.0, via trackers
+      - name: b
+        detector: ustc-community/dfine-medium-coco   # Apache-2.0, via transformers
+        detector_klasse: DFineForObjectDetection
+        tracker: ocsort                      # Apache-2.0, via trackers
     muss_schwellen:
       detection_precision: 0.90
       detection_recall: 0.85
@@ -559,6 +569,14 @@ vision:
                                     # zaehlen nicht mit
     homographie_reprojektionsfehler_max_meter: 5.0
     ffprobe_timeout_s: 60
+  tracking:
+    seed: 20260720                  # Determinismus-Vertrag (E-9, NFR-4)
+    batch_frames: 16                # Frame-Batch und zugleich Abbruch-Haltepunkt (E-10)
+    frame_schritt: 1                # 1 = jeder Frame; >1 verduennt bewusst
+    detektion_min_konfidenz: 0.50
+    team_stichprobe_detektionen: 2000   # Detektionen fuer den k-Means-Fit (E-6)
+    team_max_abstand_lab: 30.0         # darueber ist das Team null, nicht der naechstbeste Cluster
+    rasen_pruef_radius_px: 12          # Umgebung des Fusspunkts fuer den Feld-Akteur-Filter (E-7)
   qualitaet:
     reprojektionsfehler_max_meter: 2.0
     track_abdeckung_min: 0.85   # darunter Kennzeichnung als degradiert (Story 8.5)

@@ -90,13 +90,26 @@ def _landmarken() -> list[tuple[float, float]]:
 
 # --- Bildverarbeitung (cv2/numpy erst im Aufruf importiert) -----------------
 
+# Gruenbereich grosszuegig: Kunstrasen, Flutlicht und Tagesaufnahmen
+# unterscheiden sich stark im Farbton.
+RASEN_HSV_UNTEN = (25, 40, 40)
+RASEN_HSV_OBEN = (95, 255, 255)
+
+
+def rasen_maske(frame, cv2):
+    """Binaere Rasen-Maske eines BGR-Frames (255 = Rasen).
+
+    Eine Quelle fuer beide Nutzer: der Preflight maskiert damit die
+    Kantensuche, der Tracking-Job filtert damit Feld-Akteure und verwirft
+    Rasenpixel aus dem Torso-Ausschnitt (Story 8.2, E-6/E-7).
+    """
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    return cv2.inRange(hsv, RASEN_HSV_UNTEN, RASEN_HSV_OBEN)
+
 
 def _linien_segmente(frame, cv2, np) -> list[tuple[float, float, float, float]]:
     """Linien-Segmente auf der Rasenflaeche, nahezu kollineare zusammengefasst."""
-    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-    # Gruenbereich grosszuegig: Kunstrasen, Flutlicht und Tagesaufnahmen
-    # unterscheiden sich stark im Farbton.
-    rasen = cv2.inRange(hsv, (25, 40, 40), (95, 255, 255))
+    rasen = rasen_maske(frame, cv2)
     rasen = cv2.dilate(rasen, np.ones((9, 9), np.uint8), iterations=1)
     grau = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     kanten = cv2.Canny(cv2.GaussianBlur(grau, (5, 5), 0), 50, 150)

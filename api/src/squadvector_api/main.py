@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -2900,6 +2901,10 @@ _JOBS_LIST_LIMIT = 20
 # des Job-Prozesses kommen vom Repo unter /mnt/c (9p-Dateisystem) und
 # brauchen im Kaltstart zweistellige Sekunden.
 _JOB_START_TIMEOUT_S = 20.0
+# Job-Typen je Lock-Domaene (AD-6): je Domaene laeuft hoechstens ein Job,
+# aber Vision blockiert keinen Forecast-Refresh und taucht auch nicht in
+# der Forecast-Job-Historie auf.
+_VISION_JOB_TYPES = frozenset({"cv-preflight"})
 
 
 def _jobs_data_dir():
@@ -3055,14 +3060,27 @@ def _validated_source(raw: str | None) -> str | None:
     return source
 
 
-def _active_job_id(data_dir, config: core_jobs.JobsConfig) -> str | None:
-    """Juengster nicht-terminaler, nicht-verwaister Job (Kaltstart-Fenster:
-    das Lock existiert erst, wenn der Job-Prozess angelaufen ist)."""
-    for job_id in core_jobs.list_job_ids(data_dir)[:_JOBS_LIST_LIMIT]:
+def _active_job_id(
+    data_dir,
+    config: core_jobs.JobsConfig,
+    *,
+    vision: bool = False,
+) -> str | None:
+    """Juengster nicht-terminaler, nicht-verwaister Job der Domaene
+    (Kaltstart-Fenster: das Lock existiert erst, wenn der Job-Prozess
+    angelaufen ist). Fremde Domaenen zaehlen nicht: ein Vision-Lauf
+    blockiert keinen Refresh (AD-6)."""
+    gesehen = 0
+    for job_id in core_jobs.list_job_ids(data_dir):
+        if gesehen >= _JOBS_LIST_LIMIT:
+            break
         try:
             status = core_jobs.read_status(core_jobs.job_dir(data_dir, job_id))
         except core_jobs.JobStatusError:
             continue
+        if (status.job_type in _VISION_JOB_TYPES) != vision:
+            continue
+        gesehen += 1
         if status.state in core_jobs.TERMINAL_STATES:
             continue
         if (
@@ -3196,12 +3214,20 @@ def get_jobs() -> JobListResponse:
     config = _jobs_config()
     _reap_spawned_jobs()
     jobs: list[JobData] = []
-    for job_id in core_jobs.list_job_ids(data_dir)[:_JOBS_LIST_LIMIT]:
+    # Nur die Snapshot-Domaene: ein laufender Eignungs-Check ist keine
+    # Aktualisierung und darf auf der Daten-Seite auch nicht so aussehen.
+    # Gefiltert wird vor dem Limit, sonst draengen Vision-Laeufe echte
+    # Refresh-Laeufe aus der Historie.
+    for job_id in core_jobs.list_job_ids(data_dir):
+        if len(jobs) >= _JOBS_LIST_LIMIT:
+            break
         try:
             status = _read_job_checked(core_jobs.job_dir(data_dir, job_id), config)
         except core_jobs.JobStatusError:
             # Unlesbare Reste (halber Schreibvorgang, kaputter Lauf) machen
             # die Liste nicht kaputt; GET /api/jobs/{id} nennt den Grund.
+            continue
+        if status.job_type in _VISION_JOB_TYPES:
             continue
         jobs.append(_job_data(status))
     return JobListResponse(data=JobListData(jobs=jobs), meta=_response_meta(state))
@@ -3435,6 +3461,17 @@ def _endung_aus_allowlist(dateiname: str | None, config: core_vision.VisionConfi
     )
 
 
+def _zu_gross_413(bytes_: int, ungefaehr: bool, config: core_vision.VisionConfig) -> HTTPException:
+    gemessen = f"mehr als {_gb_text(bytes_)}" if ungefaehr else _gb_text(bytes_)
+    return HTTPException(
+        status_code=413,
+        detail=(
+            f"Die Datei ist {gemessen} GB groß, erlaubt "
+            f"sind höchstens {_gb_text(config.max_groesse_bytes)} GB."
+        ),
+    )
+
+
 def _freier_platz_bytes(pfad) -> int:
     try:
         return shutil.disk_usage(pfad).free
@@ -3663,7 +3700,11 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
     """
     _reap_spawned_jobs()
     owner = core_jobs.probe_lock_owner(data_dir, domain=core_jobs.LOCK_DOMAIN_VISION)
-    if owner is not None:
+    # Zweite Haelfte des Single-Flight (Muster post_jobs_refresh): das Lock
+    # existiert erst, wenn der Job-Prozess angelaufen ist. Ohne die
+    # Kaltstart-Pruefung endet ein zweiter, schnell nachgeschobener Upload
+    # erst am flock als failed statt hier sauber mit 409.
+    if owner is not None or _active_job_id(data_dir, config, vision=True):
         raise HTTPException(
             status_code=409,
             detail=(
@@ -3696,6 +3737,54 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
         ) from exc
     with _spawned_jobs_lock:
         _spawned_jobs.append(proc)
+
+    # Kurz auf das erste status.json warten (Muster post_jobs_refresh): erst
+    # mit einer lesbaren Marke findet ein Abbruch etwas vor, an dem er
+    # ansetzen kann.
+    deadline = time.monotonic() + _JOB_START_TIMEOUT_S
+    while time.monotonic() < deadline:
+        try:
+            core_jobs.read_status(directory)
+            return job_id
+        except core_jobs.JobStatusError:
+            time.sleep(0.05)
+    # Timeout ohne status.json: kein Fehler, der Prozess laeuft weiter. Die
+    # API hinterlegt einen synthetischen queued-Status, sonst faende ein
+    # Loeschen im Kaltstart-Fenster keinen Status, kaeme still zurueck und
+    # raeumte die Dateien unter dem laufenden Job weg (AC-7). PID und
+    # Heartbeat sind echt, damit der Eintrag nicht sofort als verwaist gilt
+    # und der Job-Prozess ihn mit seinem eigenen Status ueberschreibt.
+    log.warning(
+        "Eignungs-Check %s: nach %.0fs noch kein status.json (Analyse %s).",
+        job_id,
+        _JOB_START_TIMEOUT_S,
+        analyse_id,
+    )
+    jetzt = core_jobs.utc_now_iso()
+    try:
+        core_jobs.write_status(
+            directory,
+            core_jobs.JobStatus(
+                job_id=job_id,
+                job_type="cv-preflight",
+                state=core_jobs.STATE_QUEUED,
+                phase="wartet",
+                pid=proc.pid,
+                heartbeat_utc=jetzt,
+                started_at_utc=jetzt,
+                finished_at_utc=None,
+                message=(
+                    "Start dauert laenger, Status folgt: der Prozess laeuft weiter "
+                    "und meldet sich, sobald er seinen Status schreibt."
+                ),
+                cancel_requested=False,
+                sources=[],
+            ),
+        )
+    except OSError as exc:
+        # Der Status-Kanal gehoert dem Job-Prozess: schlaegt das Schreiben
+        # fehl, bleibt es beim Verhalten von vorher.
+        log.warning("Eignungs-Check %s: Platzhalter-Status nicht schreibbar: %s", job_id, exc)
     return job_id
 
 
@@ -3705,7 +3794,7 @@ def _starte_preflight(data_dir, config, analyse_id: str) -> str:
     summary="Video hochladen und Pre-Flight-Eignungs-Check starten",
     responses=_PROBLEM_RESPONSES,
 )
-def post_vision_analyse(datei: UploadFile) -> VisionAnalyseResponse:
+def post_vision_analyse(request: Request, datei: UploadFile) -> VisionAnalyseResponse:
     state = snapshot.get_state()
     data_dir = _jobs_data_dir()
     jobs_config = _jobs_config()
@@ -3714,8 +3803,22 @@ def post_vision_analyse(datei: UploadFile) -> VisionAnalyseResponse:
     # 1. Endung gegen die Allowlist — bevor ein einziges Byte geschrieben wird.
     endung = _endung_aus_allowlist(datei.filename, config)
 
-    # 2. Plattenplatz: nach dem Upload muss noch Luft bleiben (E-6).
-    if _freier_platz_bytes(data_dir) < config.max_groesse_bytes + _VISION_RESERVE_BYTES:
+    # 2. Angekuendigte Groesse: sie deckt den ganzen Multipart-Body ab und
+    # liegt damit knapp ueber der Datei. Erst jenseits eines Chunks Spielraum
+    # ablehnen, sonst kippt eine Datei exakt an der Grenze am Rahmen-Overhead.
+    angekuendigt = request.headers.get("content-length")
+    if angekuendigt and angekuendigt.isdigit():
+        laenge = int(angekuendigt)
+        if laenge > config.max_groesse_bytes + _VISION_CHUNK_BYTES:
+            raise _zu_gross_413(laenge, False, config)
+
+    # 3. Plattenplatz: nach dem Upload muss noch Luft bleiben (E-6). Auch im
+    # Temp-Verzeichnis, denn dorthin spoolt Starlette den Datei-Teil und das
+    # kann ein anderer Mount als data_dir sein.
+    if (
+        min(_freier_platz_bytes(data_dir), _freier_platz_bytes(tempfile.gettempdir()))
+        < config.max_groesse_bytes + _VISION_RESERVE_BYTES
+    ):
         raise HTTPException(
             status_code=507,
             detail="Auf dem Datenträger ist zu wenig Platz für einen Upload dieser Größe.",
@@ -3730,8 +3833,15 @@ def post_vision_analyse(datei: UploadFile) -> VisionAnalyseResponse:
         # manifest.json entsteht leer: Modelle, Lizenzen und Input-Hash
         # traegt Story 8.2 nach (AD-13).
         (verzeichnis / core_vision.MANIFEST_FILENAME).write_text("{}\n", encoding="utf-8")
-        # 3. Streamen mit laufendem Byte-Zaehler: eine 40-GB-Datei darf bei
-        # 8 GB Limit nie vollstaendig auf Platte landen (E-4).
+        # 4. Streamen mit laufendem Byte-Zaehler: der 413 haelt eine zu grosse
+        # Datei aus dem Analyse-Verzeichnis heraus. Frueher abbrechen kann er
+        # nicht: Starlette hat den Multipart-Teil zu diesem Zeitpunkt schon
+        # vollstaendig ins Temp-Verzeichnis gespoolt (spool_max_size 1 MiB).
+        # Die Content-Length-Pruefung oben faengt normale Clients ab, ein
+        # Client ohne oder mit gelogener Angabe spoolt weiterhin voll. Ein
+        # echter Frueh-Abbruch braeuchte einen eigenen Multipart-Parser auf
+        # request.stream(), lohnt sich erst, wenn das Temp-Verzeichnis in der
+        # Praxis volllaeuft.
         geschrieben = 0
         with open(ziel, "wb") as ausgabe:
             while True:
@@ -3751,23 +3861,14 @@ def post_vision_analyse(datei: UploadFile) -> VisionAnalyseResponse:
                 ausgabe.write(block)
     except _VideoZuGross as exc:
         _entferne_verzeichnis(verzeichnis)
-        gemessen = (
-            f"mehr als {_gb_text(exc.bytes_)}" if exc.ungefaehr else _gb_text(exc.bytes_)
-        )
-        raise HTTPException(
-            status_code=413,
-            detail=(
-                f"Die Datei ist {gemessen} GB groß, erlaubt "
-                f"sind höchstens {_gb_text(config.max_groesse_bytes)} GB."
-            ),
-        ) from None
+        raise _zu_gross_413(exc.bytes_, exc.ungefaehr, config) from None
     except OSError as exc:
         _entferne_verzeichnis(verzeichnis)
         raise HTTPException(
             status_code=500, detail=f"Das Video lässt sich nicht speichern: {exc}"
         ) from exc
 
-    # 4. Format und Laenge messen (ffprobe, kein OpenCV im Serving-Prozess).
+    # 5. Format und Laenge messen (ffprobe, kein OpenCV im Serving-Prozess).
     try:
         container, dauer_s = _ffprobe_format_und_dauer(ziel, config)
     except FfprobeFehler as exc:
@@ -3793,7 +3894,7 @@ def post_vision_analyse(datei: UploadFile) -> VisionAnalyseResponse:
             f"höchstens {_minuten_text(config.max_laenge_minuten)} Minuten."
         )
 
-    # 5. Erst jetzt entsteht die Zeile — davor gibt es weder Eintrag noch Job
+    # 6. Erst jetzt entsteht die Zeile, davor gibt es weder Eintrag noch Job
     # (AC-2). Die Zeile entsteht vor dem Job-Start (AR-7, E-7).
     store = _vision_store()
     try:
@@ -3891,6 +3992,8 @@ def get_vision_analyse(analyse_id: str) -> VisionAnalyseResponse:
     try:
         analyse = _analyse_oder_404(store, analyse_id)
         analyse, phase = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
+    except UserStoreError as exc:
+        raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
     finally:
         store.close()
     return VisionAnalyseResponse(

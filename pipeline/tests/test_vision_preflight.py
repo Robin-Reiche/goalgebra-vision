@@ -22,7 +22,12 @@ from squadvector_core.jobs import (  # noqa: E402
     job_dir,
     read_status,
 )
-from squadvector_pipeline.vision.preflight import run_preflight  # noqa: E402
+from squadvector_pipeline.vision.preflight import (  # noqa: E402
+    _homographie_erklaerung,
+    _homographie_probe,
+    _stichproben_positionen,
+    run_preflight,
+)
 
 JOBS_CONFIG = JobsConfig(heartbeat_seconds=0.5, orphan_after_seconds=30.0, keep_last=10)
 
@@ -89,13 +94,13 @@ def _schreibe_video(pfad, mit_linien: bool, frames: int = 30):
         writer.release()
 
 
-def _lege_analyse_an(data_dir, mit_linien=True, video=True):
+def _lege_analyse_an(data_dir, mit_linien=True, video=True, frames=30):
     analyse_id = vision.new_analyse_id()
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
     for name in vision.SUBDIRS:
         (verzeichnis / name).mkdir(parents=True, exist_ok=True)
     if video:
-        _schreibe_video(verzeichnis / vision.INPUT_DIRNAME / "original.mp4", mit_linien)
+        _schreibe_video(verzeichnis / vision.INPUT_DIRNAME / "original.mp4", mit_linien, frames)
     return analyse_id
 
 
@@ -138,6 +143,60 @@ def test_rasen_ohne_linien_ist_ungeeignet(tmp_path):
     assert linien["gemessen"] == 0
     assert linien["schwelle"] == 4
     assert "Feldkalibrierung" in linien["erklaerung"]
+
+
+def test_vier_schnittpunkte_erfuellen_die_homographie_nicht():
+    """Die vier aeussersten Punkte sind die Anker: sie bilden per Konstruktion
+    exakt auf die Feldecken ab. Zaehlten sie mit, waere jedes Rechteck aus vier
+    Punkten automatisch bestanden und das Kriterium koennte nie reissen."""
+    rechteck = [(0.0, 0.0), (900.0, 0.0), (900.0, 600.0), (0.0, 600.0)]
+    treffer, fehler, kandidaten = _homographie_probe(rechteck, vision_config(), cv2, np)
+    # kandidaten None: nach dem Ankerausschluss blieb kein Punkt zum Messen
+    # uebrig, null heisst unbekannt, nie 0 (AR-11).
+    assert (treffer, fehler, kandidaten) == (0, None, None)
+
+
+def test_stichproben_positionen_sind_duplikatfrei():
+    """Bei kurzen Videos fallen mehrere Positionen auf denselben Frame. Ohne
+    Deduplizierung zaehlte ein einziger Frame mehrfach in
+    min_frames_mit_feldlinien."""
+    positionen = _stichproben_positionen(6, 12)
+    assert positionen == sorted(set(positionen))
+    assert len(positionen) < 12
+
+
+def test_zu_kurzes_video_faellt_durch_statt_die_schwelle_zu_senken(tmp_path):
+    """Ein Video mit zu wenigen verschiedenen Stichproben-Frames ist nicht
+    bewertbar. Die Schwelle bleibt stehen, sonst traegt ein einziger
+    linienreicher Frame das ganze Kriterium."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, mit_linien=True, frames=3)
+    job_id = "20260719T221536Z_a1b2c3"
+    assert (
+        run_preflight(data_dir, JOBS_CONFIG, vision_config(), job_id=job_id, analyse_id=analyse_id)
+        == 0
+    )
+    befund = _befund(data_dir, analyse_id)
+    linien = next(k for k in befund["kriterien"] if k["name"] == "feldlinien")
+    assert linien["schwelle"] == 4
+    assert linien["erfuellt"] is False
+    assert befund["geeignet"] is False
+    assert "verschiedene Stichproben-Frames" in linien["erklaerung"]
+
+
+def test_nicht_bewertbare_homographie_meldet_gemessen_null():
+    """AR-11: wo gar nichts gemessen wurde, ist der Wert null, nie 0."""
+    treffer, fehler, kandidaten = _homographie_probe(
+        [(0.0, 0.0), (900.0, 0.0), (450.0, 600.0)], vision_config(), cv2, np
+    )
+    assert (treffer, fehler, kandidaten) == (0, None, None)
+    assert "nicht bewertbar" in _homographie_erklaerung(0, None, None, vision_config())
+
+
+def test_erklaerungstexte_nutzen_deutsches_dezimalkomma():
+    text = _homographie_erklaerung(0, None, 7, vision_config())
+    assert "5,0 m" in text
+    assert "5.0" not in text
 
 
 def test_unlesbare_datei_endet_als_failed_mit_deutschem_grund(tmp_path):

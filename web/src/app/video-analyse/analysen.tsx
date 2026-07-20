@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Skeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,6 +74,11 @@ function formatDauer(sekunden: number): string {
   return `${Math.round(sekunden / 60).toLocaleString("de-DE")} Min Video`;
 }
 
+/** Rohzahl aus dem Befund, deutsche Formatierung nur hier im Frontend (AD-7). */
+function formatMesswert(wert: number | null): string | null {
+  return wert === null ? null : wert.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+}
+
 function formatDatum(iso: string): string {
   const datum = new Date(iso);
   return Number.isNaN(datum.getTime())
@@ -90,7 +96,7 @@ function StatusTag({ zustand }: { zustand: VisionZustand }) {
   return (
     <span
       className={cn(
-        "inline-block rounded-xs border border-hairline-strong px-s2 font-mono text-[10px] uppercase",
+        "inline-block rounded-xs border border-hairline-strong px-s2 num text-label-micro uppercase",
         ZUSTAND_CLASSES[zustand]
       )}
     >
@@ -119,14 +125,32 @@ function BefundZeilen({ analyse }: { analyse: VisionAnalyseData }) {
             /* Richtungsneutral: bei den Feldlinien ist die Schwelle ein
                Minimum, beim Reprojektionsfehler ein Maximum. Der Befund
                führt die Richtung nicht mit, "12 von 8" wäre falsch. */
-            <p className="font-mono text-text-muted">
-              gemessen {kriterium.gemessen} · Schwelle {kriterium.schwelle} ·{" "}
-              {kriterium.einheit}
+            <p className="num text-text-muted">
+              gemessen {formatMesswert(kriterium.gemessen)} · Schwelle{" "}
+              {formatMesswert(kriterium.schwelle)} · {kriterium.einheit}
             </p>
           )}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Skeleton in Ziel-Geometrie der Analysen-Zeilen, damit der Wechsel zu
+ * echten Daten ohne Layout-Sprung passiert (UX-DR14). */
+function AnalysenSkeleton() {
+  return (
+    <div>
+      <p role="status" className="sr-only">
+        Analysen werden geladen …
+      </p>
+      {[0, 1, 2].map((zeile) => (
+        <div key={zeile} className="border-b border-hairline px-pad-panel py-s3 last:border-b-0">
+          <Skeleton className="h-[20px] w-2/3" />
+          <Skeleton className="mt-s1 h-[14px] w-1/2" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -150,7 +174,7 @@ function AnalyseZeile({
       <div className="flex flex-wrap items-start gap-s3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-body">{analyse.dateiname}</p>
-          <p className="mt-s1 text-meta text-text-muted">
+          <p className="num mt-s1 text-meta text-text-muted">
             {formatDatum(analyse.angelegt_utc)} · {formatDauer(analyse.dauer_s)} ·{" "}
             {formatGroesse(analyse.groesse_bytes)}
           </p>
@@ -228,14 +252,14 @@ function UploadPanel({
     <section className="rounded-lg border border-hairline">
       <header className="flex items-center gap-s3 border-b border-hairline px-pad-panel py-s3">
         <h2 className="text-heading-panel">Video hochladen</h2>
-        <span className="rounded-xs border border-hairline-strong px-s2 font-mono text-[10px] uppercase text-exp-text">
+        <span className="rounded-xs border border-hairline-strong px-s2 num text-label-micro uppercase text-exp-text">
           Experimentell
         </span>
       </header>
       <div className="px-pad-panel py-s4">
         <div className="flex flex-col items-center gap-s3 rounded-[7px] border border-dashed border-hairline-strong bg-surface-1 px-pad-panel py-s6 text-center">
           <p className="text-body">Videodatei auswählen</p>
-          <p className="font-mono text-meta text-text-muted">{grenzen}</p>
+          <p className="num text-meta text-text-muted">{grenzen}</p>
           {/* Echtes input[type=file] mit sichtbarem Label: tastaturbedienbar,
               Drag-and-drop wäre nur eine Zugabe, nie der einzige Weg (UX-DR16). */}
           <label className="sr-only" htmlFor="video-datei">
@@ -349,6 +373,7 @@ export function VideoAnalysen() {
 
   const confirmMutation = useMutation({
     mutationFn: confirmAnalyse,
+    onMutate: () => setAktionsFehler(null),
     onSuccess: () => {
       invalidate();
       announce("Warnung bestätigt, der Voll-Lauf bleibt manuell zu starten.");
@@ -362,6 +387,7 @@ export function VideoAnalysen() {
 
   const restartMutation = useMutation({
     mutationFn: restartPreflight,
+    onMutate: () => setAktionsFehler(null),
     onSuccess: () => {
       invalidate();
       announce("Eignungs-Check neu gestartet.");
@@ -375,6 +401,7 @@ export function VideoAnalysen() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteAnalyse,
+    onMutate: () => setAktionsFehler(null),
     onSuccess: () => {
       invalidate();
       setLoeschKandidat(null);
@@ -412,18 +439,24 @@ export function VideoAnalysen() {
         <section className="rounded-lg border border-hairline">
           <header className="flex items-center gap-s3 border-b border-hairline px-pad-panel py-s3">
             <h2 className="text-heading-panel">Bisherige Analysen</h2>
-            <span className="text-meta text-text-muted">
+            <span className="num text-meta text-text-muted">
               {analysen.length === 1 ? "1 Lauf" : `${analysen.length} Läufe`}
             </span>
           </header>
           {query.isPending ? (
-            <p className="px-pad-panel py-s5 text-meta text-text-muted">
-              Analysen werden geladen …
-            </p>
-          ) : query.isError ? (
-            <p className="px-pad-panel py-s5 text-meta text-r-bad-text">
-              {fehlerText(query.error)}
-            </p>
+            <AnalysenSkeleton />
+          ) : query.isError && analysen.length === 0 ? (
+            <div className="px-pad-panel py-s5">
+              <p className="text-meta text-r-bad-text">{fehlerText(query.error)}</p>
+              <Button
+                className="mt-s2"
+                size="sm"
+                variant="outline"
+                onClick={() => void query.refetch()}
+              >
+                Erneut laden
+              </Button>
+            </div>
           ) : analysen.length === 0 ? (
             <div className="px-pad-panel py-s4">
               <EmptyState
@@ -433,18 +466,36 @@ export function VideoAnalysen() {
               />
             </div>
           ) : (
-            <ul>
-              {analysen.map((analyse) => (
-                <AnalyseZeile
-                  key={analyse.analyse_id}
-                  analyse={analyse}
-                  aktionLaeuft={aktionLaeuft}
-                  onBestaetigen={(id) => confirmMutation.mutate(id)}
-                  onNeustart={(id) => restartMutation.mutate(id)}
-                  onLoeschen={setLoeschKandidat}
-                />
-              ))}
-            </ul>
+            <>
+              {/* Ein fehlgeschlagener Poll darf die Liste nicht löschen
+                  (Muster daten/refresh.tsx): die Daten bleiben stehen, der
+                  Fehler kommt als Banner darüber. */}
+              {query.isError ? (
+                <div className="border-b border-hairline px-pad-panel py-s3">
+                  <p className="text-meta text-r-bad-text">{fehlerText(query.error)}</p>
+                  <Button
+                    className="mt-s2"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void query.refetch()}
+                  >
+                    Erneut laden
+                  </Button>
+                </div>
+              ) : null}
+              <ul>
+                {analysen.map((analyse) => (
+                  <AnalyseZeile
+                    key={analyse.analyse_id}
+                    analyse={analyse}
+                    aktionLaeuft={aktionLaeuft}
+                    onBestaetigen={(id) => confirmMutation.mutate(id)}
+                    onNeustart={(id) => restartMutation.mutate(id)}
+                    onLoeschen={setLoeschKandidat}
+                  />
+                ))}
+              </ul>
+            </>
           )}
           {aktionsFehler ? (
             <p className="px-pad-panel pb-s3 text-meta text-r-bad-text">{aktionsFehler}</p>

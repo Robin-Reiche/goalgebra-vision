@@ -179,38 +179,54 @@ def _dedupliziere(
     return behalten
 
 
-def _ecken(punkte, np):
-    """Bild-Ecken der Punktwolke: oben-links, oben-rechts, unten-rechts, unten-links."""
+def _ecken(punkte, np) -> list[int]:
+    """Indizes der Bild-Ecken: oben-links, oben-rechts, unten-rechts, unten-links."""
     feld = np.asarray(punkte, dtype="float64")
     summe = feld[:, 0] + feld[:, 1]
     differenz = feld[:, 0] - feld[:, 1]
-    return np.asarray(
-        [
-            feld[int(np.argmin(summe))],
-            feld[int(np.argmax(differenz))],
-            feld[int(np.argmax(summe))],
-            feld[int(np.argmin(differenz))],
-        ],
-        dtype="float32",
-    )
+    return [
+        int(np.argmin(summe)),
+        int(np.argmax(differenz)),
+        int(np.argmax(summe)),
+        int(np.argmin(differenz)),
+    ]
 
 
-def _homographie_probe(punkte, config: VisionConfig, cv2, np) -> tuple[int, float | None]:
-    """Haltende Korrespondenzen und ihr mittlerer Fehler (Meter) oder (0, None).
+def _homographie_probe(
+    punkte, config: VisionConfig, cv2, np
+) -> tuple[int, float | None, int | None]:
+    """Haltende Korrespondenzen, ihr mittlerer Fehler (Meter) und die Zahl der geprueften Punkte.
 
     Die vier aeussersten Schnittpunkte werden auf die Feldecken abgebildet
     (Kamera an der Mittellinie, Vollfeld im Bild — genau die dokumentierten
     Aufnahme-Anforderungen). Jeder weitere Schnittpunkt wird projiziert und
     gegen die naechste kanonische Landmarke gemessen.
 
-    Gezaehlt werden nur die Punkte, die eine Landmarke innerhalb der
-    Toleranz treffen: Schnittpunkte verlaengerter Linien liegen oft weit
-    ausserhalb des Feldes und wuerden einen Mittelwert ueber ALLE Punkte
-    auch bei perfekter Geometrie nach oben ziehen.
+    Diese vier Ankerpunkte werden vor der Trefferzaehlung ausgeschlossen: sie
+    bilden per Konstruktion exakt auf die Feldecken ab und wuerden das
+    Kriterium sonst allein erfuellen. Gezaehlt werden nur die uebrigen
+    Punkte, die eine Landmarke innerhalb der Toleranz treffen: Schnittpunkte
+    verlaengerter Linien liegen oft weit ausserhalb des Feldes und wuerden
+    einen Mittelwert ueber ALLE Punkte auch bei perfekter Geometrie nach
+    oben ziehen.
+
+    Bleiben nach dem Ausschluss keine Punkte uebrig, war nichts zu messen: das
+    Kriterium ist nicht bewertbar und faellt durch.
+
+    Die Zahl der geprueften Punkte ist None, wo gar keine Messung stattfand
+    (zu wenige Punkte, entartete Punktwolke, Transformation nicht fitbar):
+    null heisst unbekannt, nie 0 (AR-11).
     """
     if len(punkte) < 4:
-        return 0, None
-    bild_ecken = _ecken(punkte, np)
+        return 0, None, None
+    anker = _ecken(punkte, np)
+    anker_menge = set(anker)
+    if len(anker_menge) < 4:  # entartete Punktwolke, keine vier echten Ecken
+        return 0, None, None
+    rest = [p for i, p in enumerate(punkte) if i not in anker_menge]
+    if not rest:
+        return 0, None, None
+    bild_ecken = np.asarray([punkte[i] for i in anker], dtype="float32")
     # Bild oben = ferne Seitenlinie (y = 68), Bild unten = nahe (y = 0).
     feld_ecken = np.asarray(
         [
@@ -224,11 +240,11 @@ def _homographie_probe(punkte, config: VisionConfig, cv2, np) -> tuple[int, floa
     try:
         matrix = cv2.getPerspectiveTransform(bild_ecken, feld_ecken)
     except cv2.error:
-        return 0, None
+        return 0, None, None
     if matrix is None or not np.all(np.isfinite(matrix)):
-        return 0, None
+        return 0, None, None
     projiziert = cv2.perspectiveTransform(
-        np.asarray([punkte], dtype="float64"), matrix.astype("float64")
+        np.asarray([rest], dtype="float64"), matrix.astype("float64")
     )[0]
     landmarken = np.asarray(_landmarken(), dtype="float64")
     treffer = []
@@ -239,8 +255,8 @@ def _homographie_probe(punkte, config: VisionConfig, cv2, np) -> tuple[int, floa
         if abstand <= config.homographie_reprojektionsfehler_max_meter:
             treffer.append(abstand)
     if not treffer:
-        return 0, None
-    return len(treffer), float(sum(treffer) / len(treffer))
+        return 0, None, len(rest)
+    return len(treffer), float(sum(treffer) / len(treffer)), len(rest)
 
 
 # --- Job -------------------------------------------------------------------
@@ -313,17 +329,28 @@ def _messe(video: Path, config: VisionConfig, runner: JobRunner, cv2, np) -> dic
 
     runner.check_cancel("homographie")
     runner.set_phase("homographie")
-    treffer, fehler = 0, None
+    treffer, fehler, kandidaten = 0, None, None
     if bester_frame_linien:
         breite, hoehe = bester_bild_masse
         punkte = _schnittpunkte(bester_frame_linien, breite, hoehe)
-        treffer, fehler = _homographie_probe(punkte, config, cv2, np)
+        treffer, fehler, kandidaten = _homographie_probe(punkte, config, cv2, np)
 
     runner.set_phase("befund")
-    linien_erfuellt = linienreiche >= config.min_frames_mit_feldlinien
+    # Kuerzere Videos liefern weniger verschiedene Stichproben-Positionen als
+    # stichproben_frames. Die Schwelle bleibt trotzdem stehen: sie zu senken
+    # hiesse, ein einziger linienreicher Frame traegt das ganze Kriterium.
+    # Zu wenig verschiedenes Material heisst nicht bewertbar, also nicht geeignet.
+    noetige_frames = config.min_frames_mit_feldlinien
+    linien_erfuellt = linienreiche >= noetige_frames
     # Der Fehler-Mittelwert liegt per Konstruktion unter der Toleranz (nur
     # haltende Korrespondenzen zaehlen): das Kriterium ist ihre Anzahl.
     homographie_erfuellt = treffer >= config.homographie_min_treffer and fehler is not None
+    # AR-11: null heisst unbekannt, nie 0. kandidaten is None markiert die
+    # Zweige, in denen ueberhaupt keine Messung stattgefunden hat.
+    if fehler is not None:
+        homographie_gemessen = round(fehler, 2)
+    else:
+        homographie_gemessen = None if kandidaten is None else treffer
     return {
         "geeignet": bool(linien_erfuellt and homographie_erfuellt),
         "geprueft_utc": utc_now_iso(),
@@ -332,68 +359,106 @@ def _messe(video: Path, config: VisionConfig, runner: JobRunner, cv2, np) -> dic
                 "name": "feldlinien",
                 "erfuellt": bool(linien_erfuellt),
                 "gemessen": linienreiche,
-                "schwelle": config.min_frames_mit_feldlinien,
+                "schwelle": noetige_frames,
                 "einheit": "Frames mit ausreichend Feldlinien",
                 "erklaerung": _linien_erklaerung(
-                    linienreiche, len(positionen), config, linien_erfuellt
+                    linienreiche, gelesen, noetige_frames, config, linien_erfuellt
                 ),
             },
             {
+                # Ohne fitbare Homographie gibt es keinen Reprojektionsfehler.
+                # Statt einer leeren Wertezeile (AC-4 verlangt Wert UND
+                # Schwelle) berichtet dieser Pfad die haltenden Korrespondenzen
+                # gegen homographie_min_treffer.
                 "name": "homographie",
                 "erfuellt": bool(homographie_erfuellt),
-                # null heisst unbekannt, nie 0 (AR-11): ohne Punktwolke gibt
-                # es keinen gemessenen Reprojektionsfehler.
-                "gemessen": None if fehler is None else round(fehler, 2),
-                "schwelle": config.homographie_reprojektionsfehler_max_meter,
-                "einheit": "Meter mittlerer Reprojektionsfehler",
-                "erklaerung": _homographie_erklaerung(treffer, fehler, config),
+                "gemessen": homographie_gemessen,
+                "schwelle": (
+                    config.homographie_min_treffer
+                    if fehler is None
+                    else config.homographie_reprojektionsfehler_max_meter
+                ),
+                "einheit": (
+                    "Schnittpunkte auf Feld-Landmarken"
+                    if fehler is None
+                    else "Meter mittlerer Reprojektionsfehler"
+                ),
+                "erklaerung": _homographie_erklaerung(treffer, fehler, kandidaten, config),
             },
         ],
     }
 
 
 def _stichproben_positionen(gesamt: int, anzahl: int) -> list[int]:
-    """Gleichverteilte Frame-Positionen; ohne bekannte Laenge einfach der Reihe nach."""
+    """Gleichverteilte, verschiedene Frame-Positionen, ohne bekannte Laenge der Reihe nach.
+
+    Bei kurzen Videos fallen mehrere Positionen auf denselben Frame. Solche
+    Duplikate fliegen raus, sonst zaehlte ein einziger Frame mehrfach in
+    min_frames_mit_feldlinien.
+    """
     if gesamt <= 0:
         return list(range(anzahl))
     schritt = max(1, gesamt // (anzahl + 1))
-    return [min(gesamt - 1, schritt * (i + 1)) for i in range(anzahl)]
+    return sorted({min(gesamt - 1, schritt * (i + 1)) for i in range(anzahl)})
 
 
 def _linien_erklaerung(
-    linienreiche: int, stichproben: int, config: VisionConfig, erfuellt: bool
+    linienreiche: int, stichproben: int, noetig: int, config: VisionConfig, erfuellt: bool
 ) -> str:
+    if stichproben < noetig:
+        return (
+            f"Das Video liefert nur {stichproben} verschiedene Stichproben-Frames, "
+            f"nötig sind {noetig}. So wenig verschiedenes Material lässt sich nicht "
+            "auf Feldlinien beurteilen."
+        )
     if erfuellt:
         return (
             f"{linienreiche} von {stichproben} Stichproben-Frames zeigen mindestens "
-            f"{config.min_feldlinien} Feldlinien, nötig sind "
-            f"{config.min_frames_mit_feldlinien}."
+            f"{config.min_feldlinien} Feldlinien, nötig sind {noetig}."
         )
     return (
         f"Nur {linienreiche} von {stichproben} Stichproben-Frames zeigen mindestens "
-        f"{config.min_feldlinien} Feldlinien, nötig sind "
-        f"{config.min_frames_mit_feldlinien}. Für die Feldkalibrierung reicht das "
-        "voraussichtlich nicht."
+        f"{config.min_feldlinien} Feldlinien, nötig sind {noetig}. Für die "
+        "Feldkalibrierung reicht das voraussichtlich nicht."
     )
 
 
-def _homographie_erklaerung(treffer: int, fehler: float | None, config: VisionConfig) -> str:
+def _komma(wert: float) -> str:
+    """Deutsche Dezimalstelle für die hier vorgebauten Erklärungstexte.
+
+    Zahlen formatiert sonst ausschließlich das Frontend (AD-7), diese Sätze
+    kommen aber fertig aus dem Backend und dürfen keinen englischen Punkt zeigen.
+    """
+    return f"{wert:.1f}".replace(".", ",")
+
+
+def _homographie_erklaerung(
+    treffer: int, fehler: float | None, kandidaten: int | None, config: VisionConfig
+) -> str:
+    if kandidaten is None:
+        return (
+            "Im linienreichsten Frame ließ sich keine Probe-Homographie ansetzen: es "
+            "fehlen genügend unabhängige Linien-Schnittpunkte. Das Kriterium ist an "
+            "diesem Video nicht bewertbar."
+        )
     if fehler is None:
         return (
-            "Es liessen sich zu wenige Linien-Schnittpunkte finden, um eine "
-            "Probe-Homographie zu fitten. Ohne erkennbare Feldgeometrie ist "
-            "die spätere Kalibrierung unwahrscheinlich."
+            f"Von {kandidaten} unabhängigen Linien-Schnittpunkten passt keiner auf eine "
+            f"Feld-Landmarke (Toleranz "
+            f"{_komma(config.homographie_reprojektionsfehler_max_meter)} m), nötig sind "
+            f"{config.homographie_min_treffer}. Ohne erkennbare Feldgeometrie ist die "
+            "spätere Kalibrierung unwahrscheinlich."
         )
     if treffer < config.homographie_min_treffer:
         return (
             f"Nur {treffer} Linien-Schnittpunkte passen auf Feld-Landmarken "
-            f"(Toleranz {config.homographie_reprojektionsfehler_max_meter:.1f} m), "
+            f"(Toleranz {_komma(config.homographie_reprojektionsfehler_max_meter)} m), "
             f"nötig sind {config.homographie_min_treffer}. Die erkannte Geometrie "
             "passt nicht gut genug auf ein Spielfeld."
         )
     return (
         f"Eine Probe-Homographie ließ sich fitten: {treffer} Schnittpunkte passen "
-        f"im Mittel auf {fehler:.1f} m genau auf Feld-Landmarken."
+        f"im Mittel auf {_komma(fehler)} m genau auf Feld-Landmarken."
     )
 
 

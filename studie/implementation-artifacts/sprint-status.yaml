@@ -41,7 +41,7 @@
 # - Retrospective appends its action items to action_items; sprint-status surfaces open ones
 
 generated: 2026-07-11
-last_updated: 2026-07-19 (Story 8.1 umgesetzt, Review offen)
+last_updated: 2026-07-20 (Story 8.1 done, Review und Fixes abgeschlossen)
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
@@ -110,7 +110,7 @@ development_status:
   7-4-quellengebundene-ereignisse-zusammenfassung-und-kontext-ui: backlog
   epic-7-retrospective: optional
   epic-8: in-progress
-  8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: review
+  8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: done
   8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: backlog
   8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: backlog
   8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: backlog

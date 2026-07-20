@@ -15,3 +15,11 @@
 - source_spec: `{project-root}/studie/implementation-artifacts/spec-1-3-daten-inventur.md`
   summary: Der Transfermarkt-Adapter scannt die spielbezogenen Millionen-Zeilen-CSVs (appearances, game_lineups, game_events) je Liga×Saison komplett neu, beim späteren Volllauf sind das 75 Voll-Scans statt einem Join-Durchgang.
   evidence: pipeline/src/squadvector_pipeline/inventory/adapters/transfermarkt.py filtert je Unit über den vollen Frame; in dieser Iteration ohne Wirkung (kein Volllauf), vor dem ersten Transfermarkt-Gesamtlauf optimieren.
+
+- source_spec: `{project-root}/studie/implementation-artifacts/spec-8-1-video-upload-preflight.md`
+  summary: Der Größen-Cap des Video-Uploads hat keinen echten Früh-Abbruch (E-4). Ein Client ohne oder mit gelogenem Content-Length spoolt die Datei weiterhin vollständig ins OS-Temp-Verzeichnis, bevor der Handler überhaupt läuft.
+  evidence: Starlette parst das Multipart komplett in eine SpooledTemporaryFile, bevor FastAPI post_vision_analyse aufruft (starlette/formparsers.py, spool_max_size 1 MiB, danach auf Platte). Die Content-Length-Vorprüfung in api/src/squadvector_api/main.py fängt nur ehrliche Clients, der Byte-Zähler verhindert nur das zweite Schreiben ins Analyse-Verzeichnis. Der Code-Kommentar an der Stelle benennt die Grenze. Echter Fix ist ein eigener Multipart-Parser auf request.stream(), fällig sobald der Upload aus einem nicht vertrauenswürdigen Netz erreichbar ist.
+
+- source_spec: `{project-root}/studie/implementation-artifacts/spec-8-1-video-upload-preflight.md`
+  summary: R-4 aus dem AC-Audit bleibt offen: beim Kriterium homographie entscheiden gemessen und schwelle nicht über erfuellt, das Paar ist für die App also nicht selbsterklärend (T-4.5 verlangt genau das für AC-4).
+  evidence: pipeline/src/squadvector_pipeline/vision/preflight.py meldet im fitbaren Pfad den Reprojektionsfehler gegen die Fehler-Toleranz, entschieden wird aber über die Trefferzahl. Da nur Punkte innerhalb der Toleranz als Treffer zählen, liegt gemessen per Konstruktion immer unter schwelle, auch wenn das Kriterium reißt. Hängt an O-4 (Trennschärfe des Kriteriums, offen seit der Referenzvideo-Messung) und sollte mit ihm zusammen entschieden werden, bevor Story 8.4 auf dem Befund-Schema aufbaut.

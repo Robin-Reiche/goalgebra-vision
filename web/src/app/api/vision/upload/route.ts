@@ -32,7 +32,7 @@
  */
 
 import http from "node:http";
-import { Readable } from "node:stream";
+import { Readable, pipeline } from "node:stream";
 
 // Dieselbe Quelle wie next.config.ts und die Server-Komponenten.
 const API_BASE = process.env.SQUADVECTOR_API_BASE ?? "http://localhost:8000";
@@ -77,10 +77,19 @@ function streameWeiter(request: Request): Promise<Response> {
       }
     );
     anfrage.on("error", ablehnen);
+    // Bricht der Client mitten im Upload ab, raeumt das den Upstream-Socket
+    // ab, statt die FastAPI eine abgeschnittene Datei schreiben zu lassen.
+    const beiAbbruch = () => anfrage.destroy();
+    request.signal.addEventListener("abort", beiAbbruch, { once: true });
     // Web-Stream in einen Node-Stream und direkt in den Socket pipen.
-    Readable.fromWeb(request.body as never)
-      .on("error", ablehnen)
-      .pipe(anfrage);
+    // `pipeline` statt `pipe`, weil nur pipeline die ausgehende Anfrage bei
+    // einem Fehler der Quelle mit zerstoert.
+    pipeline(Readable.fromWeb(request.body as never), anfrage, (fehler) => {
+      request.signal.removeEventListener("abort", beiAbbruch);
+      if (fehler) {
+        ablehnen(fehler);
+      }
+    });
   });
 }
 

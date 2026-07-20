@@ -7,6 +7,7 @@ Fußball-Scouting-Plattform als lokales Analyse-Terminal. Drei-Stationen-Archite
 - WSL2 (Ubuntu) auf Windows
 - uv 0.11.x (managed die Python-Version selbst, `uv python install 3.11` falls noch kein 3.11 vorhanden ist)
 - Node.js 20.9 oder neuer plus npm
+- ffmpeg für den Video-Upload, die API misst Format und Länge mit `ffprobe`: `sudo apt install ffmpeg`
 
 ## Setup
 

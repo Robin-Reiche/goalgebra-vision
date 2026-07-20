@@ -7,19 +7,23 @@ fehlender Befund ist typisierte Absenz mit deutschem Text, nie 500.
 ``subprocess.Popen`` ist gemockt: die Tests starten nie einen echten Job.
 """
 
+import io
 import json
+import os
 import shutil
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from squadvector_api import main
 from squadvector_api.main import app
 from squadvector_core import jobs as core_jobs
 from squadvector_core import vision
-from squadvector_core.userstore import connect_for_api, list_cv_analysen
+from squadvector_core.userstore import UserStoreError, connect_for_api, list_cv_analysen
 
 client = TestClient(app)
 
@@ -34,6 +38,9 @@ class FakePopen:
     def __init__(self, command, **kwargs):
         FakePopen.aufrufe.append(list(command))
         self.args = command
+        # Lebende PID: der synthetische Platzhalter-Status aus dem
+        # Kaltstart-Fenster darf nicht sofort als verwaist gelten.
+        self.pid = os.getpid()
 
     def poll(self):
         return None
@@ -43,6 +50,9 @@ class FakePopen:
 def kein_echter_job(monkeypatch):
     FakePopen.aufrufe = []
     monkeypatch.setattr(main.subprocess, "Popen", FakePopen)
+    # Der Fake schreibt nie ein status.json: ohne kurzes Fenster wartet jeder
+    # Upload die vollen 20 Sekunden ab.
+    monkeypatch.setattr(main, "_JOB_START_TIMEOUT_S", 0.3)
     main._vision_config_cache = None
     yield
     with main._spawned_jobs_lock:
@@ -142,6 +152,57 @@ def test_zu_grosse_datei_ist_413_und_raeumt_die_teildatei(isolated_data_dir, mon
     assert FakePopen.aufrufe == []
 
 
+def test_413_nennt_die_dateigroesse_nicht_den_abbruch_zaehler(isolated_data_dir, monkeypatch):
+    """Der Zaehlerstand im Abbruchmoment liegt hoechstens einen Chunk ueber
+    der Grenze und ergaebe zweimal dieselbe Zahl. Damit Dateigroesse und
+    Zaehler weit auseinanderliegen, kuendigt der Client hier keine
+    Content-Length an (die Vorpruefung greift also nicht) und meldet 3 GB,
+    waehrend nur wenige MB durch den Streaming-Cap laufen.
+
+    Ueber den TestClient ist das nicht baubar: dort ist ``UploadFile.size``
+    immer die real uebertragene Byte-Zahl. Deshalb der direkte Aufruf.
+    """
+    original = main._vision_config
+
+    def _klein():
+        from dataclasses import replace
+
+        return replace(original(), max_groesse_gb=0.001)  # 1 MB Grenze
+
+    monkeypatch.setattr(main, "_vision_config", _klein)
+    luegender_upload = types.SimpleNamespace(
+        filename="spiel.mp4",
+        size=3_000_000_000,
+        file=io.BytesIO(b"x" * 3_000_000),
+    )
+    ohne_content_length = types.SimpleNamespace(headers={})
+
+    with pytest.raises(HTTPException) as fehler:
+        main.post_vision_analyse(ohne_content_length, luegender_upload)
+
+    assert fehler.value.status_code == 413
+    # Die echte Dateigroesse, nicht der Zaehler (der stuende bei 0,0 GB).
+    assert "3,0 GB" in fehler.value.detail
+    assert _analysen(isolated_data_dir) == []
+    assert _cv_verzeichnisse(isolated_data_dir) == []
+
+
+def test_angekuendigte_ueberlaenge_ist_413_vor_dem_streamen(isolated_data_dir, monkeypatch):
+    """Eine Content-Length jenseits der Grenze wird abgelehnt, bevor
+    irgendetwas geschrieben oder auch nur der Plattenplatz geprueft wird:
+    der Platz-Check wuerde hier sonst 507 liefern."""
+    monkeypatch.setattr(main, "_freier_platz_bytes", lambda pfad: 0)
+    request = types.SimpleNamespace(headers={"content-length": str(9 * 1_000_000_000)})
+    datei = types.SimpleNamespace(filename="spiel.mp4", size=None, file=io.BytesIO(b""))
+
+    with pytest.raises(HTTPException) as fehler:
+        main.post_vision_analyse(request, datei)
+
+    assert fehler.value.status_code == 413
+    assert "9,0 GB" in fehler.value.detail
+    assert _cv_verzeichnisse(isolated_data_dir) == []
+
+
 def test_zu_langes_video_ist_422_und_raeumt_das_verzeichnis(isolated_data_dir, monkeypatch):
     monkeypatch.setattr(
         main,
@@ -204,11 +265,18 @@ def test_upload_legt_layout_zeile_und_job_an(isolated_data_dir, kein_ffprobe_bed
 
 
 @pytest.mark.parametrize(
-    "boeser_name",
-    ["../../../evil.mp4", "/etc/passwd.mp4", "spiel\x00.mp4", "-rf.mp4", "..\\..\\evil.mp4"],
+    ("boeser_name", "uebertragen"),
+    [
+        ("../../../evil.mp4", "../../../evil.mp4"),
+        ("/etc/passwd.mp4", "/etc/passwd.mp4"),
+        # Steuerzeichen kodiert der HTTP-Client im multipart-Header.
+        ("spiel\x00.mp4", "spiel%00.mp4"),
+        ("-rf.mp4", "-rf.mp4"),
+        ("..\\..\\evil.mp4", "..\\..\\evil.mp4"),
+    ],
 )
 def test_dateiname_wird_nie_zum_pfadbestandteil(
-    isolated_data_dir, kein_ffprobe_bedarf, boeser_name
+    isolated_data_dir, kein_ffprobe_bedarf, boeser_name, uebertragen
 ):
     antwort = _upload(boeser_name)
     assert antwort.status_code == 200
@@ -218,11 +286,12 @@ def test_dateiname_wird_nie_zum_pfadbestandteil(
     assert [p.name for p in (verzeichnis / vision.INPUT_DIRNAME).iterdir()] == ["original.mp4"]
     # ausserhalb von data/cv/<id>/ ist nichts entstanden
     assert _cv_verzeichnisse(isolated_data_dir) == [verzeichnis]
-    # Der Rohname ueberlebt nur als Anzeigetext (der HTTP-Client kodiert
-    # Steuerzeichen im multipart-Header, deshalb kein Vergleich auf Gleichheit).
-    gespeichert = _analysen(isolated_data_dir)[0].dateiname
-    assert gespeichert
-    assert not Path(gespeichert).is_absolute() or gespeichert == boeser_name
+    # E-6: Der Rohname wandert unveraendert und ausschliesslich als
+    # Anzeigetext nach cv_analysen.dateiname.
+    assert _analysen(isolated_data_dir)[0].dateiname == uebertragen
+    # ... und kein Bestandteil davon hat je das Dateisystem erreicht.
+    entstanden = {p.name for p in isolated_data_dir.rglob("*")}
+    assert not {n for n in entstanden if "evil" in n or "passwd" in n or "rf.mp4" in n}
 
 
 def test_zu_wenig_plattenplatz_ist_507(isolated_data_dir, monkeypatch):
@@ -246,6 +315,102 @@ def test_belegtes_vision_lock_ist_409_und_zeile_bleibt_neustartbar(
     assert zeilen[0].zustand == "preflight_fehlgeschlagen"
     assert "Neu starten" in (zeilen[0].grund or "")
     assert FakePopen.aufrufe == []
+
+
+def test_kaltstart_hinterlegt_lesbaren_platzhalter_status(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Der Job schreibt sein status.json erst nach dem Start. Ohne den
+    synthetischen queued-Status faende ein Loeschen im Kaltstart-Fenster
+    nichts vor und raeumte die Dateien unter dem laufenden Job weg (AC-7)."""
+    _upload()
+    con = connect_for_api(isolated_data_dir)
+    try:
+        job_id = list_cv_analysen(con)[0].preflight_job_id
+    finally:
+        con.close()
+    status = core_jobs.read_status(core_jobs.job_dir(isolated_data_dir, job_id))
+    assert status.state == core_jobs.STATE_QUEUED
+    assert status.job_type == "cv-preflight"
+    assert status.pid == os.getpid()  # lebend, sonst gaelte er sofort als verwaist
+
+
+# --- AD-6: Job-Domaenen sind getrennt --------------------------------------
+
+
+def test_laufender_eignungs_check_blockiert_keinen_refresh(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Vision und Snapshot teilen sich das Job-Verzeichnis, aber nicht das
+    Single-Flight-Gate. Und die Daten-Seite zeigt Vision-Laeufe nicht."""
+    _upload()
+    antwort = client.post("/api/jobs/refresh", json={})
+    assert antwort.status_code == 200
+    # Der Eignungs-Check hat ein Job-Verzeichnis mit lesbarem Status, taucht
+    # auf der Daten-Seite aber nicht auf.
+    assert len(core_jobs.list_job_ids(isolated_data_dir)) == 2
+    assert client.get("/api/jobs").json()["data"]["jobs"] == []
+
+
+def test_laufender_refresh_blockiert_keinen_eignungs_check(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    job_id = "20260712T080000Z_aaaaaa"
+    core_jobs.write_status(
+        core_jobs.job_dir(isolated_data_dir, job_id),
+        core_jobs.JobStatus(
+            job_id=job_id,
+            job_type="refresh",
+            state="running",
+            phase="quellen",
+            pid=os.getpid(),
+            heartbeat_utc=core_jobs.utc_now_iso(),
+            started_at_utc=core_jobs.utc_now_iso(),
+            finished_at_utc=None,
+            message=None,
+            cancel_requested=False,
+            sources=[],
+        ),
+    )
+    assert _upload().status_code == 200
+
+
+def test_zweiter_upload_im_kaltstart_fenster_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
+    """Der erste Eignungs-Check haelt das Vision-Lock im Kaltstart-Fenster noch
+    nicht (das Lockfile entsteht erst im Job-Prozess). Ohne die Aktiv-Pruefung
+    liefe der zweite Upload an und stuerbe erst am flock als fehlgeschlagener
+    Job, statt hier sauber mit 409 zu antworten."""
+    assert _upload().status_code == 200
+    zweiter = _upload()
+    assert zweiter.status_code == 409
+    assert "Vision-Lauf" in zweiter.json()["detail"]
+    assert len(FakePopen.aufrufe) == 1  # kein zweiter Job gestartet
+
+
+def test_laufender_backfill_bleibt_sichtbar_und_blockiert_den_refresh(isolated_data_dir):
+    """Gegenprobe zur Vision-Ausnahme: alles ausser Vision gehoert in die
+    Snapshot-Domaene. Ein Backfill taucht auf der Daten-Seite auf und haelt
+    das Single-Flight-Gate im Kaltstart-Fenster geschlossen."""
+    job_id = "20260712T090000Z_bbbbbb"
+    core_jobs.write_status(
+        core_jobs.job_dir(isolated_data_dir, job_id),
+        core_jobs.JobStatus(
+            job_id=job_id,
+            job_type="backfill",
+            state="running",
+            phase="saisons",
+            pid=os.getpid(),
+            heartbeat_utc=core_jobs.utc_now_iso(),
+            started_at_utc=core_jobs.utc_now_iso(),
+            finished_at_utc=None,
+            message=None,
+            cancel_requested=False,
+            sources=[],
+        ),
+    )
+    jobs = client.get("/api/jobs").json()["data"]["jobs"]
+    assert [job["job_type"] for job in jobs] == ["backfill"]
+    assert client.post("/api/jobs/refresh", json={}).status_code == 409
 
 
 # --- AC-4 bis AC-6: Nachziehen des Zustands, Bestaetigen, Neustart ---------
@@ -359,6 +524,22 @@ def test_fehlgeschlagener_job_ist_neu_startbar(isolated_data_dir, kein_ffprobe_b
 def test_neustart_aus_laufendem_zustand_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
     analyse_id = _upload().json()["data"]["analyse_id"]
     assert client.post(f"/api/vision/analyses/{analyse_id}/preflight").status_code == 409
+
+
+def test_nicht_lesbarer_nutzer_store_ist_409_statt_500(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Eine gesperrte app.db beim Nachziehen ist ein Zustandskonflikt mit
+    deutschem Text, kein Traceback-500."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+
+    def _boom(store, data_dir, config, analyse):
+        raise UserStoreError("Die Datenbank ist gesperrt.")
+
+    monkeypatch.setattr(main, "_ziehe_zustand_nach", _boom)
+    antwort = client.get(f"/api/vision/analyses/{analyse_id}")
+    assert antwort.status_code == 409
+    assert "Nutzer-Store" in antwort.json()["detail"]
 
 
 def test_unbekannte_analyse_ist_404(isolated_data_dir):

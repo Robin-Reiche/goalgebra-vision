@@ -553,7 +553,10 @@ vision:
     stichproben_frames: 12          # N gleichverteilte Frames ueber die Videolaenge
     min_feldlinien: 6               # erkannte Linien-Segmente je Stichproben-Frame
     min_frames_mit_feldlinien: 8    # wie viele der N Frames die Linien-Schwelle halten muessen
-    homographie_min_treffer: 4      # Linien-Schnittpunkte, die auf Pitch-Landmarken passen
+    homographie_min_treffer: 4      # Linien-Schnittpunkte, die auf Pitch-Landmarken passen,
+                                    # ohne die vier Ankerpunkte der Probe-Homographie: die
+                                    # bilden per Konstruktion exakt auf die Feldecken ab und
+                                    # zaehlen nicht mit
     homographie_reprojektionsfehler_max_meter: 5.0
     ffprobe_timeout_s: 60
   qualitaet:

@@ -4,7 +4,7 @@ baseline_commit: 6f71b3648ca6995f648b8a74e74ddb8fdbe0ad93
 
 # Story 8.1: Video-Upload mit Aufnahme-Anforderungen und Pre-Flight-Eignungs-Check
 
-Status: review
+Status: done
 
 Epic: 8 — Goalgebra Vision (verpflichtender Praktikumsstrang, Gate B)
 Story-Key: `8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check`
@@ -420,12 +420,12 @@ Sieben parallele Prüfer, einer je AC, jeder Befund anschließend von einem eige
 **Befund-Schema und Zustände**
 
 - [ ] **R-4 [AC-3, mittel]** Beim Kriterium `homographie` entscheiden `gemessen` und `schwelle` nicht über `erfuellt`. Entschieden wird über die Trefferzahl, berichtet werden Reprojektionsfehler gegen Fehler-Toleranz. Da nur Punkte innerhalb der Toleranz als Treffer zählen, liegt `gemessen` **per Konstruktion immer** unter `schwelle`, auch wenn das Kriterium reißt: 2 Treffer bei 1,2 m ergibt `erfuellt: false` neben "gemessen 1.2 · Schwelle 5.0". T-4.5 verlangt das Paar ausdrücklich, damit die App AC-4 erfüllen kann, "ohne selbst zu rechnen" — das leistet es hier nicht. Hängt inhaltlich an O-4 und sollte mit ihm zusammen entschieden werden. `pipeline/src/squadvector_pipeline/vision/preflight.py:326, :346-347`
-- [ ] **R-5 [AC-4, niedrig]** Lässt sich gar keine Probe-Homographie fitten, ist `gemessen` korrekt `null` (AR-11), aber der Erklärtext nennt dann weder Wert noch Schwelle, und das Frontend blendet die Werte-Zeile aus. Auf diesem Pfad zeigt die App eine Warnung ohne jede Zahl, obwohl AC-4 beides fordert. Nennbar wäre mindestens die Zahl gefundener Schnittpunkte gegen `homographie_min_treffer`. `pipeline/src/squadvector_pipeline/vision/preflight.py:381-386`
+- [x] **R-5 [AC-4, niedrig]** Lässt sich gar keine Probe-Homographie fitten, ist `gemessen` korrekt `null` (AR-11), aber der Erklärtext nennt dann weder Wert noch Schwelle, und das Frontend blendet die Werte-Zeile aus. Auf diesem Pfad zeigt die App eine Warnung ohne jede Zahl, obwohl AC-4 beides fordert. Nennbar wäre mindestens die Zahl gefundener Schnittpunkte gegen `homographie_min_treffer`. `pipeline/src/squadvector_pipeline/vision/preflight.py:381-386`
 - [x] **R-6 [AC-6, mittel]** Eine Analyse bleibt dauerhaft auf `preflight_laeuft`, wenn der Job nie eine lesbare `status.json` geschrieben hat oder sein Verzeichnis geräumt wurde: `_ziehe_zustand_nach` schluckt den `JobStatusError` und gibt die Zeile unverändert zurück, die Verwaist-Logik in `_read_job_checked` wird nie erreicht. Die Liste zeigt dann einen unehrlichen Status für einen toten Job, und weil der Neustart `preflight_fehlgeschlagen` verlangt, ist die Zeile auch nicht neu startbar. Beide Hälften von AC-6 fallen aus. Fix: Zeit-Fallback über `orphan_after_seconds`. `api/src/squadvector_api/main.py:3550-3559`
 
 **Abbruch und Tests**
 
-- [ ] **R-7 [AC-7, mittel]** Im Kaltstart-Fenster wird ein laufender Job nicht abgebrochen: `_brich_preflight_ab` kehrt still zurück, solange der frisch gespawnte Prozess noch keine `status.json` geschrieben hat. `_starte_preflight` wartet anders als in T-5.4 beschrieben nicht auf das erste `status.json` und hat keinen synthetischen `queued`-Fallback. Löscht der Scout in diesem Fenster, läuft der Job weiter, während Zeile und Dateien verschwinden. Unter `/mnt/c` sind das laut Dev Notes zweistellige Sekunden, mit OpenCV eher mehr. `api/src/squadvector_api/main.py:3956-3961`
+- [x] **R-7 [AC-7, mittel]** Im Kaltstart-Fenster wird ein laufender Job nicht abgebrochen: `_brich_preflight_ab` kehrt still zurück, solange der frisch gespawnte Prozess noch keine `status.json` geschrieben hat. `_starte_preflight` wartet anders als in T-5.4 beschrieben nicht auf das erste `status.json` und hat keinen synthetischen `queued`-Fallback. Löscht der Scout in diesem Fenster, läuft der Job weiter, während Zeile und Dateien verschwinden. Unter `/mnt/c` sind das laut Dev Notes zweistellige Sekunden, mit OpenCV eher mehr. `api/src/squadvector_api/main.py:3956-3961`
 - [x] **R-8 [AC-7, mittel]** Der Hauptpfad von AC-7 ist ungetestet: laufender Job reagiert auf den Abbruch, wird terminal, danach Zeile und Dateien weg. `test_loeschen_entfernt_zeile_und_verzeichnis` startet mit einem bereits terminalen Job, die Poll-Schleife läuft dort nie. `test_loeschen_bricht_laufenden_job_ab` prüft nur den Gegenpfad. Eine Regression in der Poll-Schleife, die fälschlich immer im 409 endet, bemerkt kein Test. `api/tests/test_vision_api.py:361-400`
 - [x] **R-9 [AC-2, niedrig]** Der Test zur Größen-Verletzung prüft nur `"GB" in detail` und fixiert den genannten Wert nicht. Ohne diese Zusicherung ist R-2 jederzeit wieder einbaubar. `api/tests/test_vision_api.py:117-133`
 
@@ -767,3 +767,39 @@ Produktions-Kalibrierung, keine Ergebnisansicht, kein Sidebar-Umbau (O-1).
   `geeignet: true`, Feldlinien 12/12. Die Nachmessung deckt auf, dass das
   Homographie-Kriterium bei dieser Punktdichte nicht trennscharf ist (13 % Treffer
   gegen 14 % Zufallserwartung). Kein Code geändert, O-4 entsprechend verschärft.
+- 2026-07-20 — Zwei-Achsen-Review gegen `6f71b36` (Standards und Spec, jeder
+  Befund adversarial gegengeprüft): 25 bestätigte Befunde, alle behoben, dazu
+  10 Nachbesserungen aus der Abnahme der Fixes.
+
+  Schwerster Befund: das Homographie-Kriterium konnte per Konstruktion nie
+  fehlschlagen. Die vier Ankerpunkte bilden exakt auf die Feldecken ab und
+  zählten selbst als Treffer, `homographie_min_treffer: 4` war damit immer
+  erfüllt. Die Anker sind jetzt von der Trefferzählung ausgeschlossen, das
+  Kriterium kann ein Video tatsächlich ablehnen. Ebenfalls behoben: der
+  Frame-Sampler lieferte bei kurzen Videos Duplikate, ein einziger guter Frame
+  konnte das Feldlinien-Quorum allein tragen.
+
+  R-7 geschlossen: `_starte_preflight` pollt jetzt wie `post_jobs_refresh` auf
+  das erste `status.json` und schreibt bei Timeout einen synthetischen
+  `queued`-Status mit echter PID, dazu die Kaltstart-Prüfung über
+  `_active_job_id`. R-5 geschlossen, allerdings anders als dort vorgeschlagen:
+  wo wirklich gezählt wurde, nennt der Befund Treffer gegen
+  `homographie_min_treffer`, wo gar nichts gemessen werden konnte, bleibt
+  `gemessen` null und der Text sagt "nicht bewertbar" statt eine Zahl zu
+  erfinden (AR-11).
+
+  Lock-Domänen: `_active_job_id` und `GET /api/jobs` filtern jetzt nach
+  Job-Typ, ein laufender Eignungs-Check blockiert keinen Forecast-Refresh mehr
+  und erscheint auch nicht länger als Daten-Aktualisierung auf der Daten-Seite
+  (AD-6, UX-DR20, AR-22).
+
+  Frontend: der Upload nutzt `stream.pipeline` mit Abort-Teardown statt `pipe`,
+  ein fehlgeschlagener Poll löscht die Liste nicht mehr, Skeleton statt
+  Ladezeile, de-DE-Formatierung der Messwerte und die DESIGN.md-Token statt
+  kopierter Arbitrary Values.
+
+  Sechs neue Tests, darunter ein mutationsgeprüfter Test für die 413-Meldung:
+  die Rückmutation auf den Abbruch-Zähler färbt ihn rot. Stand danach: 840
+  Tests grün, `tsc` und Drift-Check sauber.
+
+  Offen bleibt R-4 und der Rest von E-4, siehe `deferred-work.md`.

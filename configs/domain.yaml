@@ -522,7 +522,11 @@ dq:
 # Das Referenzvideo ist ein gestitchtes 2-3-Kamera-Panorama (BePro), KEIN
 # Einzel-Pinhole: die Feldkalibrierung (Story 8.3A) muss Panorama-Homographie
 # koennen, dokumentierte Abweichung siehe Beschaffungs-Notiz.
-# Validierungs- und meta.parameters-Export-Hook folgen mit den Epic-8-Stories.
+# Vision liest diese Sektion zur LAUFZEIT direkt (core.vision.load_vision_config,
+# Muster jobs:), sie wird bewusst NICHT nach meta.parameters des Snapshots
+# exportiert: Epic 8 laeuft vor Epic 5, ein Nutzer kann Vision ohne aktiven
+# Snapshot benutzen, und ein Upload-Endpoint ohne Grenzen waere ein Loch an
+# einer Trust-Boundary. Begruendete Abweichung von AD-9 (Story 8.1, E-1).
 vision:
   auswahl_gate:
     # Messbasis: annotiertes Benchmark-Segment des Referenz-Auszugs
@@ -543,6 +547,15 @@ vision:
     formate: [mp4, mov]
     max_groesse_gb: 8
     max_laenge_minuten: 130
+  preflight:
+    # Modellfreier Eignungs-Check (Story 8.1): klassische Bildverarbeitung,
+    # keine Abhaengigkeit zur Detektormodell-Wahl aus Story 8.2.
+    stichproben_frames: 12          # N gleichverteilte Frames ueber die Videolaenge
+    min_feldlinien: 6               # erkannte Linien-Segmente je Stichproben-Frame
+    min_frames_mit_feldlinien: 8    # wie viele der N Frames die Linien-Schwelle halten muessen
+    homographie_min_treffer: 4      # Linien-Schnittpunkte, die auf Pitch-Landmarken passen
+    homographie_reprojektionsfehler_max_meter: 5.0
+    ffprobe_timeout_s: 60
   qualitaet:
     reprojektionsfehler_max_meter: 2.0
     track_abdeckung_min: 0.85   # darunter Kennzeichnung als degradiert (Story 8.5)

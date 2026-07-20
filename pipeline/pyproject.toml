@@ -15,6 +15,11 @@ dependencies = [
     "curl-cffi>=0.11",
     "pyyaml>=6.0",
     "rapidfuzz>=3.9,<4",
+    # Vision (Epic 8): OpenCV lebt ausschliesslich hier, nie in api/ oder
+    # core/ (AD-6, kein Pipeline-Import im Serving-Prozess). headless-Variante,
+    # weil kein GUI-Backend gebraucht wird. Apache-2.0.
+    "opencv-python-headless>=4.10,<5",
+    "numpy>=1.26,<3",
 ]
 
 [project.scripts]

@@ -15,13 +15,13 @@ Entscheidung, die juengste je Schluessel gewinnt (id ist monoton).
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
 USERSTORE_FILENAME = "app.db"
-USERSTORE_VERSION = 2
+USERSTORE_VERSION = 3
 
 ACTION_BESTAETIGT = "bestaetigt"
 ACTION_ABGELEHNT = "abgelehnt"
@@ -29,6 +29,32 @@ ACTION_MANUELL = "manuell"
 ACTIONS = (ACTION_BESTAETIGT, ACTION_ABGELEHNT, ACTION_MANUELL)
 
 ENTITY_TYPES = ("player", "club", "game")
+
+# CV-Analysen (Story 8.1): Lebenszyklus einer hochgeladenen Videoanalyse.
+CV_PREFLIGHT_LAEUFT = "preflight_laeuft"
+CV_PREFLIGHT_BESTANDEN = "preflight_bestanden"
+CV_PREFLIGHT_WARNUNG = "preflight_warnung"
+CV_PREFLIGHT_BESTAETIGT = "preflight_bestaetigt"
+CV_PREFLIGHT_FEHLGESCHLAGEN = "preflight_fehlgeschlagen"
+CV_ZUSTAENDE = (
+    CV_PREFLIGHT_LAEUFT,
+    CV_PREFLIGHT_BESTANDEN,
+    CV_PREFLIGHT_WARNUNG,
+    CV_PREFLIGHT_BESTAETIGT,
+    CV_PREFLIGHT_FEHLGESCHLAGEN,
+)
+# Erlaubte Uebergaenge: der Check laeuft, endet in genau einem der drei
+# Ergebnisse, eine Warnung laesst sich bestaetigen (AC-4) und ein
+# Fehlschlag laesst sich neu starten (AC-6). Alles andere ist ein Fehler.
+CV_UEBERGAENGE: dict[str, frozenset[str]] = {
+    CV_PREFLIGHT_LAEUFT: frozenset(
+        {CV_PREFLIGHT_BESTANDEN, CV_PREFLIGHT_WARNUNG, CV_PREFLIGHT_FEHLGESCHLAGEN}
+    ),
+    CV_PREFLIGHT_BESTANDEN: frozenset(),
+    CV_PREFLIGHT_WARNUNG: frozenset({CV_PREFLIGHT_BESTAETIGT}),
+    CV_PREFLIGHT_BESTAETIGT: frozenset(),
+    CV_PREFLIGHT_FEHLGESCHLAGEN: frozenset({CV_PREFLIGHT_LAEUFT}),
+}
 
 DecisionKey = tuple[str, str, str]  # (source, source_entity_id, entity_type)
 
@@ -107,11 +133,40 @@ def _migrate_to_2(con: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_to_3(con: sqlite3.Connection) -> None:
+    # CV-Analysen (Story 8.1). Anders als mapping_decisions NICHT append-only:
+    # der Zustand aendert sich ueber den Lebenszyklus und AC-7 verlangt
+    # echtes Loeschen — deshalb keine no_update/no_delete-Trigger.
+    con.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS cv_analysen (
+            analyse_id        TEXT PRIMARY KEY,
+            dateiname         TEXT NOT NULL,
+            groesse_bytes     INTEGER NOT NULL,
+            dauer_s           REAL NOT NULL,
+            container_format  TEXT NOT NULL,
+            zustand           TEXT NOT NULL CHECK (zustand IN (
+                                  {", ".join(f"'{z}'" for z in CV_ZUSTAENDE)})),
+            preflight_job_id  TEXT,
+            befund_json       TEXT,
+            grund             TEXT,
+            angelegt_utc      TEXT NOT NULL,
+            geaendert_utc     TEXT NOT NULL
+        )
+        """
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cv_analysen_angelegt "
+        "ON cv_analysen (angelegt_utc DESC)"
+    )
+
+
 # Migrationskette (AR-6): streng aufsteigend, jede Stufe genau einmal.
 # Neue Stufen werden hinten angehaengt, bestehende nie veraendert.
 _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _migrate_to_1),
     (2, _migrate_to_2),
+    (3, _migrate_to_3),
 ]
 
 
@@ -315,3 +370,186 @@ def read_latest_decisions(data_dir: Path) -> dict[DecisionKey, MappingDecision]:
         raise UserStoreError(f"Nutzer-Store {path} ist nicht lesbar: {exc}") from exc
     finally:
         con.close()
+
+
+# --- CV-Analysen (Story 8.1) ------------------------------------------------
+#
+# Nur die API schreibt hier (AR-6): der Preflight-Job meldet sein Ergebnis
+# ueber befund.json plus Job-Status, die API zieht die Zeile nach.
+
+
+@dataclass(frozen=True)
+class CvAnalyse:
+    """Eine Zeile aus ``cv_analysen``: eine hochgeladene Videoanalyse."""
+
+    analyse_id: str
+    dateiname: str
+    groesse_bytes: int
+    dauer_s: float
+    container_format: str
+    zustand: str
+    preflight_job_id: str | None
+    befund_json: str | None
+    grund: str | None
+    angelegt_utc: str
+    geaendert_utc: str
+
+
+_CV_COLUMNS = (
+    "analyse_id, dateiname, groesse_bytes, dauer_s, container_format, zustand, "
+    "preflight_job_id, befund_json, grund, angelegt_utc, geaendert_utc"
+)
+
+
+def _row_to_cv_analyse(row: tuple) -> CvAnalyse:
+    return CvAnalyse(
+        analyse_id=row[0],
+        dateiname=row[1],
+        groesse_bytes=int(row[2]),
+        dauer_s=float(row[3]),
+        container_format=row[4],
+        zustand=row[5],
+        preflight_job_id=row[6],
+        befund_json=row[7],
+        grund=row[8],
+        angelegt_utc=row[9],
+        geaendert_utc=row[10],
+    )
+
+
+def insert_cv_analyse(
+    con: sqlite3.Connection,
+    *,
+    analyse_id: str,
+    dateiname: str,
+    groesse_bytes: int,
+    dauer_s: float,
+    container_format: str,
+    preflight_job_id: str | None = None,
+) -> CvAnalyse:
+    """Legt die Analyse-Zeile an (Zustand ``preflight_laeuft``, AR-7: vor dem Job-Start)."""
+    if not str(analyse_id).strip():
+        raise UserStoreError("Eine Analyse braucht eine nicht-leere Analyse-ID.")
+    if groesse_bytes < 0 or dauer_s < 0:
+        raise UserStoreError("Groesse und Dauer einer Analyse duerfen nicht negativ sein.")
+    jetzt = utc_now_iso()
+    try:
+        with con:
+            con.execute(
+                f"INSERT INTO cv_analysen ({_CV_COLUMNS}) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    analyse_id,
+                    dateiname,
+                    int(groesse_bytes),
+                    float(dauer_s),
+                    container_format,
+                    CV_PREFLIGHT_LAEUFT,
+                    preflight_job_id,
+                    None,
+                    None,
+                    jetzt,
+                    jetzt,
+                ),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise UserStoreError(
+            f"Analyse {analyse_id} existiert bereits im Nutzer-Store: {exc}"
+        ) from exc
+    except sqlite3.Error as exc:
+        raise UserStoreError(f"Nutzer-Store: Analyse laesst sich nicht anlegen: {exc}") from exc
+    return CvAnalyse(
+        analyse_id=analyse_id,
+        dateiname=dateiname,
+        groesse_bytes=int(groesse_bytes),
+        dauer_s=float(dauer_s),
+        container_format=container_format,
+        zustand=CV_PREFLIGHT_LAEUFT,
+        preflight_job_id=preflight_job_id,
+        befund_json=None,
+        grund=None,
+        angelegt_utc=jetzt,
+        geaendert_utc=jetzt,
+    )
+
+
+def list_cv_analysen(con: sqlite3.Connection) -> list[CvAnalyse]:
+    """Alle Analysen, neueste zuerst."""
+    try:
+        rows = con.execute(
+            f"SELECT {_CV_COLUMNS} FROM cv_analysen ORDER BY angelegt_utc DESC, analyse_id DESC"
+        ).fetchall()
+    except sqlite3.Error as exc:
+        raise UserStoreError(f"Nutzer-Store ist nicht lesbar: {exc}") from exc
+    return [_row_to_cv_analyse(row) for row in rows]
+
+
+def get_cv_analyse(con: sqlite3.Connection, analyse_id: str) -> CvAnalyse | None:
+    try:
+        row = con.execute(
+            f"SELECT {_CV_COLUMNS} FROM cv_analysen WHERE analyse_id = ?", (analyse_id,)
+        ).fetchone()
+    except sqlite3.Error as exc:
+        raise UserStoreError(f"Nutzer-Store ist nicht lesbar: {exc}") from exc
+    return None if row is None else _row_to_cv_analyse(row)
+
+
+def set_cv_analyse_zustand(
+    con: sqlite3.Connection,
+    analyse_id: str,
+    zustand: str,
+    *,
+    befund_json: str | None = None,
+    grund: str | None = None,
+    preflight_job_id: str | None = None,
+) -> CvAnalyse:
+    """Setzt den Zustand entlang der erlaubten Uebergaenge (CV_UEBERGAENGE).
+
+    Nicht mitgegebene Felder bleiben stehen. Ausnahme: der Neustart nach
+    einem Fehlschlag raeumt Grund und Befund weg, sonst waere der alte
+    Fehlertext neben einem laufenden Check zu sehen.
+    """
+    if zustand not in CV_ZUSTAENDE:
+        raise UserStoreError(
+            f"Unbekannter Zustand '{zustand}'. Erlaubt: {', '.join(CV_ZUSTAENDE)}."
+        )
+    aktuell = get_cv_analyse(con, analyse_id)
+    if aktuell is None:
+        raise UserStoreError(f"Unbekannte Analyse '{analyse_id}'.")
+    if zustand != aktuell.zustand and zustand not in CV_UEBERGAENGE[aktuell.zustand]:
+        raise UserStoreError(
+            f"Zustandswechsel von '{aktuell.zustand}' nach '{zustand}' ist nicht "
+            "vorgesehen."
+        )
+    neustart = aktuell.zustand == CV_PREFLIGHT_FEHLGESCHLAGEN and zustand == CV_PREFLIGHT_LAEUFT
+    neuer_befund = befund_json if befund_json is not None else (None if neustart else aktuell.befund_json)
+    neuer_grund = grund if grund is not None else (None if neustart else aktuell.grund)
+    neue_job_id = preflight_job_id if preflight_job_id is not None else aktuell.preflight_job_id
+    jetzt = utc_now_iso()
+    try:
+        with con:
+            con.execute(
+                "UPDATE cv_analysen SET zustand = ?, befund_json = ?, grund = ?, "
+                "preflight_job_id = ?, geaendert_utc = ? WHERE analyse_id = ?",
+                (zustand, neuer_befund, neuer_grund, neue_job_id, jetzt, analyse_id),
+            )
+    except sqlite3.Error as exc:
+        raise UserStoreError(f"Nutzer-Store: Zustand laesst sich nicht setzen: {exc}") from exc
+    return replace(
+        aktuell,
+        zustand=zustand,
+        befund_json=neuer_befund,
+        grund=neuer_grund,
+        preflight_job_id=neue_job_id,
+        geaendert_utc=jetzt,
+    )
+
+
+def delete_cv_analyse(con: sqlite3.Connection, analyse_id: str) -> bool:
+    """Loescht die Zeile (AC-7: Zeile zuerst, Dateien danach). True = geloescht."""
+    try:
+        with con:
+            cursor = con.execute("DELETE FROM cv_analysen WHERE analyse_id = ?", (analyse_id,))
+    except sqlite3.Error as exc:
+        raise UserStoreError(f"Nutzer-Store: Analyse laesst sich nicht loeschen: {exc}") from exc
+    return cursor.rowcount > 0

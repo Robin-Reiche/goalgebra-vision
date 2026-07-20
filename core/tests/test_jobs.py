@@ -151,7 +151,7 @@ def test_write_status_concurrent_threads_leave_single_clean_file(tmp_path):
 def _write_owner_file(tmp_path, owner: str, pid: int) -> None:
     root = tmp_path / "jobs"
     root.mkdir(exist_ok=True)
-    (root / jobs.LOCK_OWNER_FILENAME).write_text(
+    (root / jobs.lock_owner_filename("snapshot")).write_text(
         json.dumps({"owner": owner, "pid": pid}), encoding="utf-8"
     )
 
@@ -167,7 +167,7 @@ def test_probe_lock_owner_orphaned_or_broken_owner_file_is_free(tmp_path):
     proc.wait()
     _write_owner_file(tmp_path, "job:tot", proc.pid)
     assert jobs.probe_lock_owner(tmp_path) is None  # PID tot: gilt als frei
-    (tmp_path / "jobs" / jobs.LOCK_OWNER_FILENAME).write_text(
+    (tmp_path / "jobs" / jobs.lock_owner_filename("snapshot")).write_text(
         "{kaputt", encoding="utf-8"
     )
     assert jobs.probe_lock_owner(tmp_path) is None  # unlesbar: flock entscheidet

@@ -28,10 +28,15 @@ import yaml
 from squadvector_core.config import get_configs_dir
 
 JOBS_DIRNAME = "jobs"
-JOB_LOCK_FILENAME = ".lock"
-# Owner-Datei des Lock-Halters (geschrieben beim Nehmen, geloescht beim
-# Freigeben): die flock-freie Probe liest NUR diese Datei.
-LOCK_OWNER_FILENAME = ".lock.owner"
+# Getrennte Lock-Domaenen (AR-10): ein Vision-Lauf darf einen
+# Forecast-Refresh nie blockieren. Die frueher globale ``.lock``-Konvention
+# ist damit ersetzt (Story 8.1, T-2).
+LOCK_DOMAIN_SNAPSHOT = "snapshot"
+LOCK_DOMAIN_VISION = "vision"
+LOCK_DOMAINS = (LOCK_DOMAIN_SNAPSHOT, LOCK_DOMAIN_VISION)
+# Alt-Dateien der globalen Domaene: liegengebliebene Reste frueherer Laeufe
+# liest nach dem Rename niemand mehr, der naechste Lock-Nehmer raeumt sie weg.
+LEGACY_LOCK_FILENAMES = (".lock", ".lock.owner")
 STATUS_FILENAME = "status.json"
 LOG_FILENAME = "job.log"
 CANCEL_FILENAME = "cancel"
@@ -84,6 +89,26 @@ def new_job_id(now: datetime | None = None) -> str:
 
 def jobs_dir(data_dir: Path) -> Path:
     return data_dir / JOBS_DIRNAME
+
+
+def _checked_domain(domain: str) -> str:
+    if domain not in LOCK_DOMAINS:
+        raise JobStatusError(
+            f"Unbekannte Lock-Domaene '{domain}' "
+            f"(erwartet: {', '.join(LOCK_DOMAINS)})."
+        )
+    return domain
+
+
+def lock_filename(domain: str) -> str:
+    """``.snapshot.lock`` bzw. ``.vision.lock`` (Lock-Domaenen, AR-10)."""
+    return f".{_checked_domain(domain)}.lock"
+
+
+def lock_owner_filename(domain: str) -> str:
+    """Owner-Datei des Lock-Halters (geschrieben beim Nehmen, geloescht beim
+    Freigeben): die flock-freie Probe liest NUR diese Datei."""
+    return f"{lock_filename(domain)}.owner"
 
 
 def job_dir(data_dir: Path, job_id: str) -> Path:
@@ -259,10 +284,10 @@ def list_job_ids(data_dir: Path) -> list[str]:
     )
 
 
-def probe_lock_owner(data_dir: Path) -> str | None:
+def probe_lock_owner(data_dir: Path, *, domain: str = LOCK_DOMAIN_SNAPSHOT) -> str | None:
     """Nicht-blockierende Probe des Single-Flight-Locks (nur lesend).
 
-    Liest AUSSCHLIESSLICH die Owner-Datei ``data/jobs/.lock.owner`` — kein
+    Liest AUSSCHLIESSLICH die Owner-Datei der Domaene — kein
     flock: die Probe kann einen echten, parallel anlaufenden Start nie
     faelschlich verdraengen. Der Lock-Halter (pipeline_lock) schreibt die
     Datei atomar beim Nehmen und loescht sie beim Freigeben. Eine
@@ -270,7 +295,7 @@ def probe_lock_owner(data_dir: Path) -> str | None:
     ebenfalls — das echte flock im Job-Prozess bleibt der Schiedsrichter,
     der Verlierer endet als failed-Job mit deutscher Meldung.
     """
-    path = jobs_dir(data_dir) / LOCK_OWNER_FILENAME
+    path = jobs_dir(data_dir) / lock_owner_filename(domain)
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError:

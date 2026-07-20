@@ -166,9 +166,46 @@ def test_pipeline_lock_writes_and_removes_owner_file_for_probe(data_dir):
     Freigeben: die flock-freie Probe sieht den Besitzer nur waehrenddessen."""
     with pipeline_lock(data_dir, owner="job:abc"):
         assert core_jobs.probe_lock_owner(data_dir) == "job:abc"
-        assert (data_dir / "jobs" / core_jobs.LOCK_OWNER_FILENAME).is_file()
+        assert (data_dir / "jobs" / core_jobs.lock_owner_filename("snapshot")).is_file()
     assert core_jobs.probe_lock_owner(data_dir) is None
-    assert not (data_dir / "jobs" / core_jobs.LOCK_OWNER_FILENAME).exists()
+    assert not (data_dir / "jobs" / core_jobs.lock_owner_filename("snapshot")).exists()
+
+
+def test_lock_domains_do_not_displace_each_other(data_dir):
+    """AR-10: ein Vision-Lauf blockiert keinen Forecast-Refresh. Beide Locks
+    lassen sich gleichzeitig halten, jedes verweigert nur den zweiten Nehmer
+    seiner eigenen Domaene."""
+    with pipeline_lock(data_dir, owner="job:refresh", domain="snapshot"):
+        with pipeline_lock(data_dir, owner="job:preflight", domain="vision"):
+            assert core_jobs.probe_lock_owner(data_dir, domain="snapshot") == "job:refresh"
+            assert core_jobs.probe_lock_owner(data_dir, domain="vision") == "job:preflight"
+            with pytest.raises(PipelineLockError, match="job:preflight"):
+                with pipeline_lock(data_dir, owner="job:zweiter", domain="vision"):
+                    pass
+        # Vision freigegeben, Snapshot laeuft weiter
+        assert core_jobs.probe_lock_owner(data_dir, domain="vision") is None
+        assert core_jobs.probe_lock_owner(data_dir, domain="snapshot") == "job:refresh"
+    assert (data_dir / "jobs" / ".snapshot.lock").is_file()
+    assert (data_dir / "jobs" / ".vision.lock").is_file()
+
+
+def test_pipeline_lock_removes_legacy_global_lock(data_dir):
+    """Liegengebliebene Reste der frueheren globalen .lock-Konvention werden
+    beim naechsten Lock-Nehmen entfernt (T-2.6)."""
+    root = data_dir / "jobs"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / ".lock").write_text("alt", encoding="utf-8")
+    (root / ".lock.owner").write_text("{}", encoding="utf-8")
+    with pipeline_lock(data_dir, owner="job:neu"):
+        pass
+    assert not (root / ".lock").exists()
+    assert not (root / ".lock.owner").exists()
+
+
+def test_pipeline_lock_rejects_unknown_domain(data_dir):
+    with pytest.raises(core_jobs.JobStatusError, match="Lock-Domaene"):
+        with pipeline_lock(data_dir, owner="job:abc", domain="quatsch"):
+            pass
 
 
 def test_heartbeat_survives_transient_write_error(data_dir, monkeypatch):

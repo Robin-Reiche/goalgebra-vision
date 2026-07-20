@@ -303,3 +303,133 @@ def test_normalize_name_folds_case_diacritics_and_specials():
     assert normalize_name("  O'Neill  Jr. ") == "o neill jr"
     assert normalize_name(None) == ""
     assert normalize_name("") == ""
+
+
+# --- CV-Analysen (Story 8.1): nicht append-only, echter Lebenszyklus -------
+
+
+def _v2_store(data_dir):
+    """Eine bestehende v2-Datei mit Inhalt: die Migration darf sie nicht kippen."""
+    con = connect_for_api(data_dir)
+    insert_decision(
+        con,
+        entity_type="player",
+        source="espn",
+        source_entity_id="1",
+        action="bestaetigt",
+        canonical_id="42",
+    )
+    con.execute("PRAGMA user_version = 2")
+    con.execute("DROP TABLE IF EXISTS cv_analysen")
+    con.close()
+
+
+def _insert(con, analyse_id="20260719T221530Z_a3f9c1", **overrides):
+    kwargs = dict(
+        analyse_id=analyse_id,
+        dateiname="spiel.mp4",
+        groesse_bytes=1234,
+        dauer_s=90.5,
+        container_format="mov,mp4,m4a,3gp,3g2,mj2",
+    )
+    kwargs.update(overrides)
+    return userstore.insert_cv_analyse(con, **kwargs)
+
+
+def test_migration_v2_to_v3_keeps_existing_rows(data_dir):
+    _v2_store(data_dir)
+    con = connect_for_api(data_dir)
+    try:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == USERSTORE_VERSION
+        assert len(all_decisions(con)) == 1
+        assert userstore.list_cv_analysen(con) == []
+    finally:
+        con.close()
+
+
+def test_insert_and_list_cv_analysen(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        alt = _insert(con, "20260719T220000Z_aaaaaa")
+        neu = _insert(con, "20260719T221530Z_bbbbbb")
+        assert alt.zustand == userstore.CV_PREFLIGHT_LAEUFT
+        ids = [a.analyse_id for a in userstore.list_cv_analysen(con)]
+        assert ids == [neu.analyse_id, alt.analyse_id]  # neueste zuerst
+        assert userstore.get_cv_analyse(con, alt.analyse_id).dateiname == "spiel.mp4"
+        assert userstore.get_cv_analyse(con, "20260719T220000Z_ffffff") is None
+    finally:
+        con.close()
+
+
+def test_cv_analyse_zustandsuebergaenge(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        gewarnt = userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_PREFLIGHT_WARNUNG, befund_json='{"geeignet": false}'
+        )
+        assert gewarnt.zustand == userstore.CV_PREFLIGHT_WARNUNG
+        assert gewarnt.geaendert_utc >= analyse.angelegt_utc
+        bestaetigt = userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_PREFLIGHT_BESTAETIGT
+        )
+        assert bestaetigt.zustand == userstore.CV_PREFLIGHT_BESTAETIGT
+        assert bestaetigt.befund_json == '{"geeignet": false}'  # Befund bleibt erhalten
+    finally:
+        con.close()
+
+
+def test_cv_analyse_rejects_forbidden_transition(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_PREFLIGHT_BESTANDEN
+        )
+        with pytest.raises(UserStoreError, match="Zustandswechsel"):
+            userstore.set_cv_analyse_zustand(
+                con, analyse.analyse_id, userstore.CV_PREFLIGHT_BESTAETIGT
+            )
+    finally:
+        con.close()
+
+
+def test_cv_analyse_restart_after_failure_is_allowed(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_PREFLIGHT_FEHLGESCHLAGEN, grund="kaputt"
+        )
+        neu = userstore.set_cv_analyse_zustand(
+            con, analyse.analyse_id, userstore.CV_PREFLIGHT_LAEUFT, preflight_job_id="j2"
+        )
+        assert neu.zustand == userstore.CV_PREFLIGHT_LAEUFT
+        assert neu.grund is None  # der alte Grund darf nicht stehen bleiben
+        assert neu.preflight_job_id == "j2"
+    finally:
+        con.close()
+
+
+def test_delete_cv_analyse_removes_exactly_one_row(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        _insert(con, "20260719T220000Z_aaaaaa")
+        _insert(con, "20260719T221530Z_bbbbbb")
+        assert userstore.delete_cv_analyse(con, "20260719T220000Z_aaaaaa") is True
+        assert [a.analyse_id for a in userstore.list_cv_analysen(con)] == [
+            "20260719T221530Z_bbbbbb"
+        ]
+        assert userstore.delete_cv_analyse(con, "20260719T220000Z_aaaaaa") is False
+    finally:
+        con.close()
+
+
+def test_cv_analyse_rejects_unknown_zustand(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        analyse = _insert(con)
+        with pytest.raises(UserStoreError, match="Zustand"):
+            userstore.set_cv_analyse_zustand(con, analyse.analyse_id, "quatsch")
+    finally:
+        con.close()

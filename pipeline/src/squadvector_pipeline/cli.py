@@ -8,7 +8,9 @@ atomarer Aktivierung), ``mark-example`` (Beispiel-Version markieren),
 (inkrementeller Quell-Refresh als Job mit status.json, danach Build durch
 das DQ-Gate), ``backfill`` (Sofascore-Backfill ueber das konfigurierte
 Fenster, eigenes Budget, resumierbar), ``cache-sweep`` (Art.-9-Strip auf den
-ganzen Rohbestand) und ``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
+ganzen Rohbestand), ``cv-preflight`` (modellfreier Eignungs-Check eines
+hochgeladenen Videos als Job) und ``jobs-cleanup`` (alte Job-Verzeichnisse
+raeumen).
 Meldungen deutsch, Code englisch.
 """
 
@@ -133,6 +135,24 @@ def build_parser() -> argparse.ArgumentParser:
     refresh.add_argument(
         "--job-id",
         help="Job-ID des Aufrufers (setzt die API beim detachten Start)",
+    )
+
+    preflight = sub.add_parser(
+        "cv-preflight",
+        help=(
+            "Pre-Flight-Eignungs-Check eines hochgeladenen Videos als Job "
+            "(modellfrei, status.json, Log, Cancel)"
+        ),
+    )
+    preflight.add_argument(
+        "--job-id",
+        required=True,
+        help="Job-ID des Aufrufers (setzt die API beim detachten Start)",
+    )
+    preflight.add_argument(
+        "--analyse-id",
+        required=True,
+        help="Analyse-ID: das Video liegt unter data/cv/<analyse-id>/input/",
     )
 
     cleanup = sub.add_parser(
@@ -640,6 +660,30 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_preflight(args: argparse.Namespace) -> int:
+    from squadvector_core.jobs import JobStatusError, load_jobs_config
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.preflight import run_preflight
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        jobs_config = load_jobs_config()
+        vision_config = load_vision_config()
+    except (JobStatusError, VisionConfigError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_preflight(
+        data_dir,
+        jobs_config,
+        vision_config,
+        job_id=args.job_id,
+        analyse_id=args.analyse_id,
+    )
+
+
 def _cmd_jobs_cleanup(args: argparse.Namespace) -> int:
     from squadvector_core.jobs import JobStatusError, load_jobs_config
 
@@ -699,6 +743,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_seed_import(args)
     if args.command == "refresh":
         return _cmd_refresh(args)
+    if args.command == "cv-preflight":
+        return _cmd_cv_preflight(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

@@ -225,7 +225,7 @@ def test_cancel_race_terminal_after_marker_returns_409_and_removes_marker(
 def write_owner_file(data_dir, owner: str, pid: int) -> None:
     jobs_root = data_dir / "jobs"
     jobs_root.mkdir(exist_ok=True)
-    (jobs_root / core_jobs.LOCK_OWNER_FILENAME).write_text(
+    (jobs_root / core_jobs.lock_owner_filename("snapshot")).write_text(
         json.dumps({"owner": owner, "pid": pid}), encoding="utf-8"
     )
 

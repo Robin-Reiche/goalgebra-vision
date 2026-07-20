@@ -15,6 +15,7 @@ import json
 import logging
 import math
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -22,11 +23,20 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import date, datetime, time as dt_time, timedelta, timezone
+from pathlib import Path
 from typing import Any, AsyncIterator, Literal
 from zoneinfo import ZoneInfo
 
 import duckdb
-from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Path as PathParam,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -36,15 +46,27 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from squadvector_api import __version__, snapshot
 from squadvector_core import PRODUCT_NAME, SNAPSHOT_SCHEMA_VERSION
 from squadvector_core import jobs as core_jobs
+from squadvector_core import vision as core_vision
 from squadvector_core.config import get_configs_dir, get_data_dir
 from squadvector_core.userstore import (
     ACTION_ABGELEHNT,
     ACTION_BESTAETIGT,
     ACTION_MANUELL,
+    CV_PREFLIGHT_BESTAETIGT,
+    CV_PREFLIGHT_BESTANDEN,
+    CV_PREFLIGHT_FEHLGESCHLAGEN,
+    CV_PREFLIGHT_LAEUFT,
+    CV_PREFLIGHT_WARNUNG,
+    CvAnalyse,
     UserStoreError,
     connect_for_api,
+    delete_cv_analyse,
+    get_cv_analyse,
+    insert_cv_analyse,
     insert_decision,
+    list_cv_analysen,
     read_latest_decisions,
+    set_cv_analyse_zustand,
 )
 
 log = logging.getLogger("squadvector.api")
@@ -87,19 +109,44 @@ class CoverageParameters(BaseModel):
     teilweise: float
 
 
+class VisionUploadParameters(BaseModel):
+    """Upload-Grenzen aus configs/domain.yaml (AC-1, kein Hardcoding im UI)."""
+
+    formate: list[str]
+    max_groesse_gb: float
+    max_laenge_minuten: float
+
+
+class VisionPreflightParameters(BaseModel):
+    """Eignungs-Schwellen des Pre-Flight-Checks (AC-3)."""
+
+    stichproben_frames: int
+    min_feldlinien: int
+    min_frames_mit_feldlinien: int
+    homographie_min_treffer: int
+    homographie_reprojektionsfehler_max_meter: float
+
+
+class VisionParameters(BaseModel):
+    upload: VisionUploadParameters
+    preflight: VisionPreflightParameters
+
+
 class ResponseMeta(BaseModel):
     """Envelope-Meta jeder Response (AD-7): Snapshot-Bezug und Datenstand.
 
     snapshot_id null ist der definierte Zustand "Kein Snapshot aktiv" oder
     "Laden definiert verweigert" — data_status traegt die deutsche Meldung.
     cutoff_utc ist der globale Snapshot-Stichtag (UTC ISO-8601, einzige Uhr).
-    parameters fuellt nur der Coverage-Endpoint (Stufen-Grenzen).
+    parameters fuellen der Coverage-Endpoint (Stufen-Grenzen) und die
+    Vision-Endpoints (Upload-Grenzen plus Preflight-Schwellen); Vision liest
+    sie zur Laufzeit aus configs/domain.yaml, nicht aus dem Snapshot (E-1).
     """
 
     snapshot_id: str | None
     data_status: str
     cutoff_utc: str | None = None
-    parameters: CoverageParameters | None = None
+    parameters: CoverageParameters | VisionParameters | None = None
 
 
 class MetaData(BaseModel):
@@ -943,7 +990,8 @@ _PROBLEM_RESPONSES = {
 
 
 def _response_meta(
-    state: snapshot.SnapshotState, parameters: CoverageParameters | None = None
+    state: snapshot.SnapshotState,
+    parameters: CoverageParameters | VisionParameters | None = None,
 ) -> ResponseMeta:
     return ResponseMeta(
         snapshot_id=state.snapshot_id,
@@ -3236,4 +3284,761 @@ def post_job_cancel(job_id: str) -> JobResponse:
     return JobResponse(
         data=_job_data(replace(current, cancel_requested=True)),
         meta=_response_meta(state),
+    )
+
+
+# --- Vision (Epic 8): Video-Upload und Pre-Flight-Eignungs-Check -----------
+#
+# Der Upload ist die erste Trust-Boundary dieser Art in der App: Grenzen
+# blockieren VOR jedem Job-Start (AC-2), der hochgeladene Dateiname wird nie
+# zum Pfadbestandteil (E-6), und der Groessen-Cap greift waehrend des
+# Streamings, nicht danach (E-4). Der Job selbst laeuft in der Pipeline
+# (OpenCV, AD-6); die API startet ihn detacht und liest nur seinen Status.
+
+_VISION_CHUNK_BYTES = 1024 * 1024
+# Nach dem Loeschen-Abbruch auf einen terminalen Zustand warten: laenger
+# reagiert ein kooperativer Abbruch zwischen zwei Stichproben-Frames nicht.
+_VISION_CANCEL_TIMEOUT_S = 15.0
+_VISION_CANCEL_POLL_S = 0.2
+# Nach dem Upload muss neben der Datei noch Luft bleiben: eine volle Platte
+# trifft sonst auch data/app.db und die Snapshots.
+_VISION_RESERVE_BYTES = 5 * core_vision.BYTES_PRO_GB
+
+
+class FfprobeFehler(Exception):
+    """ffprobe fehlt, bricht ab oder liefert keine lesbaren Werte (deutscher Text)."""
+
+
+class _VideoZuGross(Exception):
+    """Der Byte-Zaehler hat die Groessen-Grenze waehrend des Streamings gerissen.
+
+    ``ungefaehr`` heisst: die echte Dateigroesse war nicht zu ermitteln, der
+    Wert ist der Zaehlerstand im Abbruchmoment und damit eine Untergrenze.
+    """
+
+    def __init__(self, bytes_: int, ungefaehr: bool = False) -> None:
+        self.bytes_ = bytes_
+        self.ungefaehr = ungefaehr
+        super().__init__(str(bytes_))
+
+
+# mtime-Cache der vision-Config, exakt wie _jobs_config().
+_vision_config_cache: tuple[str, float, core_vision.VisionConfig] | None = None
+
+
+def _vision_config() -> core_vision.VisionConfig:
+    global _vision_config_cache
+    path = get_configs_dir() / "domain.yaml"
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        mtime = -1.0
+    cached = _vision_config_cache
+    if cached is not None and cached[0] == str(path) and cached[1] == mtime:
+        return cached[2]
+    try:
+        config = core_vision.load_vision_config()
+    except core_vision.VisionConfigError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    _vision_config_cache = (str(path), mtime, config)
+    return config
+
+
+def _vision_response_meta(
+    state: snapshot.SnapshotState, config: core_vision.VisionConfig
+) -> ResponseMeta:
+    return _response_meta(
+        state,
+        VisionParameters(
+            upload=VisionUploadParameters(
+                formate=list(config.formate),
+                max_groesse_gb=config.max_groesse_gb,
+                max_laenge_minuten=config.max_laenge_minuten,
+            ),
+            preflight=VisionPreflightParameters(
+                stichproben_frames=config.stichproben_frames,
+                min_feldlinien=config.min_feldlinien,
+                min_frames_mit_feldlinien=config.min_frames_mit_feldlinien,
+                homographie_min_treffer=config.homographie_min_treffer,
+                homographie_reprojektionsfehler_max_meter=(
+                    config.homographie_reprojektionsfehler_max_meter
+                ),
+            ),
+        ),
+    )
+
+
+class VisionAnalyseData(BaseModel):
+    """Eine Analyse-Zeile: Datei-Metadaten, ehrlicher Zustand, Befund, Grund."""
+
+    analyse_id: str
+    dateiname: str
+    groesse_bytes: int
+    dauer_s: float
+    container_format: str
+    zustand: Literal[
+        "preflight_laeuft",
+        "preflight_bestanden",
+        "preflight_warnung",
+        "preflight_bestaetigt",
+        "preflight_fehlgeschlagen",
+    ]
+    preflight_job_id: str | None
+    # Der Befund kommt woertlich aus befund.json (Kriterien mit gemessenem
+    # Wert, Schwelle und deutschem Erklaertext): das Frontend formatiert nur.
+    befund: dict[str, Any] | None
+    grund: str | None
+    phase: str | None
+    angelegt_utc: str
+    geaendert_utc: str
+
+
+class VisionAnalyseResponse(BaseModel):
+    data: VisionAnalyseData
+    meta: ResponseMeta
+
+
+class VisionAnalysenListData(BaseModel):
+    analysen: list[VisionAnalyseData]
+
+
+class VisionAnalysenListResponse(BaseModel):
+    data: VisionAnalysenListData
+    meta: ResponseMeta
+
+
+def _gb_text(bytes_: float) -> str:
+    return f"{bytes_ / core_vision.BYTES_PRO_GB:.1f}".replace(".", ",")
+
+
+def _minuten_text(minuten: float) -> str:
+    """Ganze Minuten ohne Nachkommastelle, angebrochene mit einer."""
+    if abs(minuten - round(minuten)) < 0.05:
+        return str(int(round(minuten)))
+    return f"{minuten:.1f}".replace(".", ",")
+
+
+def _endung_aus_allowlist(dateiname: str | None, config: core_vision.VisionConfig) -> str:
+    """Die gematchte Allowlist-Endung — nie die Eingabe selbst (E-6)."""
+    if not dateiname or not str(dateiname).strip():
+        raise _problem_422(
+            "Die Anfrage trägt keinen Dateinamen. Bitte die Videodatei erneut auswählen."
+        )
+    klein = str(dateiname).lower()
+    for erlaubt in config.formate:
+        if klein.endswith(f".{erlaubt}"):
+            return f".{erlaubt}"
+    endung = Path(str(dateiname)).suffix or "(ohne Endung)"
+    raise _problem_422(
+        f"Format {endung} wird nicht unterstützt. "
+        f"Erlaubt sind: {', '.join(config.formate)}."
+    )
+
+
+def _freier_platz_bytes(pfad) -> int:
+    try:
+        return shutil.disk_usage(pfad).free
+    except OSError:
+        # Ohne Auskunft nicht blockieren: der Groessen-Cap beim Streaming
+        # faengt den Ueberlauf ohnehin ab.
+        return sys.maxsize
+
+
+def _ffprobe_format_und_dauer(pfad: Path, config: core_vision.VisionConfig) -> tuple[str, float]:
+    """Containerformat und Dauer via ffprobe (kein OpenCV im Serving, AD-6).
+
+    Listen-Argumente plus ``--`` vor dem Pfad: ohne ``--`` liest ffprobe
+    einen mit '-' beginnenden Pfad als Option (Argument-Injection auch ohne
+    Shell). Der Pfad ist nach der Sanitisierung ohnehin harmlos.
+    """
+    werkzeug = shutil.which("ffprobe")
+    if werkzeug is None:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Das Werkzeug ffprobe ist auf diesem System nicht installiert. "
+                "Ohne ffprobe lassen sich Format und Länge des Videos nicht "
+                "prüfen. Bitte ffmpeg installieren."
+            ),
+        )
+    try:
+        fertig = subprocess.run(  # noqa: S603 - Listen-Argumente, kein Shell
+            [
+                werkzeug,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration,format_name",
+                "-of",
+                "json",
+                "--",
+                str(pfad),
+            ],
+            capture_output=True,
+            timeout=config.ffprobe_timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise FfprobeFehler(
+            "Die Prüfung des Videos hat zu lange gedauert und wurde abgebrochen. "
+            "Bitte eine kleinere Datei versuchen."
+        ) from exc
+    except OSError as exc:
+        raise FfprobeFehler(f"Das Video lässt sich nicht prüfen: {exc}") from exc
+    if fertig.returncode != 0:
+        raise FfprobeFehler(
+            "Die Datei lässt sich nicht als Video lesen. Bitte eine unbeschädigte "
+            "Aufnahme in einem der erlaubten Formate hochladen."
+        )
+    try:
+        daten = json.loads(fertig.stdout.decode("utf-8", errors="replace"))
+        format_block = daten["format"]
+        dauer = float(format_block["duration"])
+        container = str(format_block["format_name"])
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        raise FfprobeFehler(
+            "Das Video trägt keine lesbare Längenangabe. Bitte die Datei prüfen "
+            "und erneut hochladen."
+        ) from exc
+    return container, dauer
+
+
+def _entferne_verzeichnis(verzeichnis: Path) -> None:
+    try:
+        shutil.rmtree(verzeichnis, ignore_errors=True)
+    except OSError as exc:  # pragma: no cover - ignore_errors deckt den Normalfall
+        log.warning("Analyse-Verzeichnis %s liess sich nicht raeumen: %s", verzeichnis, exc)
+
+
+def _vision_store():
+    try:
+        return connect_for_api(get_data_dir())
+    except (UserStoreError, ValueError, OSError) as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Nutzer-Store nicht verfügbar: {exc}"
+        ) from exc
+
+
+def _analyse_data(analyse: CvAnalyse, *, phase: str | None = None) -> VisionAnalyseData:
+    befund: dict[str, Any] | None = None
+    if analyse.befund_json:
+        try:
+            geladen = json.loads(analyse.befund_json)
+            befund = geladen if isinstance(geladen, dict) else None
+        except json.JSONDecodeError:
+            befund = None  # kaputter Befund ist Absenz, kein 500 (AR-7)
+    return VisionAnalyseData(
+        analyse_id=analyse.analyse_id,
+        dateiname=analyse.dateiname,
+        groesse_bytes=analyse.groesse_bytes,
+        dauer_s=analyse.dauer_s,
+        container_format=analyse.container_format,
+        zustand=analyse.zustand,
+        preflight_job_id=analyse.preflight_job_id,
+        befund=befund,
+        grund=analyse.grund,
+        phase=phase,
+        angelegt_utc=analyse.angelegt_utc,
+        geaendert_utc=analyse.geaendert_utc,
+    )
+
+
+def _lies_befund(data_dir, analyse_id: str) -> dict[str, Any] | None:
+    try:
+        roh = core_vision.befund_path(data_dir, analyse_id).read_text(encoding="utf-8")
+        geladen = json.loads(roh)
+    except (OSError, json.JSONDecodeError, core_vision.VisionConfigError):
+        return None
+    return geladen if isinstance(geladen, dict) else None
+
+
+def _juenger_als_verwaist_schwelle(zeitpunkt_utc: str, config: core_jobs.JobsConfig) -> bool:
+    """Liegt der Zeitpunkt innerhalb des Kaltstart-Fensters?
+
+    Grosszuegig bemessen: der Job-Prozess importiert vom Repo unter /mnt/c
+    (9p) und braucht mit OpenCV zweistellige Sekunden bis zum ersten
+    status.json. Bei unlesbarem Zeitstempel gilt konservativ "jung", damit
+    eine kaputte Zeitangabe nie einen laufenden Check abschiesst.
+    """
+    try:
+        gesetzt = datetime.fromisoformat(zeitpunkt_utc)
+    except (TypeError, ValueError):
+        return True
+    if gesetzt.tzinfo is None:
+        gesetzt = gesetzt.replace(tzinfo=timezone.utc)
+    alter = (datetime.now(timezone.utc) - gesetzt).total_seconds()
+    return alter <= config.orphan_after_seconds + _JOB_START_TIMEOUT_S
+
+
+def _ziehe_zustand_nach(store, data_dir, config, analyse: CvAnalyse) -> tuple[CvAnalyse, str | None]:
+    """Gleicht eine laufende Analyse gegen ihren Job ab (AC-4 bis AC-6).
+
+    Der Job schreibt nie in app.db (AR-6): die API liest Job-Status plus
+    befund.json und pflegt die Zeile. Fehlt der Befund trotz succeeded, ist
+    das typisierte Absenz mit deutschem Grund, nie ein 500 (AR-7).
+    """
+    if analyse.zustand != CV_PREFLIGHT_LAEUFT or not analyse.preflight_job_id:
+        return analyse, None
+    try:
+        verzeichnis = core_jobs.job_dir(data_dir, analyse.preflight_job_id)
+        status = _read_job_checked(verzeichnis, config)
+    except core_jobs.JobStatusError:
+        # Kein lesbarer Status: der Job ist noch nicht angelaufen (Kaltstart)
+        # oder sein Verzeichnis wurde geraeumt. Solange die Zeile jung ist,
+        # ist das kein Fehlerzustand. Danach greift der Zeit-Fallback: ohne
+        # ihn bliebe die Zeile ewig auf "laeuft" stehen und waere wegen des
+        # Neustart-Gates (nur aus preflight_fehlgeschlagen) auch nicht mehr
+        # anstossbar — beide Haelften von AC-6 fielen aus.
+        if _juenger_als_verwaist_schwelle(analyse.geaendert_utc, config):
+            return analyse, None
+        return (
+            set_cv_analyse_zustand(
+                store,
+                analyse.analyse_id,
+                CV_PREFLIGHT_FEHLGESCHLAGEN,
+                grund=(
+                    "Der Eignungs-Check hat keinen lesbaren Status hinterlassen "
+                    "und läuft nicht mehr. Bitte den Check neu starten."
+                ),
+            ),
+            None,
+        )
+    if status.state not in core_jobs.TERMINAL_STATES:
+        return analyse, status.phase
+    if status.state == core_jobs.STATE_SUCCEEDED:
+        befund = _lies_befund(data_dir, analyse.analyse_id)
+        if befund is None:
+            return (
+                set_cv_analyse_zustand(
+                    store,
+                    analyse.analyse_id,
+                    CV_PREFLIGHT_FEHLGESCHLAGEN,
+                    grund=(
+                        "Der Eignungs-Check meldet Erfolg, hat aber keinen lesbaren "
+                        "Befund hinterlassen. Bitte den Check neu starten."
+                    ),
+                ),
+                None,
+            )
+        geeignet = bool(befund.get("geeignet"))
+        return (
+            set_cv_analyse_zustand(
+                store,
+                analyse.analyse_id,
+                CV_PREFLIGHT_BESTANDEN if geeignet else CV_PREFLIGHT_WARNUNG,
+                befund_json=json.dumps(befund, ensure_ascii=False),
+            ),
+            None,
+        )
+    grund = status.message or (
+        "Der Eignungs-Check wurde abgebrochen."
+        if status.state == core_jobs.STATE_CANCELLED
+        else "Der Eignungs-Check ist ohne Angabe eines Grundes fehlgeschlagen."
+    )
+    return (
+        set_cv_analyse_zustand(store, analyse.analyse_id, CV_PREFLIGHT_FEHLGESCHLAGEN, grund=grund),
+        None,
+    )
+
+
+def _preflight_command(job_id: str, analyse_id: str) -> list[str]:
+    return [
+        sys.executable,
+        "-m",
+        "squadvector_pipeline.cli",
+        "cv-preflight",
+        "--job-id",
+        job_id,
+        "--analyse-id",
+        analyse_id,
+    ]
+
+
+def _starte_preflight(data_dir, config, analyse_id: str) -> str:
+    """Detachter Job-Start nach dem Muster post_jobs_refresh (AD-6).
+
+    Wirft HTTPException(409), wenn die Vision-Domaene belegt ist; das
+    Aufraeumen der Zeile entscheidet der Aufrufer (der Upload behaelt sie,
+    damit der Nutzer nicht erneut hochladen muss).
+    """
+    _reap_spawned_jobs()
+    owner = core_jobs.probe_lock_owner(data_dir, domain=core_jobs.LOCK_DOMAIN_VISION)
+    if owner is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Ein anderer Vision-Lauf ist aktiv. Der Eignungs-Check lässt sich "
+                "über 'Neu starten' erneut anstoßen."
+            ),
+        )
+    job_id = core_jobs.new_job_id()
+    directory = core_jobs.job_dir(data_dir, job_id)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Job-Verzeichnis {directory} lässt sich nicht anlegen: {exc}",
+        ) from exc
+    try:
+        with open(directory / core_jobs.LOG_FILENAME, "a", encoding="utf-8") as log_handle:
+            proc = subprocess.Popen(  # noqa: S603 - Listen-Argumente, validierte IDs
+                _preflight_command(job_id, analyse_id),
+                start_new_session=True,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+            )
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Der Eignungs-Check lässt sich nicht starten: {exc}",
+        ) from exc
+    with _spawned_jobs_lock:
+        _spawned_jobs.append(proc)
+    return job_id
+
+
+@app.post(
+    "/api/vision/analyses",
+    response_model=VisionAnalyseResponse,
+    summary="Video hochladen und Pre-Flight-Eignungs-Check starten",
+    responses=_PROBLEM_RESPONSES,
+)
+def post_vision_analyse(datei: UploadFile) -> VisionAnalyseResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+
+    # 1. Endung gegen die Allowlist — bevor ein einziges Byte geschrieben wird.
+    endung = _endung_aus_allowlist(datei.filename, config)
+
+    # 2. Plattenplatz: nach dem Upload muss noch Luft bleiben (E-6).
+    if _freier_platz_bytes(data_dir) < config.max_groesse_bytes + _VISION_RESERVE_BYTES:
+        raise HTTPException(
+            status_code=507,
+            detail="Auf dem Datenträger ist zu wenig Platz für einen Upload dieser Größe.",
+        )
+
+    analyse_id = core_vision.new_analyse_id()
+    verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
+    ziel = verzeichnis / core_vision.INPUT_DIRNAME / f"{core_vision.INPUT_STEM}{endung}"
+    try:
+        for name in core_vision.SUBDIRS:
+            (verzeichnis / name).mkdir(parents=True, exist_ok=True)
+        # manifest.json entsteht leer: Modelle, Lizenzen und Input-Hash
+        # traegt Story 8.2 nach (AD-13).
+        (verzeichnis / core_vision.MANIFEST_FILENAME).write_text("{}\n", encoding="utf-8")
+        # 3. Streamen mit laufendem Byte-Zaehler: eine 40-GB-Datei darf bei
+        # 8 GB Limit nie vollstaendig auf Platte landen (E-4).
+        geschrieben = 0
+        with open(ziel, "wb") as ausgabe:
+            while True:
+                block = datei.file.read(_VISION_CHUNK_BYTES)
+                if not block:
+                    break
+                geschrieben += len(block)
+                if geschrieben > config.max_groesse_bytes:
+                    # Die echte Groesse nennen, nicht den Zaehlerstand im
+                    # Abbruchmoment: der liegt hoechstens einen Chunk ueber
+                    # der Grenze und ergaebe zweimal dieselbe Zahl. AC-2
+                    # verlangt den gemessenen Wert der Datei, damit der Scout
+                    # abschaetzen kann, ob ein Zuschnitt reicht. Starlette
+                    # spoolt den Part ohnehin vollstaendig, deshalb liegt
+                    # `size` vor (Fallback auf den Zaehler, falls nicht).
+                    raise _VideoZuGross(datei.size or geschrieben, datei.size is None)
+                ausgabe.write(block)
+    except _VideoZuGross as exc:
+        _entferne_verzeichnis(verzeichnis)
+        gemessen = (
+            f"mehr als {_gb_text(exc.bytes_)}" if exc.ungefaehr else _gb_text(exc.bytes_)
+        )
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                f"Die Datei ist {gemessen} GB groß, erlaubt "
+                f"sind höchstens {_gb_text(config.max_groesse_bytes)} GB."
+            ),
+        ) from None
+    except OSError as exc:
+        _entferne_verzeichnis(verzeichnis)
+        raise HTTPException(
+            status_code=500, detail=f"Das Video lässt sich nicht speichern: {exc}"
+        ) from exc
+
+    # 4. Format und Laenge messen (ffprobe, kein OpenCV im Serving-Prozess).
+    try:
+        container, dauer_s = _ffprobe_format_und_dauer(ziel, config)
+    except FfprobeFehler as exc:
+        _entferne_verzeichnis(verzeichnis)
+        raise _problem_422(str(exc)) from None
+    except HTTPException:
+        _entferne_verzeichnis(verzeichnis)
+        raise
+    container_teile = {t.strip().lower() for t in container.split(",") if t.strip()}
+    if not container_teile & set(config.formate):
+        _entferne_verzeichnis(verzeichnis)
+        raise _problem_422(
+            f"Format {container} wird nicht unterstützt. "
+            f"Erlaubt sind: {', '.join(config.formate)}."
+        )
+    if dauer_s > config.max_laenge_s:
+        _entferne_verzeichnis(verzeichnis)
+        # Eine Nachkommastelle: auf ganze Minuten gerundet ergaebe eine
+        # Ueberschreitung um Sekunden den widerspruechlichen Satz "ist 130
+        # Minuten lang, erlaubt sind hoechstens 130 Minuten".
+        raise _problem_422(
+            f"Das Video ist {_minuten_text(dauer_s / 60)} Minuten lang, erlaubt sind "
+            f"höchstens {_minuten_text(config.max_laenge_minuten)} Minuten."
+        )
+
+    # 5. Erst jetzt entsteht die Zeile — davor gibt es weder Eintrag noch Job
+    # (AC-2). Die Zeile entsteht vor dem Job-Start (AR-7, E-7).
+    store = _vision_store()
+    try:
+        analyse = insert_cv_analyse(
+            store,
+            analyse_id=analyse_id,
+            dateiname=str(datei.filename),
+            groesse_bytes=geschrieben,
+            dauer_s=dauer_s,
+            container_format=container,
+        )
+        try:
+            job_id = _starte_preflight(data_dir, jobs_config, analyse_id)
+        except HTTPException as exc:
+            if exc.status_code == 409:
+                # Vision-Lock belegt: Zeile und Video bleiben erhalten, der
+                # Nutzer stoesst den Check spaeter ueber 'Neu starten' an.
+                set_cv_analyse_zustand(
+                    store,
+                    analyse_id,
+                    CV_PREFLIGHT_FEHLGESCHLAGEN,
+                    grund=str(exc.detail),
+                )
+                raise
+            # Prozess-Start selbst gescheitert: kein Analyse-Eintrag ohne Job.
+            delete_cv_analyse(store, analyse_id)
+            _entferne_verzeichnis(verzeichnis)
+            raise
+        analyse = set_cv_analyse_zustand(
+            store, analyse_id, CV_PREFLIGHT_LAEUFT, preflight_job_id=job_id
+        )
+    except UserStoreError as exc:
+        _entferne_verzeichnis(verzeichnis)
+        raise HTTPException(
+            status_code=409, detail=f"Nutzer-Store nicht beschreibbar: {exc}"
+        ) from exc
+    finally:
+        store.close()
+    return VisionAnalyseResponse(
+        data=_analyse_data(analyse), meta=_vision_response_meta(state, config)
+    )
+
+
+@app.get(
+    "/api/vision/analyses",
+    response_model=VisionAnalysenListResponse,
+    summary="Hochgeladene Video-Analysen mit ehrlichem Status",
+    responses=_PROBLEM_RESPONSES,
+)
+def get_vision_analysen() -> VisionAnalysenListResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        zeilen = []
+        for analyse in list_cv_analysen(store):
+            aktuell, phase = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
+            zeilen.append(_analyse_data(aktuell, phase=phase))
+    except UserStoreError as exc:
+        raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
+    finally:
+        store.close()
+    return VisionAnalysenListResponse(
+        data=VisionAnalysenListData(analysen=zeilen),
+        meta=_vision_response_meta(state, config),
+    )
+
+
+def _analyse_oder_404(store, analyse_id: str) -> CvAnalyse:
+    try:
+        analyse = get_cv_analyse(store, analyse_id)
+    except UserStoreError as exc:
+        raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
+    if analyse is None:
+        raise HTTPException(status_code=404, detail=f"Unbekannte Analyse '{analyse_id}'.")
+    return analyse
+
+
+@app.get(
+    "/api/vision/analyses/{analyse_id}",
+    response_model=VisionAnalyseResponse,
+    summary="Eine Video-Analyse mit Befund und Status",
+    responses=_PROBLEM_RESPONSES,
+)
+def get_vision_analyse(analyse_id: str) -> VisionAnalyseResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        analyse, phase = _ziehe_zustand_nach(store, data_dir, jobs_config, analyse)
+    finally:
+        store.close()
+    return VisionAnalyseResponse(
+        data=_analyse_data(analyse, phase=phase), meta=_vision_response_meta(state, config)
+    )
+
+
+@app.post(
+    "/api/vision/analyses/{analyse_id}/confirm",
+    response_model=VisionAnalyseResponse,
+    summary="Warnung des Eignungs-Checks bestätigen (startet keinen Lauf)",
+    responses=_PROBLEM_RESPONSES,
+)
+def post_vision_analyse_confirm(analyse_id: str) -> VisionAnalyseResponse:
+    state = snapshot.get_state()
+    config = _vision_config()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        if analyse.zustand != CV_PREFLIGHT_WARNUNG:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Bestätigen ist nur möglich, solange der Eignungs-Check auf eine "
+                    "Bestätigung wartet. Diese Analyse steht auf "
+                    f"'{analyse.zustand}'."
+                ),
+            )
+        try:
+            analyse = set_cv_analyse_zustand(store, analyse_id, CV_PREFLIGHT_BESTAETIGT)
+        except UserStoreError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        store.close()
+    return VisionAnalyseResponse(
+        data=_analyse_data(analyse), meta=_vision_response_meta(state, config)
+    )
+
+
+@app.post(
+    "/api/vision/analyses/{analyse_id}/preflight",
+    response_model=VisionAnalyseResponse,
+    summary="Fehlgeschlagenen Eignungs-Check neu starten",
+    responses=_PROBLEM_RESPONSES,
+)
+def post_vision_analyse_preflight(analyse_id: str) -> VisionAnalyseResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        if analyse.zustand != CV_PREFLIGHT_FEHLGESCHLAGEN:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Neu starten ist nur nach einem fehlgeschlagenen Eignungs-Check "
+                    f"möglich. Diese Analyse steht auf '{analyse.zustand}'."
+                ),
+            )
+        # Alten Befund wegräumen: ein Rest würde neben dem neuen Lauf stehen.
+        verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
+        _entferne_verzeichnis(verzeichnis / core_vision.PREFLIGHT_DIRNAME)
+        try:
+            (verzeichnis / core_vision.PREFLIGHT_DIRNAME).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500, detail=f"Der Eignungs-Check lässt sich nicht vorbereiten: {exc}"
+            ) from exc
+        job_id = _starte_preflight(data_dir, jobs_config, analyse_id)
+        try:
+            analyse = set_cv_analyse_zustand(
+                store, analyse_id, CV_PREFLIGHT_LAEUFT, preflight_job_id=job_id
+            )
+        except UserStoreError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        store.close()
+    return VisionAnalyseResponse(
+        data=_analyse_data(analyse), meta=_vision_response_meta(state, config)
+    )
+
+
+@app.delete(
+    "/api/vision/analyses/{analyse_id}",
+    status_code=204,
+    summary="Analyse löschen: Job abbrechen, Zeile zuerst, Dateien danach",
+    responses=_PROBLEM_RESPONSES,
+)
+def delete_vision_analyse(analyse_id: str) -> Response:
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        # 1. Laufenden Job kooperativ abbrechen und auf den Endzustand warten.
+        if analyse.preflight_job_id:
+            _brich_preflight_ab(data_dir, jobs_config, analyse.preflight_job_id)
+        # 2. Zeile zuerst (AR-7): Dateien ohne Zeile sind ein Rest, den ein
+        # Aufraeumschritt entfernt — eine Zeile ohne Dateien waere schlimmer.
+        try:
+            delete_cv_analyse(store, analyse_id)
+        except UserStoreError as exc:
+            raise HTTPException(
+                status_code=409, detail=f"Nutzer-Store nicht beschreibbar: {exc}"
+            ) from exc
+    finally:
+        store.close()
+    # 3. Dateien danach. Ein Fehler hier ist kein Fehlschlag der Aktion.
+    _entferne_verzeichnis(core_vision.analyse_dir(data_dir, analyse_id))
+    return Response(status_code=204)
+
+
+def _brich_preflight_ab(data_dir, jobs_config, job_id: str) -> None:
+    """Cancel-Marke setzen und auf einen terminalen Zustand warten (AC-7)."""
+    try:
+        directory = core_jobs.job_dir(data_dir, job_id)
+    except core_jobs.JobStatusError:
+        return  # kaputte Job-ID in der Zeile: nichts abzubrechen
+    if not directory.is_dir():
+        return
+    try:
+        status = _read_job_checked(directory, jobs_config)
+    except core_jobs.JobStatusError:
+        return
+    if status.state in core_jobs.TERMINAL_STATES:
+        return
+    try:
+        (directory / core_jobs.CANCEL_FILENAME).touch()
+    except OSError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cancel-Datei lässt sich nicht schreiben: {exc}"
+        ) from exc
+    deadline = time.monotonic() + _VISION_CANCEL_TIMEOUT_S
+    while time.monotonic() < deadline:
+        time.sleep(_VISION_CANCEL_POLL_S)
+        try:
+            aktuell = _read_job_checked(directory, jobs_config)
+        except core_jobs.JobStatusError:
+            return
+        if aktuell.state in core_jobs.TERMINAL_STATES:
+            return
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "Der Eignungs-Check läuft noch und reagiert nicht auf den Abbruch. "
+            "Bitte in ein paar Sekunden erneut löschen."
+        ),
     )

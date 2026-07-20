@@ -1,0 +1,189 @@
+"""Preflight-Eignungs-Check (Story 8.1, AC-3 bis AC-5).
+
+Testmaterial ist synthetisch: mit cv2 gezeichnete Frames (gruene Flaeche
+mit bzw. ohne Feldlinien). Das echte Referenzvideo ist 2,78 GB gross und
+darf keine Test-Fixture werden.
+"""
+
+import json
+
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+np = pytest.importorskip("numpy")
+
+from squadvector_core import vision  # noqa: E402
+from squadvector_core.jobs import (  # noqa: E402
+    CANCEL_FILENAME,
+    STATE_CANCELLED,
+    STATE_FAILED,
+    STATE_SUCCEEDED,
+    JobsConfig,
+    job_dir,
+    read_status,
+)
+from squadvector_pipeline.vision.preflight import run_preflight  # noqa: E402
+
+JOBS_CONFIG = JobsConfig(heartbeat_seconds=0.5, orphan_after_seconds=30.0, keep_last=10)
+
+BREITE, HOEHE = 960, 640
+RASEN = (60, 130, 60)  # BGR, liegt im HSV-Gruenbereich
+WEISS = (245, 245, 245)
+
+
+def vision_config(**overrides) -> vision.VisionConfig:
+    werte = dict(
+        formate=("mp4", "mov"),
+        max_groesse_gb=8.0,
+        max_laenge_minuten=130.0,
+        stichproben_frames=6,
+        min_feldlinien=6,
+        min_frames_mit_feldlinien=4,
+        homographie_min_treffer=4,
+        homographie_reprojektionsfehler_max_meter=5.0,
+        ffprobe_timeout_s=60.0,
+    )
+    werte.update(overrides)
+    return vision.VisionConfig(**werte)
+
+
+def _feld_frame(mit_linien: bool):
+    """Ein Frame: Rasen, optional ein frontal gezeichnetes Spielfeld."""
+    frame = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8)
+    if not mit_linien:
+        return frame
+    rand_x, rand_y = 60, 40
+    x0, y0 = rand_x, rand_y
+    x1, y1 = BREITE - rand_x, HOEHE - rand_y
+    laenge, breite = x1 - x0, y1 - y0
+
+    def px(meter_x: float, meter_y: float):
+        # Pitch (105 x 68, Ursprung unten links) -> Bild (y gespiegelt)
+        return (
+            int(round(x0 + meter_x / vision.PITCH_LAENGE_M * laenge)),
+            int(round(y1 - meter_y / vision.PITCH_BREITE_M * breite)),
+        )
+
+    cv2.rectangle(frame, (x0, y0), (x1, y1), WEISS, 2)
+    cv2.line(frame, px(52.5, 0), px(52.5, 68), WEISS, 2)
+    for nah, fern in ((0.0, 16.5), (105.0, 88.5)):  # Strafraeume
+        cv2.line(frame, px(nah, 13.84), px(fern, 13.84), WEISS, 2)
+        cv2.line(frame, px(fern, 13.84), px(fern, 54.16), WEISS, 2)
+        cv2.line(frame, px(fern, 54.16), px(nah, 54.16), WEISS, 2)
+    for nah, fern in ((0.0, 5.5), (105.0, 99.5)):  # Torraeume
+        cv2.line(frame, px(nah, 24.84), px(fern, 24.84), WEISS, 2)
+        cv2.line(frame, px(fern, 24.84), px(fern, 43.16), WEISS, 2)
+        cv2.line(frame, px(fern, 43.16), px(nah, 43.16), WEISS, 2)
+    return frame
+
+
+def _schreibe_video(pfad, mit_linien: bool, frames: int = 30):
+    writer = cv2.VideoWriter(str(pfad), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (BREITE, HOEHE))
+    if not writer.isOpened():
+        pytest.skip("Kein mp4v-Encoder verfuegbar")
+    try:
+        frame = _feld_frame(mit_linien)
+        for _ in range(frames):
+            writer.write(frame)
+    finally:
+        writer.release()
+
+
+def _lege_analyse_an(data_dir, mit_linien=True, video=True):
+    analyse_id = vision.new_analyse_id()
+    verzeichnis = vision.analyse_dir(data_dir, analyse_id)
+    for name in vision.SUBDIRS:
+        (verzeichnis / name).mkdir(parents=True, exist_ok=True)
+    if video:
+        _schreibe_video(verzeichnis / vision.INPUT_DIRNAME / "original.mp4", mit_linien)
+    return analyse_id
+
+
+def _befund(data_dir, analyse_id) -> dict:
+    return json.loads(vision.befund_path(data_dir, analyse_id).read_text(encoding="utf-8"))
+
+
+def _job_status(data_dir, job_id):
+    return read_status(job_dir(data_dir, job_id))
+
+
+def test_feldvideo_ist_geeignet(tmp_path):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, mit_linien=True)
+    job_id = "20260719T221530Z_a1b2c3"
+    assert run_preflight(data_dir, JOBS_CONFIG, vision_config(), job_id=job_id, analyse_id=analyse_id) == 0
+    assert _job_status(data_dir, job_id).state == STATE_SUCCEEDED
+    befund = _befund(data_dir, analyse_id)
+    assert befund["geeignet"] is True
+    namen = {k["name"] for k in befund["kriterien"]}
+    assert namen == {"feldlinien", "homographie"}
+    for kriterium in befund["kriterien"]:
+        assert kriterium["erfuellt"] is True
+        assert kriterium["gemessen"] is not None
+        assert kriterium["schwelle"] is not None
+        assert kriterium["erklaerung"].strip()
+
+
+def test_rasen_ohne_linien_ist_ungeeignet(tmp_path):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, mit_linien=False)
+    job_id = "20260719T221531Z_a1b2c3"
+    # Der Job selbst gelingt: er hat gemessen. Nur das Ergebnis ist negativ.
+    assert run_preflight(data_dir, JOBS_CONFIG, vision_config(), job_id=job_id, analyse_id=analyse_id) == 0
+    assert _job_status(data_dir, job_id).state == STATE_SUCCEEDED
+    befund = _befund(data_dir, analyse_id)
+    assert befund["geeignet"] is False
+    linien = next(k for k in befund["kriterien"] if k["name"] == "feldlinien")
+    assert linien["erfuellt"] is False
+    assert linien["gemessen"] == 0
+    assert linien["schwelle"] == 4
+    assert "Feldkalibrierung" in linien["erklaerung"]
+
+
+def test_unlesbare_datei_endet_als_failed_mit_deutschem_grund(tmp_path):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, video=False)
+    (vision.analyse_dir(data_dir, analyse_id) / vision.INPUT_DIRNAME / "original.mp4").write_bytes(
+        b"kein video"
+    )
+    job_id = "20260719T221532Z_a1b2c3"
+    assert run_preflight(data_dir, JOBS_CONFIG, vision_config(), job_id=job_id, analyse_id=analyse_id) == 1
+    status = _job_status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "Video" in (status.message or "")
+
+
+def test_fehlende_datei_endet_als_failed(tmp_path):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, video=False)
+    job_id = "20260719T221533Z_a1b2c3"
+    assert run_preflight(data_dir, JOBS_CONFIG, vision_config(), job_id=job_id, analyse_id=analyse_id) == 1
+    status = _job_status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "Videodatei" in (status.message or "")
+
+
+def test_cancel_datei_beendet_den_lauf_als_cancelled(tmp_path):
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, mit_linien=True)
+    job_id = "20260719T221534Z_a1b2c3"
+    verzeichnis = job_dir(data_dir, job_id)
+    verzeichnis.mkdir(parents=True, exist_ok=True)
+    (verzeichnis / CANCEL_FILENAME).touch()
+    assert run_preflight(data_dir, JOBS_CONFIG, vision_config(), job_id=job_id, analyse_id=analyse_id) == 1
+    assert _job_status(data_dir, job_id).state == STATE_CANCELLED
+    assert not vision.befund_path(data_dir, analyse_id).exists()
+
+
+def test_ungueltige_analyse_id_ist_aufruf_fehler(tmp_path):
+    data_dir = tmp_path / "data"
+    assert (
+        run_preflight(
+            data_dir,
+            JOBS_CONFIG,
+            vision_config(),
+            job_id="20260719T221535Z_a1b2c3",
+            analyse_id="../boese",
+        )
+        == 2
+    )

@@ -1,0 +1,504 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  befundKriterien,
+  confirmAnalyse,
+  deleteAnalyse,
+  restartPreflight,
+  uploadVideo,
+  useVisionAnalysen,
+  VISION_QUERY_KEY,
+  type VisionAnalyseData,
+  type VisionParameters,
+  type VisionZustand,
+} from "@/lib/api/use-vision";
+import { cn } from "@/lib/utils";
+
+// Das Wort ist der Kanal, die Farbe nur der zweite (UX-DR16).
+const ZUSTAND_LABELS: Record<VisionZustand, string> = {
+  preflight_laeuft: "Eignungs-Check läuft",
+  preflight_bestanden: "Geeignet",
+  preflight_warnung: "Wartet auf Bestätigung",
+  preflight_bestaetigt: "Bestätigt",
+  preflight_fehlgeschlagen: "Fehlgeschlagen",
+};
+
+const ZUSTAND_CLASSES: Record<VisionZustand, string> = {
+  preflight_laeuft: "text-r-mid-text",
+  preflight_bestanden: "text-r-good-text",
+  preflight_warnung: "text-text-secondary",
+  preflight_bestaetigt: "text-text-secondary",
+  preflight_fehlgeschlagen: "text-r-bad-text",
+};
+
+const PHASE_LABELS: Record<string, string> = {
+  wartet: "wartet",
+  "video oeffnen": "Video öffnen",
+  stichproben: "Stichproben",
+  linien: "Feldlinien",
+  homographie: "Probe-Kalibrierung",
+  befund: "Befund",
+  abgeschlossen: "abgeschlossen",
+};
+
+function fehlerText(error: unknown): string {
+  if (error instanceof TypeError) {
+    return "API nicht erreichbar";
+  }
+  return error instanceof Error && error.message ? error.message : "Unbekannter Fehler";
+}
+
+function formatGroesse(bytes: number): string {
+  const gb = bytes / 1_000_000_000;
+  if (gb >= 1) {
+    return `${gb.toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`;
+  }
+  return `${(bytes / 1_000_000).toLocaleString("de-DE", { maximumFractionDigits: 0 })} MB`;
+}
+
+function formatDauer(sekunden: number): string {
+  return `${Math.round(sekunden / 60).toLocaleString("de-DE")} Min Video`;
+}
+
+function formatDatum(iso: string): string {
+  const datum = new Date(iso);
+  return Number.isNaN(datum.getTime())
+    ? iso
+    : datum.toLocaleDateString("de-DE", {
+        weekday: "short",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+}
+
+/** Mono-Uppercase-Tag nach UX-DR6. */
+function StatusTag({ zustand }: { zustand: VisionZustand }) {
+  return (
+    <span
+      className={cn(
+        "inline-block rounded-xs border border-hairline-strong px-s2 font-mono text-[10px] uppercase",
+        ZUSTAND_CLASSES[zustand]
+      )}
+    >
+      {ZUSTAND_LABELS[zustand]}
+    </span>
+  );
+}
+
+function BefundZeilen({ analyse }: { analyse: VisionAnalyseData }) {
+  const kriterien = befundKriterien(analyse);
+  if (kriterien.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="mt-s2 space-y-s1">
+      {kriterien.map((kriterium) => (
+        <li key={kriterium.name} className="text-meta">
+          {/* Das Wort ist der Kanal, die Zahl der Beleg (UX-DR16): der
+              deutsche Satz aus dem Backend steht oben, die Messwerte
+              darunter in einer eigenen Zeile. Inline hinter dem Satzpunkt
+              verschmolzen sie zu Lesefallen wie "nötig sind 8.12 / 8". */}
+          <p className={kriterium.erfuellt ? "text-text-secondary" : "text-r-bad-text"}>
+            {kriterium.erklaerung}
+          </p>
+          {kriterium.gemessen === null ? null : (
+            /* Richtungsneutral: bei den Feldlinien ist die Schwelle ein
+               Minimum, beim Reprojektionsfehler ein Maximum. Der Befund
+               führt die Richtung nicht mit, "12 von 8" wäre falsch. */
+            <p className="font-mono text-text-muted">
+              gemessen {kriterium.gemessen} · Schwelle {kriterium.schwelle} ·{" "}
+              {kriterium.einheit}
+            </p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AnalyseZeile({
+  analyse,
+  onBestaetigen,
+  onNeustart,
+  onLoeschen,
+  aktionLaeuft,
+}: {
+  analyse: VisionAnalyseData;
+  onBestaetigen: (id: string) => void;
+  onNeustart: (id: string) => void;
+  onLoeschen: (analyse: VisionAnalyseData) => void;
+  aktionLaeuft: boolean;
+}) {
+  const laeuft = analyse.zustand === "preflight_laeuft";
+  const phase = analyse.phase ? (PHASE_LABELS[analyse.phase] ?? analyse.phase) : null;
+  return (
+    <li className="border-b border-hairline px-pad-panel py-s3 last:border-b-0">
+      <div className="flex flex-wrap items-start gap-s3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-body">{analyse.dateiname}</p>
+          <p className="mt-s1 text-meta text-text-muted">
+            {formatDatum(analyse.angelegt_utc)} · {formatDauer(analyse.dauer_s)} ·{" "}
+            {formatGroesse(analyse.groesse_bytes)}
+          </p>
+        </div>
+        <div className="flex flex-col items-start gap-s1">
+          <StatusTag zustand={analyse.zustand} />
+          {laeuft && phase ? (
+            <span className="font-mono text-meta text-text-muted">{phase}</span>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-s2">
+          {analyse.zustand === "preflight_warnung" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={aktionLaeuft}
+              onClick={() => onBestaetigen(analyse.analyse_id)}
+            >
+              Trotzdem fortfahren
+            </Button>
+          ) : null}
+          {analyse.zustand === "preflight_fehlgeschlagen" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={aktionLaeuft}
+              onClick={() => onNeustart(analyse.analyse_id)}
+            >
+              Neu starten
+            </Button>
+          ) : null}
+          {analyse.zustand === "preflight_bestanden" ||
+          analyse.zustand === "preflight_bestaetigt" ? (
+            <Button size="sm" disabled title="Kommt mit Story 8.2">
+              Voll-Lauf starten
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={aktionLaeuft}
+            onClick={() => onLoeschen(analyse)}
+          >
+            {laeuft ? "Abbrechen und löschen" : "Löschen"}
+          </Button>
+        </div>
+      </div>
+      {analyse.grund ? (
+        <p className="mt-s2 text-meta text-r-bad-text">{analyse.grund}</p>
+      ) : null}
+      <BefundZeilen analyse={analyse} />
+    </li>
+  );
+}
+
+function UploadPanel({
+  parameter,
+  onDatei,
+  laeuft,
+  fehler,
+}: {
+  parameter: VisionParameters | null;
+  onDatei: (datei: File) => void;
+  laeuft: boolean;
+  fehler: string | null;
+}) {
+  const eingabe = useRef<HTMLInputElement>(null);
+  const formate = parameter?.upload.formate.map((f) => f.toUpperCase()).join(" oder ");
+  const grenzen = parameter
+    ? `${formate} · max. ${parameter.upload.max_groesse_gb.toLocaleString("de-DE")} GB · max. ${parameter.upload.max_laenge_minuten.toLocaleString("de-DE")} Min`
+    : "Grenzen werden geladen";
+  const akzeptiert = parameter?.upload.formate.map((f) => `.${f}`).join(",");
+
+  return (
+    <section className="rounded-lg border border-hairline">
+      <header className="flex items-center gap-s3 border-b border-hairline px-pad-panel py-s3">
+        <h2 className="text-heading-panel">Video hochladen</h2>
+        <span className="rounded-xs border border-hairline-strong px-s2 font-mono text-[10px] uppercase text-exp-text">
+          Experimentell
+        </span>
+      </header>
+      <div className="px-pad-panel py-s4">
+        <div className="flex flex-col items-center gap-s3 rounded-[7px] border border-dashed border-hairline-strong bg-surface-1 px-pad-panel py-s6 text-center">
+          <p className="text-body">Videodatei auswählen</p>
+          <p className="font-mono text-meta text-text-muted">{grenzen}</p>
+          {/* Echtes input[type=file] mit sichtbarem Label: tastaturbedienbar,
+              Drag-and-drop wäre nur eine Zugabe, nie der einzige Weg (UX-DR16). */}
+          <label className="sr-only" htmlFor="video-datei">
+            Videodatei für die Analyse
+          </label>
+          <input
+            ref={eingabe}
+            id="video-datei"
+            type="file"
+            accept={akzeptiert}
+            disabled={laeuft}
+            className="text-meta file:mr-s3 file:rounded-md file:border file:border-hairline-strong file:bg-surface-1 file:px-s3 file:py-s1 file:text-meta"
+            onChange={(event) => {
+              const datei = event.target.files?.[0];
+              if (datei) {
+                onDatei(datei);
+              }
+              event.target.value = "";
+            }}
+          />
+          {laeuft ? (
+            <p className="text-meta text-text-secondary">Video wird hochgeladen …</p>
+          ) : null}
+        </div>
+
+        <h3 className="mt-s5 text-meta text-text-secondary">Aufnahme-Anforderungen</h3>
+        <ul className="mt-s2 space-y-s1 text-meta text-text-muted">
+          <li>Erhöhte, feste Kamera an der Mittellinie</li>
+          <li>Weitwinkel: das gesamte Spielfeld im Bild (Vollfeld)</li>
+          <li>Eine durchgehende Aufnahme ohne Schnitte</li>
+        </ul>
+        <p className="mt-s4 text-meta text-text-muted">
+          Format-, Größen- und Längen-Verstöße blockieren den Upload mit
+          verständlicher Meldung. Ein erkennbar ungeeignetes Video erzeugt eine
+          Warnung mit Fortfahren-Option, nie einen stillen Fehllauf.
+        </p>
+        {fehler ? <p className="mt-s3 text-meta text-r-bad-text">{fehler}</p> : null}
+      </div>
+    </section>
+  );
+}
+
+export function VideoAnalysen() {
+  const queryClient = useQueryClient();
+  const query = useVisionAnalysen();
+  const [aktionsFehler, setAktionsFehler] = useState<string | null>(null);
+  const [uploadFehler, setUploadFehler] = useState<string | null>(null);
+  const [loeschKandidat, setLoeschKandidat] = useState<VisionAnalyseData | null>(null);
+  const [ansage, setAnsage] = useState<{ text: string; nr: number } | null>(null);
+  const ansageNr = useRef(0);
+
+  function announce(text: string) {
+    ansageNr.current += 1;
+    setAnsage({ text, nr: ansageNr.current });
+  }
+
+  // Zustandswechsel ansagen (T-7.4, Muster daten/refresh.tsx): der Befund
+  // kommt über den Polling-Refetch herein, nicht über eine Mutation. Ohne
+  // diesen Effekt bliebe genau der Moment still, den AC-4 beschreibt —
+  // "wenn das Check-Ergebnis in der App ankommt".
+  const angesagteRef = useRef<Map<string, string>>(new Map());
+  const erstsichtungRef = useRef(true);
+  const analysenFuerAnsage = query.data?.data.analysen;
+  useEffect(() => {
+    if (!analysenFuerAnsage) {
+      return;
+    }
+    const gesehen = angesagteRef.current;
+    const erstsichtung = erstsichtungRef.current;
+    erstsichtungRef.current = false;
+    for (const analyse of analysenFuerAnsage) {
+      const vorher = gesehen.get(analyse.analyse_id);
+      gesehen.set(analyse.analyse_id, analyse.zustand);
+      // Beim Seitenaufbau nur merken, nicht vorlesen: sonst ratterte die
+      // Region beim Öffnen jede Bestandszeile herunter.
+      if (erstsichtung || vorher === undefined || vorher === analyse.zustand) {
+        continue;
+      }
+      const kern = `${analyse.dateiname}: ${ZUSTAND_LABELS[analyse.zustand]}`;
+      announce(analyse.grund ? `${kern}. ${analyse.grund}` : `${kern}.`);
+    }
+    for (const id of [...gesehen.keys()]) {
+      if (!analysenFuerAnsage.some((a) => a.analyse_id === id)) {
+        gesehen.delete(id);
+      }
+    }
+  }, [analysenFuerAnsage]);
+
+  function invalidate() {
+    void queryClient.invalidateQueries({ queryKey: VISION_QUERY_KEY });
+  }
+
+  const uploadMutation = useMutation({
+    mutationFn: uploadVideo,
+    onMutate: () => {
+      setUploadFehler(null);
+      setAktionsFehler(null);
+    },
+    onSuccess: (antwort) => {
+      invalidate();
+      announce(
+        `Video ${antwort.data.dateiname} hochgeladen, der Eignungs-Check läuft.`
+      );
+    },
+    onError: (error) => {
+      const text = fehlerText(error);
+      setUploadFehler(text);
+      announce(`Upload nicht möglich: ${text}`);
+    },
+  });
+
+  const confirmMutation = useMutation({
+    mutationFn: confirmAnalyse,
+    onSuccess: () => {
+      invalidate();
+      announce("Warnung bestätigt, der Voll-Lauf bleibt manuell zu starten.");
+    },
+    onError: (error) => {
+      const text = fehlerText(error);
+      setAktionsFehler(text);
+      announce(`Bestätigen nicht möglich: ${text}`);
+    },
+  });
+
+  const restartMutation = useMutation({
+    mutationFn: restartPreflight,
+    onSuccess: () => {
+      invalidate();
+      announce("Eignungs-Check neu gestartet.");
+    },
+    onError: (error) => {
+      const text = fehlerText(error);
+      setAktionsFehler(text);
+      announce(`Neustart nicht möglich: ${text}`);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteAnalyse,
+    onSuccess: () => {
+      invalidate();
+      setLoeschKandidat(null);
+      announce("Analyse gelöscht.");
+    },
+    onError: (error) => {
+      const text = fehlerText(error);
+      setAktionsFehler(text);
+      announce(`Löschen nicht möglich: ${text}`);
+    },
+  });
+
+  const aktionLaeuft =
+    confirmMutation.isPending || restartMutation.isPending || deleteMutation.isPending;
+  const analysen = query.data?.data.analysen ?? [];
+  const parameterRoh = query.data?.meta.parameters ?? null;
+  // meta.parameters ist eine Union (Coverage oder Vision): nur die
+  // Vision-Variante trägt den upload-Block.
+  const parameter =
+    parameterRoh && "upload" in parameterRoh ? (parameterRoh as VisionParameters) : null;
+
+  return (
+    <div className="mt-s6">
+      {/* Dauerhaft gemountete Live-Region: nur so wird zuverlässig angesagt. */}
+      <p role="status" aria-live="polite" className="text-meta text-text-secondary">
+        {ansage ? (
+          <>
+            {ansage.text}
+            <span className="sr-only"> ({ansage.nr})</span>
+          </>
+        ) : null}
+      </p>
+
+      <div className="mt-s3 grid gap-s5 lg:grid-cols-2">
+        <section className="rounded-lg border border-hairline">
+          <header className="flex items-center gap-s3 border-b border-hairline px-pad-panel py-s3">
+            <h2 className="text-heading-panel">Bisherige Analysen</h2>
+            <span className="text-meta text-text-muted">
+              {analysen.length === 1 ? "1 Lauf" : `${analysen.length} Läufe`}
+            </span>
+          </header>
+          {query.isPending ? (
+            <p className="px-pad-panel py-s5 text-meta text-text-muted">
+              Analysen werden geladen …
+            </p>
+          ) : query.isError ? (
+            <p className="px-pad-panel py-s5 text-meta text-r-bad-text">
+              {fehlerText(query.error)}
+            </p>
+          ) : analysen.length === 0 ? (
+            <div className="px-pad-panel py-s4">
+              <EmptyState
+                title="Noch keine Analysen"
+                description="Hier erscheinen die hochgeladenen Videos mit dem Ergebnis ihres Eignungs-Checks. Der erste Schritt ist der Upload rechts."
+                hint="Video hochladen"
+              />
+            </div>
+          ) : (
+            <ul>
+              {analysen.map((analyse) => (
+                <AnalyseZeile
+                  key={analyse.analyse_id}
+                  analyse={analyse}
+                  aktionLaeuft={aktionLaeuft}
+                  onBestaetigen={(id) => confirmMutation.mutate(id)}
+                  onNeustart={(id) => restartMutation.mutate(id)}
+                  onLoeschen={setLoeschKandidat}
+                />
+              ))}
+            </ul>
+          )}
+          {aktionsFehler ? (
+            <p className="px-pad-panel pb-s3 text-meta text-r-bad-text">{aktionsFehler}</p>
+          ) : null}
+        </section>
+
+        <UploadPanel
+          parameter={parameter}
+          laeuft={uploadMutation.isPending}
+          fehler={uploadFehler}
+          onDatei={(datei) => uploadMutation.mutate(datei)}
+        />
+      </div>
+
+      <Dialog
+        open={loeschKandidat !== null}
+        onOpenChange={(offen) => {
+          if (!offen) {
+            setLoeschKandidat(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Analyse löschen?</DialogTitle>
+            <DialogDescription>
+              {loeschKandidat?.zustand === "preflight_laeuft"
+                ? `Der laufende Eignungs-Check von "${loeschKandidat?.dateiname}" wird abgebrochen, danach werden die Analyse und das hochgeladene Video gelöscht. Das lässt sich nicht rückgängig machen.`
+                : `Die Analyse "${loeschKandidat?.dateiname}" und das hochgeladene Video werden gelöscht. Das lässt sich nicht rückgängig machen.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setLoeschKandidat(null)}
+              disabled={deleteMutation.isPending}
+            >
+              Abbrechen
+            </Button>
+            <Button
+              size="sm"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (loeschKandidat) {
+                  deleteMutation.mutate(loeschKandidat.analyse_id);
+                }
+              }}
+            >
+              {deleteMutation.isPending ? "Wird gelöscht …" : "Löschen"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

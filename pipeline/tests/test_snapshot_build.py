@@ -276,7 +276,7 @@ def test_build_lock_refuses_concurrent_run_with_german_message(data_dir):
         with pytest.raises(PipelineLockError, match="test-besitzer"):
             build_snapshot(data_dir)
     # Das Lock liegt unter data/jobs/, das alte snapshots/.build.lock gibt es nicht mehr
-    assert (data_dir / "jobs" / ".lock").is_file()
+    assert (data_dir / "jobs" / ".snapshot.lock").is_file()
     assert not (data_dir / "snapshots" / ".build.lock").exists()
     # Nach Freigabe laeuft der Build normal durch
     assert build_snapshot(data_dir).snapshot_id.endswith(datetime.now(timezone.utc).strftime("%Y%m%d"))

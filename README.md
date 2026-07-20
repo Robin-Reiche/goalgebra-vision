@@ -31,6 +31,8 @@ scripts/dev.sh
 
 Startet beide Dev-Prozesse: FastAPI auf `http://localhost:8000` und Next.js auf `http://localhost:3000`. Das Frontend spricht die API ausschließlich über den `/api/*`-Rewrite (ein Origin). Beenden mit Strg C stoppt beide Prozesse.
 
+Ist Port 8000 lokal schon belegt, etwa durch die `transfermarkt-api` im Docker-Container, setzt `SQUADVECTOR_API_PORT` in der `.env` einen anderen Port. Rewrite und Server-seitiger Titel-Fetch ziehen automatisch nach, es gibt nur diesen einen Knopf.
+
 ## Tests
 
 ```bash

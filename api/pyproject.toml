@@ -7,6 +7,8 @@ dependencies = [
     "duckdb>=1.5.0,<1.6",
     "fastapi>=0.139.0,<0.140",
     "pydantic>=2.13.0,<2.14",
+    # Voraussetzung fuer UploadFile (Video-Upload, Story 8.1)
+    "python-multipart>=0.0.20",
     "squadvector-core",
     "uvicorn>=0.35",
 ]

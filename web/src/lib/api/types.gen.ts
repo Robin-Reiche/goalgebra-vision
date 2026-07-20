@@ -225,6 +225,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hochgeladene Video-Analysen mit ehrlichem Status */
+        get: operations["get_vision_analysen_api_vision_analyses_get"];
+        put?: never;
+        /** Video hochladen und Pre-Flight-Eignungs-Check starten */
+        post: operations["post_vision_analyse_api_vision_analyses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/analyses/{analyse_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eine Video-Analyse mit Befund und Status */
+        get: operations["get_vision_analyse_api_vision_analyses__analyse_id__get"];
+        put?: never;
+        post?: never;
+        /** Analyse löschen: Job abbrechen, Zeile zuerst, Dateien danach */
+        delete: operations["delete_vision_analyse_api_vision_analyses__analyse_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/analyses/{analyse_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Warnung des Eignungs-Checks bestätigen (startet keinen Lauf) */
+        post: operations["post_vision_analyse_confirm_api_vision_analyses__analyse_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vision/analyses/{analyse_id}/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fehlgeschlagenen Eignungs-Check neu starten */
+        post: operations["post_vision_analyse_preflight_api_vision_analyses__analyse_id__preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -336,6 +406,11 @@ export interface components {
             /** Position Label */
             position_label: string | null;
             rating: components["schemas"]["Absence"];
+        };
+        /** Body_post_vision_analyse_api_vision_analyses_post */
+        Body_post_vision_analyse_api_vision_analyses_post: {
+            /** Datei */
+            datei: string;
         };
         /** CoverageData */
         CoverageData: {
@@ -993,14 +1068,17 @@ export interface components {
          *     snapshot_id null ist der definierte Zustand "Kein Snapshot aktiv" oder
          *     "Laden definiert verweigert" — data_status traegt die deutsche Meldung.
          *     cutoff_utc ist der globale Snapshot-Stichtag (UTC ISO-8601, einzige Uhr).
-         *     parameters fuellt nur der Coverage-Endpoint (Stufen-Grenzen).
+         *     parameters fuellen der Coverage-Endpoint (Stufen-Grenzen) und die
+         *     Vision-Endpoints (Upload-Grenzen plus Preflight-Schwellen); Vision liest
+         *     sie zur Laufzeit aus configs/domain.yaml, nicht aus dem Snapshot (E-1).
          */
         ResponseMeta: {
             /** Cutoff Utc */
             cutoff_utc?: string | null;
             /** Data Status */
             data_status: string;
-            parameters?: components["schemas"]["CoverageParameters"] | null;
+            /** Parameters */
+            parameters?: components["schemas"]["CoverageParameters"] | components["schemas"]["VisionParameters"] | null;
             /** Snapshot Id */
             snapshot_id: string | null;
         };
@@ -1165,6 +1243,89 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VisionAnalyseData
+         * @description Eine Analyse-Zeile: Datei-Metadaten, ehrlicher Zustand, Befund, Grund.
+         */
+        VisionAnalyseData: {
+            /** Analyse Id */
+            analyse_id: string;
+            /** Angelegt Utc */
+            angelegt_utc: string;
+            /** Befund */
+            befund: {
+                [key: string]: unknown;
+            } | null;
+            /** Container Format */
+            container_format: string;
+            /** Dateiname */
+            dateiname: string;
+            /** Dauer S */
+            dauer_s: number;
+            /** Geaendert Utc */
+            geaendert_utc: string;
+            /** Groesse Bytes */
+            groesse_bytes: number;
+            /** Grund */
+            grund: string | null;
+            /** Phase */
+            phase: string | null;
+            /** Preflight Job Id */
+            preflight_job_id: string | null;
+            /**
+             * Zustand
+             * @enum {string}
+             */
+            zustand: "preflight_laeuft" | "preflight_bestanden" | "preflight_warnung" | "preflight_bestaetigt" | "preflight_fehlgeschlagen";
+        };
+        /** VisionAnalyseResponse */
+        VisionAnalyseResponse: {
+            data: components["schemas"]["VisionAnalyseData"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** VisionAnalysenListData */
+        VisionAnalysenListData: {
+            /** Analysen */
+            analysen: components["schemas"]["VisionAnalyseData"][];
+        };
+        /** VisionAnalysenListResponse */
+        VisionAnalysenListResponse: {
+            data: components["schemas"]["VisionAnalysenListData"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** VisionParameters */
+        VisionParameters: {
+            preflight: components["schemas"]["VisionPreflightParameters"];
+            upload: components["schemas"]["VisionUploadParameters"];
+        };
+        /**
+         * VisionPreflightParameters
+         * @description Eignungs-Schwellen des Pre-Flight-Checks (AC-3).
+         */
+        VisionPreflightParameters: {
+            /** Homographie Min Treffer */
+            homographie_min_treffer: number;
+            /** Homographie Reprojektionsfehler Max Meter */
+            homographie_reprojektionsfehler_max_meter: number;
+            /** Min Feldlinien */
+            min_feldlinien: number;
+            /** Min Frames Mit Feldlinien */
+            min_frames_mit_feldlinien: number;
+            /** Stichproben Frames */
+            stichproben_frames: number;
+        };
+        /**
+         * VisionUploadParameters
+         * @description Upload-Grenzen aus configs/domain.yaml (AC-1, kein Hardcoding im UI).
+         */
+        VisionUploadParameters: {
+            /** Formate */
+            formate: string[];
+            /** Max Groesse Gb */
+            max_groesse_gb: number;
+            /** Max Laenge Minuten */
+            max_laenge_minuten: number;
         };
         /**
          * VorhersageSlot
@@ -1802,6 +1963,319 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetaResponse"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_vision_analysen_api_vision_analyses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalysenListResponse"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    post_vision_analyse_api_vision_analyses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_post_vision_analyse_api_vision_analyses_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_vision_analyse_api_vision_analyses__analyse_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    delete_vision_analyse_api_vision_analyses__analyse_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    post_vision_analyse_confirm_api_vision_analyses__analyse_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    post_vision_analyse_preflight_api_vision_analyses__analyse_id__preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Interner Serverfehler */

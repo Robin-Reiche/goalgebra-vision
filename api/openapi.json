@@ -330,6 +330,20 @@
         "title": "BankSpieler",
         "type": "object"
       },
+      "Body_post_vision_analyse_api_vision_analyses_post": {
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Datei",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datei"
+        ],
+        "title": "Body_post_vision_analyse_api_vision_analyses_post",
+        "type": "object"
+      },
       "CoverageData": {
         "properties": {
           "rows": {
@@ -2252,7 +2266,7 @@
         "type": "object"
       },
       "ResponseMeta": {
-        "description": "Envelope-Meta jeder Response (AD-7): Snapshot-Bezug und Datenstand.\n\nsnapshot_id null ist der definierte Zustand \"Kein Snapshot aktiv\" oder\n\"Laden definiert verweigert\" — data_status traegt die deutsche Meldung.\ncutoff_utc ist der globale Snapshot-Stichtag (UTC ISO-8601, einzige Uhr).\nparameters fuellt nur der Coverage-Endpoint (Stufen-Grenzen).",
+        "description": "Envelope-Meta jeder Response (AD-7): Snapshot-Bezug und Datenstand.\n\nsnapshot_id null ist der definierte Zustand \"Kein Snapshot aktiv\" oder\n\"Laden definiert verweigert\" — data_status traegt die deutsche Meldung.\ncutoff_utc ist der globale Snapshot-Stichtag (UTC ISO-8601, einzige Uhr).\nparameters fuellen der Coverage-Endpoint (Stufen-Grenzen) und die\nVision-Endpoints (Upload-Grenzen plus Preflight-Schwellen); Vision liest\nsie zur Laufzeit aus configs/domain.yaml, nicht aus dem Snapshot (E-1).",
         "properties": {
           "cutoff_utc": {
             "anyOf": [
@@ -2275,9 +2289,13 @@
                 "$ref": "#/components/schemas/CoverageParameters"
               },
               {
+                "$ref": "#/components/schemas/VisionParameters"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Parameters"
           },
           "snapshot_id": {
             "anyOf": [
@@ -2811,6 +2829,236 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VisionAnalyseData": {
+        "description": "Eine Analyse-Zeile: Datei-Metadaten, ehrlicher Zustand, Befund, Grund.",
+        "properties": {
+          "analyse_id": {
+            "title": "Analyse Id",
+            "type": "string"
+          },
+          "angelegt_utc": {
+            "title": "Angelegt Utc",
+            "type": "string"
+          },
+          "befund": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Befund"
+          },
+          "container_format": {
+            "title": "Container Format",
+            "type": "string"
+          },
+          "dateiname": {
+            "title": "Dateiname",
+            "type": "string"
+          },
+          "dauer_s": {
+            "title": "Dauer S",
+            "type": "number"
+          },
+          "geaendert_utc": {
+            "title": "Geaendert Utc",
+            "type": "string"
+          },
+          "groesse_bytes": {
+            "title": "Groesse Bytes",
+            "type": "integer"
+          },
+          "grund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grund"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "preflight_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preflight Job Id"
+          },
+          "zustand": {
+            "enum": [
+              "preflight_laeuft",
+              "preflight_bestanden",
+              "preflight_warnung",
+              "preflight_bestaetigt",
+              "preflight_fehlgeschlagen"
+            ],
+            "title": "Zustand",
+            "type": "string"
+          }
+        },
+        "required": [
+          "analyse_id",
+          "dateiname",
+          "groesse_bytes",
+          "dauer_s",
+          "container_format",
+          "zustand",
+          "preflight_job_id",
+          "befund",
+          "grund",
+          "phase",
+          "angelegt_utc",
+          "geaendert_utc"
+        ],
+        "title": "VisionAnalyseData",
+        "type": "object"
+      },
+      "VisionAnalyseResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisionAnalyseData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VisionAnalyseResponse",
+        "type": "object"
+      },
+      "VisionAnalysenListData": {
+        "properties": {
+          "analysen": {
+            "items": {
+              "$ref": "#/components/schemas/VisionAnalyseData"
+            },
+            "title": "Analysen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "analysen"
+        ],
+        "title": "VisionAnalysenListData",
+        "type": "object"
+      },
+      "VisionAnalysenListResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisionAnalysenListData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VisionAnalysenListResponse",
+        "type": "object"
+      },
+      "VisionParameters": {
+        "properties": {
+          "preflight": {
+            "$ref": "#/components/schemas/VisionPreflightParameters"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/VisionUploadParameters"
+          }
+        },
+        "required": [
+          "upload",
+          "preflight"
+        ],
+        "title": "VisionParameters",
+        "type": "object"
+      },
+      "VisionPreflightParameters": {
+        "description": "Eignungs-Schwellen des Pre-Flight-Checks (AC-3).",
+        "properties": {
+          "homographie_min_treffer": {
+            "title": "Homographie Min Treffer",
+            "type": "integer"
+          },
+          "homographie_reprojektionsfehler_max_meter": {
+            "title": "Homographie Reprojektionsfehler Max Meter",
+            "type": "number"
+          },
+          "min_feldlinien": {
+            "title": "Min Feldlinien",
+            "type": "integer"
+          },
+          "min_frames_mit_feldlinien": {
+            "title": "Min Frames Mit Feldlinien",
+            "type": "integer"
+          },
+          "stichproben_frames": {
+            "title": "Stichproben Frames",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stichproben_frames",
+          "min_feldlinien",
+          "min_frames_mit_feldlinien",
+          "homographie_min_treffer",
+          "homographie_reprojektionsfehler_max_meter"
+        ],
+        "title": "VisionPreflightParameters",
+        "type": "object"
+      },
+      "VisionUploadParameters": {
+        "description": "Upload-Grenzen aus configs/domain.yaml (AC-1, kein Hardcoding im UI).",
+        "properties": {
+          "formate": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Formate",
+            "type": "array"
+          },
+          "max_groesse_gb": {
+            "title": "Max Groesse Gb",
+            "type": "number"
+          },
+          "max_laenge_minuten": {
+            "title": "Max Laenge Minuten",
+            "type": "number"
+          }
+        },
+        "required": [
+          "formate",
+          "max_groesse_gb",
+          "max_laenge_minuten"
+        ],
+        "title": "VisionUploadParameters",
         "type": "object"
       },
       "VorhersageSlot": {
@@ -3851,6 +4099,489 @@
           }
         },
         "summary": "App- und Datenstand"
+      }
+    },
+    "/api/vision/analyses": {
+      "get": {
+        "operationId": "get_vision_analysen_api_vision_analyses_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalysenListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Hochgeladene Video-Analysen mit ehrlichem Status"
+      },
+      "post": {
+        "operationId": "post_vision_analyse_api_vision_analyses_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_post_vision_analyse_api_vision_analyses_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Video hochladen und Pre-Flight-Eignungs-Check starten"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}": {
+      "delete": {
+        "operationId": "delete_vision_analyse_api_vision_analyses__analyse_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Analyse löschen: Job abbrechen, Zeile zuerst, Dateien danach"
+      },
+      "get": {
+        "operationId": "get_vision_analyse_api_vision_analyses__analyse_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Eine Video-Analyse mit Befund und Status"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/confirm": {
+      "post": {
+        "operationId": "post_vision_analyse_confirm_api_vision_analyses__analyse_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Warnung des Eignungs-Checks bestätigen (startet keinen Lauf)"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/preflight": {
+      "post": {
+        "operationId": "post_vision_analyse_preflight_api_vision_analyses__analyse_id__preflight_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionAnalyseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Fehlgeschlagenen Eignungs-Check neu starten"
       }
     }
   }

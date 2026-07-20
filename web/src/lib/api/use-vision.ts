@@ -1,0 +1,121 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { fetchApi } from "./use-data";
+import type { components } from "./types.gen";
+
+export type VisionAnalyseData = components["schemas"]["VisionAnalyseData"];
+export type VisionAnalyseResponse = components["schemas"]["VisionAnalyseResponse"];
+export type VisionAnalysenListResponse =
+  components["schemas"]["VisionAnalysenListResponse"];
+export type VisionParameters = components["schemas"]["VisionParameters"];
+export type VisionZustand = VisionAnalyseData["zustand"];
+
+/** Ein Kriterium aus befund.json: gemessener Wert plus Schwelle plus
+ * deutscher Erklärtext. Das Backend liefert den Satz, das Frontend
+ * formatiert nur (AD-7, UX-DR15). `befund` ist im Vertrag ein offenes
+ * Objekt, deshalb hier die gelesene Form. */
+export type BefundKriterium = {
+  name: string;
+  erfuellt: boolean;
+  gemessen: number | null;
+  schwelle: number | null;
+  einheit: string;
+  erklaerung: string;
+};
+
+export function befundKriterien(analyse: VisionAnalyseData): BefundKriterium[] {
+  const roh = analyse.befund?.["kriterien"];
+  return Array.isArray(roh) ? (roh as BefundKriterium[]) : [];
+}
+
+export const VISION_QUERY_KEY = ["vision"] as const;
+
+type ProblemLike = { detail?: string; title?: string } | null;
+
+/** Analysen-Liste. Kurz-Polling nur solange ein Eignungs-Check läuft
+ * (Muster useJob): danach steht die Query still. */
+export function useVisionAnalysen() {
+  return useQuery({
+    queryKey: [...VISION_QUERY_KEY, "analysen"],
+    queryFn: () =>
+      fetchApi<VisionAnalysenListResponse>("/api/vision/analyses"),
+    refetchInterval: (query) => {
+      const analysen = query.state.data?.data.analysen ?? [];
+      return analysen.some((a) => a.zustand === "preflight_laeuft") ? 2000 : false;
+    },
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
+}
+
+async function problemFehler(res: Response, beschreibung: string): Promise<never> {
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    throw new Error("API nicht erreichbar");
+  }
+  const problem = (await res.json().catch(() => null)) as ProblemLike;
+  throw new Error(
+    problem?.detail ??
+      problem?.title ??
+      `${beschreibung} antwortete mit Status ${res.status}`
+  );
+}
+
+/** Upload als FormData: darf NICHT durch postApi laufen, das setzt
+ * Content-Type: application/json und zerstört die multipart-Grenze.
+ *
+ * Der Upload geht über den Route Handler `/api/vision/upload`, nicht über
+ * den `/api/*`-Rewrite: der klont den Request-Body im Speicher und kappt
+ * ihn per Default bei 10 MiB. Der Handler streamt ihn stattdessen an
+ * `POST /api/vision/analyses` der FastAPI weiter, siehe
+ * `web/src/app/api/vision/upload/route.ts`. */
+export async function uploadVideo(datei: File): Promise<VisionAnalyseResponse> {
+  const koerper = new FormData();
+  koerper.append("datei", datei);
+  const res = await fetch("/api/vision/upload", { method: "POST", body: koerper });
+  if (!res.ok) {
+    return problemFehler(res, "Der Upload");
+  }
+  return (await res.json().catch(() => {
+    throw new Error("Antwort der API nicht lesbar");
+  })) as VisionAnalyseResponse;
+}
+
+async function visionPost(
+  pfad: string,
+  beschreibung: string
+): Promise<VisionAnalyseResponse> {
+  const res = await fetch(pfad, { method: "POST" });
+  if (!res.ok) {
+    return problemFehler(res, beschreibung);
+  }
+  return (await res.json().catch(() => {
+    throw new Error("Antwort der API nicht lesbar");
+  })) as VisionAnalyseResponse;
+}
+
+/** Warnung bestätigen (AC-4). Startet keinen Lauf. */
+export function confirmAnalyse(analyseId: string): Promise<VisionAnalyseResponse> {
+  return visionPost(
+    `/api/vision/analyses/${analyseId}/confirm`,
+    "Das Bestätigen"
+  );
+}
+
+/** Fehlgeschlagenen Eignungs-Check neu starten (AC-6). */
+export function restartPreflight(analyseId: string): Promise<VisionAnalyseResponse> {
+  return visionPost(
+    `/api/vision/analyses/${analyseId}/preflight`,
+    "Der Neustart"
+  );
+}
+
+/** Analyse löschen: bricht einen laufenden Job ab, entfernt Zeile und
+ * Video (AC-7). */
+export async function deleteAnalyse(analyseId: string): Promise<void> {
+  const res = await fetch(`/api/vision/analyses/${analyseId}`, { method: "DELETE" });
+  if (!res.ok) {
+    await problemFehler(res, "Das Löschen");
+  }
+}

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# SquadVector Dev-Start: FastAPI (:8000) und Next.js (:3000) über genau ein Script.
+# SquadVector Dev-Start: FastAPI und Next.js (:3000) über genau ein Script.
+# Der API-Port ist über SQUADVECTOR_API_PORT wählbar (Default 8000), weil sich
+# 8000 mit anderen lokalen Diensten beißen kann — etwa der transfermarkt-api
+# im Docker-Container (docs/daten-katalog.md), die denselben Port belegt.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,6 +57,22 @@ mkdir -p "$DATA_DIR"
 export DATA_DIR
 echo "DATA_DIR: $DATA_DIR"
 
+# API-Port: genau ein Knopf. Der Rewrite in web/next.config.ts und der
+# Server-seitige Titel-Fetch lesen SQUADVECTOR_API_BASE, das hier daraus
+# abgeleitet wird — so koennen Port und URL nie auseinanderlaufen.
+API_PORT="${SQUADVECTOR_API_PORT-}"
+API_PORT="${API_PORT%$'\r'}"
+API_PORT="${API_PORT:-8000}"
+case "$API_PORT" in
+  "" | *[!0-9]*)
+    echo "Fehler: SQUADVECTOR_API_PORT ('$API_PORT') ist keine Portnummer." >&2
+    exit 1
+    ;;
+esac
+SQUADVECTOR_API_BASE="${SQUADVECTOR_API_BASE:-http://localhost:$API_PORT}"
+SQUADVECTOR_API_BASE="${SQUADVECTOR_API_BASE%$'\r'}"
+export SQUADVECTOR_API_BASE
+
 # Seed-Import (FR-45, AD-2): fehlt active.json oder ist der Pointer kein
 # JSON mit version-Feld, ruft der Hook immer seed-import — die Pipeline-CLI
 # entscheidet selbst, ob unter seed/ ein gueltiger Kandidat liegt (Schema-
@@ -75,18 +94,22 @@ if [ "$POINTER_OK" -eq 0 ]; then
   fi
 fi
 
-# Nach Strg-C gibt der uvicorn-Reloader Port 8000 manchmal erst 1-2 Sekunden
+# Nach Strg-C gibt der uvicorn-Reloader den Port manchmal erst 1-2 Sekunden
 # spaeter frei: bei sofortigem Neustart kurz warten statt mit "Address
 # already in use" abzubrechen. Haelt nach 10 Sekunden ein fremder Prozess
 # den Port, bricht der Start mit klarer Meldung ab.
 if command -v ss >/dev/null 2>&1; then
   for _ in $(seq 1 20); do
-    ss -ltn 2>/dev/null | grep -q ':8000 ' || break
+    ss -ltn 2>/dev/null | grep -q ":$API_PORT " || break
     sleep 0.5
   done
-  if ss -ltn 2>/dev/null | grep -q ':8000 '; then
-    echo "Fehler: Port 8000 ist weiterhin belegt (alter Dev-Prozess?)." >&2
-    echo "Belegenden Prozess finden: ss -ltnp | grep :8000" >&2
+  if ss -ltn 2>/dev/null | grep -q ":$API_PORT "; then
+    echo "Fehler: Port $API_PORT ist weiterhin belegt." >&2
+    echo "Belegenden Prozess finden: ss -ltnp | grep :$API_PORT" >&2
+    # Docker-Container tauchen in ss ohne Prozessinfo auf: ohne diesen
+    # Hinweis sucht man den Verursacher vergeblich unter den WSL-Prozessen.
+    echo "Zeigt ss keinen Prozess, laeuft der Belegende in Docker: docker ps" >&2
+    echo "Alternative ohne fremde Dienste zu stoppen: SQUADVECTOR_API_PORT in .env setzen." >&2
     exit 1
   fi
 fi
@@ -111,19 +134,19 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
-(cd "$ROOT" && exec uv run --package squadvector_api uvicorn squadvector_api.main:app --reload --host 127.0.0.1 --port 8000) &
+(cd "$ROOT" && exec uv run --package squadvector_api uvicorn squadvector_api.main:app --reload --host 127.0.0.1 --port "$API_PORT") &
 API_PID=$!
 (cd "$ROOT/web" && exec npm run dev) &
 WEB_PID=$!
 
-echo "FastAPI: http://localhost:8000  Next.js: http://localhost:3000  (Beenden mit Strg C)"
+echo "FastAPI: $SQUADVECTOR_API_BASE  Next.js: http://localhost:3000  (Beenden mit Strg C)"
 
 # Fail-fast: stirbt ein Prozess, wird der andere beendet und der Exit-Code
 # des zuerst gestorbenen Prozesses weitergereicht.
 STATUS=0
 wait -n "$API_PID" "$WEB_PID" || STATUS=$?
 if ! kill -0 "$API_PID" 2>/dev/null; then
-  DEAD="FastAPI (Port 8000)"
+  DEAD="FastAPI (Port $API_PORT)"
 else
   DEAD="Next.js (Port 3000)"
 fi

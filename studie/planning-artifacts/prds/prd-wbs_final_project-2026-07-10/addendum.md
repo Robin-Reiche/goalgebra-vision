@@ -1,11 +1,11 @@
-# PRD-Addendum: SquadVector
+# PRD-Addendum: Goalgebra
 
 Technische Tiefe und Entscheidungskontext, die nicht in die PRD gehören, aber für Architektur und UX-Design gebraucht werden.
 
 ## Technologie-Arbeitsstand (aus dem Brief, für die Architektur)
 
 - Backend: FastAPI (Python). Scraper, Datenbereinigung, ID-Mapping, Feature Engineering, ML-Modelle, alles als API.
-- Frontend: React mit Next.js, TypeScript, Tailwind CSS, shadcn/ui. Interaktive Charts (Radar über Recharts oder visx, Heatmaps über Canvas oder D3), kein statisches mplsoccer im Frontend.
+- Frontend: React mit Next.js, TypeScript, Tailwind CSS, shadcn/ui. Interaktive Charts: Radar, Linien und Balken über Recharts; Heatmaps und Pitch über D3-Scales plus Canvas; kein statisches mplsoccer im Frontend.
 - Umgebung: WSL2, venv unter `/mnt/c/dev/wbs_final_project/.venv` (Python 3.11), soccerdata als git-Install (Fix #944), Chrome unter `/usr/bin/google-chrome`. Achtung: /mnt/c ist ein langsames 9p-Dateisystem, parallele Paket-Installationen brechen Imports.
 - SPADL-Konvertierung (socceraction) ist inkompatibel mit numpy 2/pandas 3 und braucht ein Zweit-venv, falls genutzt.
 
@@ -25,7 +25,7 @@ Technische Tiefe und Entscheidungskontext, die nicht in die PRD gehören, aber f
 - Rollen-Clustering: per-90-Features je Positionsgruppe, Standardisierung, PCA, k-means/GMM, Rollennamen manuell kuratiert. Similar-Player: Cosine/kNN im selben Feature-Raum als Basis. Dazu eine Deep-Learning-Variante jenseits der CV, weil der Brief ML/DL verspricht: gelernte Spieler-Embeddings (z.B. Autoencoder auf per-90-Profilen), im Modell-Report gegen die PCA/kNN-Basis verglichen.
 - SV-Rating: positionsspezifischer gewichteter z-Score-Komposit je 90 Minuten (v1, Rollen-Verfeinerung als Ausbaustufe nach dem Rollen-Clustering), Validierung per Spearman gegen Sofascore/WhoScored-Ratings.
 - 1X2: kalibrierte Klassifikation (z.B. Gradient Boosting) plus Torraten-Modell (Poisson/Dixon-Coles) für das vorhergesagte Ergebnis, Features: Form, Elo, xG-Trends, Heimvorteil, Wetter. Benchmarks: Heimvorteil-Baseline, Elo-only, Buchmacherquoten.
-- Voraussichtliche Aufstellung: Klassifikation je Kaderspieler (startet ja/nein) aus historischen Aufstellungen, Minuten, Sperren, News-Verletzungssignalen, Ground Truth game_lineups.
+- Voraussichtliche Aufstellung: Die Basis-Klassifikation je Kaderspieler (startet ja/nein) nutzt historische Aufstellungen und Minuten, Ground Truth `game_lineups`, und bleibt kontextfrei. Nur ein grober, separat bestätigter Verfügbarkeitsstatus darf eine eigene, versionierte Modellfassung anreichern. Verletzungsgründe und gesundheitliche Klartexte werden weder persistiert noch als Feature verwendet.
 - Transfererfolg: Regression auf Einsatzminuten-Anteil der Folgesaison, Kovariaten Alter, Position, Liga-Differenz (Elo), Ausland/Sprachraum, Marktwert-Dynamik. Temporaler Split, Leihen getrennt.
 - Spieler-Forecast: Vorhersage als Verteilung (z.B. Quantil-Regression oder NGBoost-artig) gegen die Baseline Saisonmittel.
 
@@ -37,7 +37,7 @@ Technische Tiefe und Entscheidungskontext, die nicht in die PRD gehören, aber f
 - Festlegung auf FBref-historisch plus Understat als alleinige Analytics-Basis: verworfen zugunsten eines Multi-Source-Ansatzes mit Coverage-Entscheid in der Inventur.
 - Historischer FBref-Advanced-Dump (Kaggle, Stand vor 01/2026): im Review vom 2026-07-10 endgültig abgelehnt, xG und Advanced-Metriken kommen aus den lebenden Quellen.
 - Export-Funktionen (PDF, CSV, Druckansichten): im Review vom 2026-07-10 gestrichen, nicht geplant.
-- Sofascore-Momentum als Primärquelle: eigene Momentum-Berechnung bevorzugt (robuster, bessere Showcase-Story), Quell-Momentum als Fallback.
+- Eigene Event-Momentum-Berechnung als Primärquelle: verworfen. Verbindliche Kaskade ist unverändertes Sofascore-Quell-Momentum, danach Gefahren-Momentum aus Schüssen mit xG, danach aus Schusszeitpunkten ohne xG und schließlich keine Anzeige ohne Datenbasis. Tore, Karten und Wechsel sind Marker, keine Impulse; die alte Event-Formel bleibt entfernt.
 
 ## UX-Vorbilder-Digest (für den UX-Workflow)
 

@@ -1,8 +1,8 @@
 ---
-name: SquadVector
-description: Fußball-Scouting-Plattform als Analyse-Terminal. Ein Design-System, zwei Themes (Dark als Default, Light vollwertig), Farbe ausschließlich für Daten.
+name: Goalgebra
+description: Forecast-first Football-Intelligence-Plattform als Analyse-Terminal. Ein Design-System, zwei Themes, Farbe ausschließlich für Daten.
 status: final
-updated: 2026-07-10
+updated: 2026-07-15
 colors:
   # EIN Komponenten-Set, zwei Token-Sätze. Unsuffixierte Token = Dark (Default),
   # Suffix -light = Light-Theme. Werte exakt aus direction-fusion.html (bestätigt),
@@ -18,7 +18,7 @@ colors:
   #   surface-3 → --popover · recess → --muted · text-secondary → --muted-foreground
   #   hairline → --border · hairline-strong → --input · accent → --primary und --ring
   #   r-bad → --destructive · rounded.lg → --radius
-  # Alle r-*, *-text, heat-*, pitch-* und Status-Token sind SquadVector-Erweiterungen
+  # Alle r-*, *-text, heat-*, pitch-* und Status-Token sind Goalgebra-Erweiterungen
   # ohne shadcn-Gegenstück. [ASSUMPTION: die Zuordnung selbst ist Ableitung, nirgends
   # explizit entschieden, plausibel aus Stack (Next.js + Tailwind + shadcn/ui).]
 
@@ -250,7 +250,7 @@ components:
 
 ## Brand & Style
 
-SquadVector ist ein Analyse-Terminal für Fußball-Scouting, kein Consumer-Dashboard. Die bestätigte Fusion trägt eine Persönlichkeit über zwei Themes: das Grundgerüst von Precision Dark (Flächen-Leiter statt Schatten, 1px-Hairlines, Mono-Ziffern mit Tabellensatz, ein disziplinierter Indigo-Akzent) und die warme Stone-Neutralwelt von Clean Light als vollwertiges zweites Theme. Dark ist Default. Kein Selektor unterscheidet die Themes, nur die Token wechseln.
+Goalgebra ist ein Forecast-first Analyse-Terminal für Football Intelligence, kein Consumer- oder Wett-Dashboard. Die Produktfamilie verwendet dieselbe visuelle Grammatik, kennzeichnet aber den Bereich und Reifegrad auf jeder Oberfläche eindeutig: **Goalgebra Forecast · MVP**, **Goalgebra Vision · verpflichtender Praktikumsstrang** und **Goalgebra Scout · Post-MVP**. Die bestätigte Fusion trägt eine Persönlichkeit über zwei Themes: das Grundgerüst von Precision Dark (Flächen-Leiter statt Schatten, 1px-Hairlines, Mono-Ziffern mit Tabellensatz, ein disziplinierter Indigo-Akzent) und die warme Stone-Neutralwelt von Clean Light als vollwertiges zweites Theme. Dark ist Default. Kein Selektor unterscheidet die Themes, nur die Token wechseln.
 
 → Visuelle Referenz: [mockups/direction-fusion.html](mockups/direction-fusion.html) — die bestätigte Fusion als Mock: Token-Legende und Komponenten-Streifen in beiden Themes.
 
@@ -259,10 +259,10 @@ Die Kurzformel aus den Vorbildern: **Linears Zurückhaltung** (genau ein chromat
 Drei Anti-Patterns sind harte Grenzen:
 
 - **KI-Slop:** kaltes Slate-Grau mit `rounded-lg border bg-card` auf jeder Fläche, Lila-Gradients, Glow-Blobs, Emoji als Icons, gleichförmige Card-Grids mit dekorativen Sparklines, Badge-Pill-Inflation, Glassmorphism.
-- **Wett-Portale:** überladene, blinkende Quoten-Flächen, Alarm-Farben als Aufmerksamkeitstrick, Clickbait-Dringlichkeit. SquadVector zeigt Wahrscheinlichkeiten ruhig, mit sichtbarem "keine Wettberatung"-Hinweis.
+- **Wett-Portale:** überladene, blinkende Quoten-Flächen, Alarm-Farben als Aufmerksamkeitstrick, Clickbait-Dringlichkeit. Goalgebra zeigt Wahrscheinlichkeiten ruhig, mit sichtbarem "keine Wettberatung"-Hinweis.
 - **Daten-Notebook:** statische Matplotlib-Optik, Streamlit-Ästhetik. Alle Charts sind web-nativ, interaktiv und folgen den Token dieses Systems.
 
-Technisch setzt das System auf shadcn/ui auf: Verhalten und Struktur der Komponenten kommen von shadcn, die visuelle Schicht kommt vollständig aus den Token dieses Dokuments (Mapping im Frontmatter). Was das Mapping nicht abdeckt, ist SquadVector-Erweiterung, nicht shadcn-Anpassung im Einzelfall.
+Technisch setzt das System auf shadcn/ui auf: Verhalten und Struktur der Komponenten kommen von shadcn, die visuelle Schicht kommt vollständig aus den Token dieses Dokuments (Mapping im Frontmatter). Was das Mapping nicht abdeckt, ist Goalgebra-Erweiterung, nicht shadcn-Anpassung im Einzelfall.
 
 ## Colors
 

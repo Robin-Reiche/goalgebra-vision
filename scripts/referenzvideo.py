@@ -52,7 +52,11 @@ Auszug aus **SoccerTrack v2** (Spiel {match_id}, 1. Halbzeit, Frames {f0} bis {f
 - Lizenz der Daten: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Kopie in LICENSE-DATA
 - Aenderungen: zeitlicher Auszug ab {start} ueber {minutes} min, Audio entfernt,
   BAS-Events auf das Fenster gefiltert und Positionen auf Clip-Start verschoben,
-  GSR positionsbasiert auf den Frame-Bereich geschnitten (Original-IDs unveraendert).
+  GSR positionsbasiert auf den Frame-Bereich geschnitten (Original-IDs unveraendert),
+  width/height der GSR-images auf die reale Videoaufloesung 3840x1906 korrigiert
+  (der Quell-Wert 3840x1504 ist ein Konverter-Default, keine Messung; Beleg:
+  Platzlinien-Fit, Story 8.2 T-9.5), Pitch-Linien-y auf dieselbe Hoehe
+  umnormiert (Faktor 1504/1906), bbox_image unveraendert.
 """
 
 
@@ -168,11 +172,40 @@ def cmd_excerpt(args: argparse.Namespace) -> None:
                 keep_ids.add(img.get("image_id") or img.get("id"))
     if not keep_images:
         sys.exit("FEHLER: keine GSR-Images im Frame-Bereich, Schema pruefen.")
+    # Korrektur (Story 8.2, T-9.5): width/height in images[] sind im
+    # GSR-Konverter des Datensatzes hartkodierte CLI-Defaults (3840x1504),
+    # keine gemessene Groesse (SoccerTrack-v2, Branch for_soccernet,
+    # src/bepro_data_converter/convert_csv_to_gsr_json.py:326-327). Die
+    # bbox_image-Koordinaten liegen nachweislich im rohen Videoraum
+    # 3840x1906: Chamfer-Fit der annotierten Platzlinien auf die sichtbaren
+    # Linien dreier Frames ergibt Identity (sx/sy 0.999/0.995, tx=ty=0,
+    # Restabstand ~6.5 px). Ohne Korrektur bricht das Auswahl-Gate am
+    # Achsen-Faktor-Check ab (auswahl_gate.angleichung, Story 8.2 T-9.5).
+    for img in keep_images:
+        img["width"], img["height"] = 3840, 1906
     print(f"GSR: {len(keep_images)} Frames, streame annotations ...")
+    # Die Pitch-Linien wurden vom Konverter mit der (falschen) Hoehe 1504
+    # normiert. Damit die Auszugsdatei durchgehend im korrigierten
+    # 3840x1906-Raum konsistent ist, werden ihre y-Werte auf die reale
+    # Hoehe umnormiert (y * 1504/1906); x war mit 3840 korrekt normiert.
+    # `lines` liegt in der Quelle als str-Repr eines Dicts vor.
+    import ast
+
+    def _renormiere_pitch(ann: dict) -> dict:
+        roh = ann.get("lines")
+        linien = ast.literal_eval(roh) if isinstance(roh, str) else roh
+        ann["lines"] = {
+            name: [{"x": float(p["x"]), "y": float(p["y"]) * 1504.0 / 1906.0} for p in pl]
+            for name, pl in linien.items()
+        }
+        return ann
+
     keep_ann = []
     with gsr_path.open("rb") as f:
         for ann in ijson.items(f, "annotations.item"):
             if ann.get("image_id") in keep_ids:
+                if ann.get("supercategory") == "pitch":
+                    ann = _renormiere_pitch(dict(ann))
                 keep_ann.append(ann)
     with gsr_path.open("rb") as f:
         info = next(ijson.items(f, "info"), {})

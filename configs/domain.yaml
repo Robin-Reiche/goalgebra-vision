@@ -530,9 +530,18 @@ dq:
 vision:
   auswahl_gate:
     # Messbasis: annotiertes Benchmark-Segment des Referenz-Auszugs
-    # (GSR-Ground-Truth), IoU 0.5, nur Feld-Akteure nach Pitch-Polygon-Filter.
+    # (GSR-Ground-Truth), nur Feld-Akteure nach Pitch-Polygon-Filter.
     # Ball ist ausgewiesene Kennzahl OHNE Muss-Schwelle: die Qualitaet fangen
     # die 8.3B-Gates plus die "eingeschraenkt belastbar"-Degradation ab.
+    # Mess-Neuverankerung 2026-07-21 (Story 8.2, T-9.5, User-Entscheid):
+    # Matching per Fusspunkt-Distanz statt IoU 0.5. Grund: die GT-Boxgroessen
+    # des Referenzmaterials sind regressions-geschaetzt (median 28x32 px bei
+    # realen Spieler-Boxen 44x78 px), IoU 0.5 ist dagegen geometrisch
+    # unbestehbar (Decke ~0.26) und misst die GT-Konvention statt der
+    # Kandidaten. Der Radius ist am GT-Positionsrauschen verankert
+    # (1.5 x mediane GT-Box-Hoehe 32 px). Die Muss-Schwellen darunter
+    # bleiben unveraendert. Beleg: spec-8-2, Debug Log 2026-07-21.
+    fusspunkt_radius_px: 48
     kandidaten:
       # Korrektur 2026-07-20 (Story 8.2, E-1): die vorherige Liste nannte
       # "rtdetr-l  # Apache-2.0". Falsch: rtdetr-l.pt ist eine Ultralytics-
@@ -577,6 +586,15 @@ vision:
     team_stichprobe_detektionen: 2000   # Detektionen fuer den k-Means-Fit (E-6)
     team_max_abstand_lab: 30.0         # darueber ist das Team null, nicht der naechstbeste Cluster
     rasen_pruef_radius_px: 12          # Umgebung des Fusspunkts fuer den Feld-Akteur-Filter (E-7)
+    # Kachelung (P-1, aktiviert 2026-07-21 nach T-9.5-Messung): das 3840er-
+    # Panorama verliert bei 640x640-Modelleingabe die kleinen Spieler,
+    # gemessener Recall ohne Kachelung ~0.09, mit 3x2-Kachelung ~0.45
+    # (spec-8-2, Debug Log 2026-07-21). Kostet ~4.7x Laufzeit; gilt fuer
+    # Tracking-Job UND Auswahl-Gate, damit das Gate misst, was der Job faehrt.
+    kachelung:
+      spalten: 3
+      zeilen: 2
+      ueberlappung_px: 128
   qualitaet:
     reprojektionsfehler_max_meter: 2.0
     track_abdeckung_min: 0.85   # darunter Kennzeichnung als degradiert (Story 8.5)

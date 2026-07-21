@@ -11,6 +11,10 @@ dependencies = [
 
 [tool.uv]
 package = false
+# Das Projekt laeuft ausschliesslich unter WSL/Linux (core erzwingt DATA_DIR
+# auf ext4, scripts/dev.sh ist bash). Ohne die Einschraenkung scheitert das
+# Lock am CUDA-Torch-Wheel fuer win32 (P-4-Umstieg 2026-07-21, Story 8.2).
+environments = ["sys_platform == 'linux'"]
 
 [tool.uv.sources]
 squadvector-core = { workspace = true }

@@ -91,6 +91,9 @@ class AuswahlGateConfig:
     detection_recall: float
     track_abdeckung: float
     id_wechsel_pro_spieler_10min: float
+    # Matching-Radius der Fusspunkt-Distanz (Mess-Neuverankerung 2026-07-21,
+    # T-9.5): am GT-Positionsrauschen verankert, siehe configs/domain.yaml.
+    fusspunkt_radius_px: int
     # Der Gate-Entscheid (T-9.4). None heisst: noch nicht entschieden — kein
     # stiller Fallback auf den ersten Kandidaten, der Aufrufer muss ihn dann
     # ausdruecklich nennen (AR-11: unbekannt ist null, nicht "irgendwas").
@@ -117,6 +120,15 @@ class QualitaetConfig:
 
 
 @dataclass(frozen=True)
+class KachelungConfig:
+    """Kachel-Raster der Detektion (P-1): Panorama vs. 640er-Modelleingabe."""
+
+    spalten: int
+    zeilen: int
+    ueberlappung_px: int
+
+
+@dataclass(frozen=True)
 class TrackingConfig:
     """Parameter des Tracking-Laufs (Story 8.2); kein Hardcoding im Job."""
 
@@ -127,6 +139,7 @@ class TrackingConfig:
     team_stichprobe_detektionen: int
     team_max_abstand_lab: float
     rasen_pruef_radius_px: int
+    kachelung: KachelungConfig
 
 
 @dataclass(frozen=True)
@@ -241,6 +254,7 @@ def _load_auswahl_gate(vision: dict) -> AuswahlGateConfig:
         id_wechsel_pro_spieler_10min=_zahl(
             schwellen, "id_wechsel_pro_spieler_10min", parent
         ),
+        fusspunkt_radius_px=_ganzzahl(gate, "fusspunkt_radius_px", "vision.auswahl_gate"),
     )
 
 
@@ -264,6 +278,8 @@ def _load_tracking(vision: dict) -> TrackingConfig:
             f"configs/domain.yaml: {parent}.detektion_min_konfidenz ist ein "
             "Score zwischen 0 und 1, keine Prozentzahl."
         )
+    kachelung_parent = f"{parent}.kachelung"
+    kachelung = _section(tracking, "kachelung", kachelung_parent)
     return TrackingConfig(
         seed=_ganzzahl(tracking, "seed", parent, minimum=0),
         batch_frames=_ganzzahl(tracking, "batch_frames", parent),
@@ -272,6 +288,11 @@ def _load_tracking(vision: dict) -> TrackingConfig:
         team_stichprobe_detektionen=_ganzzahl(tracking, "team_stichprobe_detektionen", parent),
         team_max_abstand_lab=_zahl(tracking, "team_max_abstand_lab", parent),
         rasen_pruef_radius_px=_ganzzahl(tracking, "rasen_pruef_radius_px", parent),
+        kachelung=KachelungConfig(
+            spalten=_ganzzahl(kachelung, "spalten", kachelung_parent),
+            zeilen=_ganzzahl(kachelung, "zeilen", kachelung_parent),
+            ueberlappung_px=_ganzzahl(kachelung, "ueberlappung_px", kachelung_parent, minimum=0),
+        ),
     )
 
 

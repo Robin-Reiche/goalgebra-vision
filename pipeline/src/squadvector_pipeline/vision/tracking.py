@@ -182,22 +182,33 @@ class _Detektor:
     Modellguete. Die misst allein das Auswahl-Gate gegen echtes Material.
     """
 
-    def __init__(self, modell, prozessor, torch, min_konfidenz: float, id2klasse: dict) -> None:
+    def __init__(
+        self,
+        modell,
+        prozessor,
+        torch,
+        min_konfidenz: float,
+        id2klasse: dict,
+        geraet: str = "cpu",
+    ) -> None:
         self._modell = modell
         self._prozessor = prozessor
         self._torch = torch
         self._min_konfidenz = min_konfidenz
         self._id2klasse = id2klasse
+        self._geraet = geraet
 
     def detektiere(self, frames: list) -> list[list[tuple]]:
         """Je Frame eine Liste ``(x1, y1, x2, y2, score, klasse)``."""
         # cv2 liefert BGR, die Prozessoren erwarten RGB. copy(), weil der
         # negative Stride sonst bis in torch.from_numpy durchschlaegt.
         rgb = [frame[:, :, ::-1].copy() for frame in frames]
-        eingabe = self._prozessor(images=rgb, return_tensors="pt")
+        eingabe = self._prozessor(images=rgb, return_tensors="pt").to(self._geraet)
         with self._torch.inference_mode():
             ausgabe = self._modell(**eingabe)
-        groessen = self._torch.tensor([[f.shape[0], f.shape[1]] for f in frames])
+        groessen = self._torch.tensor(
+            [[f.shape[0], f.shape[1]] for f in frames], device=self._geraet
+        )
         ergebnisse = self._prozessor.post_process_object_detection(
             ausgabe, threshold=self._min_konfidenz, target_sizes=groessen
         )
@@ -216,8 +227,102 @@ class _Detektor:
         return gefunden
 
 
-def _lade_detektor(data_dir: Path, kandidat: Kandidat, min_konfidenz: float, torch) -> _Detektor:
-    """Laedt Prozessor und Modell AUSSCHLIESSLICH lokal (E-5, NFR-1)."""
+def _nms_kacheln(boxen: list[tuple], iou_max: float = 0.6) -> list[tuple]:
+    """Greedy-NMS ueber Kachel-Grenzen: in der Ueberlappung sieht jede
+    Detektion doppelt aus, die konfidenzstaerkere gewinnt (je Klasse)."""
+
+    def iou(a, b):
+        x1, y1 = max(a[0], b[0]), max(a[1], b[1])
+        x2, y2 = min(a[2], b[2]), min(a[3], b[3])
+        if x2 <= x1 or y2 <= y1:
+            return 0.0
+        schnitt = (x2 - x1) * (y2 - y1)
+        union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - schnitt
+        return schnitt / union if union > 0 else 0.0
+
+    behalten: list[tuple] = []
+    for box in sorted(boxen, key=lambda b: -b[4]):
+        if all(b[5] != box[5] or iou(box, b) < iou_max for b in behalten):
+            behalten.append(box)
+    return behalten
+
+
+class _KachelDetektor:
+    """Kachelt jeden Frame vor der Detektion (P-1, config: vision.tracking.kachelung).
+
+    Das 3840er-Panorama wird vom Prozessor auf 640x640 skaliert, Spieler
+    sind dann ~5 px klein und fallen unter die Konfidenz-Schwelle
+    (gemessener Recall ohne Kachelung ~0.09, mit 3x2 ~0.45; spec-8-2,
+    Debug Log 2026-07-21). Die Kacheln eines Frames laufen als ein Batch
+    durch den Basis-Detektor, Boxen werden zurueckversetzt und ueber die
+    Ueberlappung per NMS dedupliziert.
+    """
+
+    def __init__(self, basis: _Detektor, kachelung, np):
+        self._basis = basis
+        self._kachelung = kachelung
+        self._np = np
+
+    def detektiere(self, frames: list) -> list[list[tuple]]:
+        spalten = self._kachelung.spalten
+        zeilen = self._kachelung.zeilen
+        rand = self._kachelung.ueberlappung_px
+        gefunden = []
+        for frame in frames:
+            hoehe, breite = frame.shape[:2]
+            kacheln, versaetze = [], []
+            for zeile in range(zeilen):
+                for spalte in range(spalten):
+                    x1 = max(0, spalte * breite // spalten - (rand if spalte else 0))
+                    x2 = min(
+                        breite,
+                        (spalte + 1) * breite // spalten
+                        + (rand if spalte < spalten - 1 else 0),
+                    )
+                    y1 = max(0, zeile * hoehe // zeilen - (rand if zeile else 0))
+                    y2 = min(
+                        hoehe,
+                        (zeile + 1) * hoehe // zeilen
+                        + (rand if zeile < zeilen - 1 else 0),
+                    )
+                    kacheln.append(self._np.ascontiguousarray(frame[y1:y2, x1:x2]))
+                    versaetze.append((x1, y1))
+            boxen = []
+            for (vx, vy), kachel_boxen in zip(versaetze, self._basis.detektiere(kacheln)):
+                for x1, y1, x2, y2, score, klasse in kachel_boxen:
+                    boxen.append((x1 + vx, y1 + vy, x2 + vx, y2 + vy, score, klasse))
+            gefunden.append(_nms_kacheln(boxen))
+        return gefunden
+
+
+def _resolve_geraet(torch) -> str:
+    """CUDA wenn verfuegbar, sonst CPU (P-4-Entscheid 2026-07-21).
+
+    Override per ``SQUADVECTOR_VISION_GERAET=cpu|cuda`` — der Schalter aus
+    P-4, z. B. fuer Repro-Vergleiche: der Determinismus-Vertrag (E-9) gilt
+    je Plattform, Bit-Identitaet zwischen CPU und GPU gibt es nicht.
+    """
+    override = os.environ.get("SQUADVECTOR_VISION_GERAET", "").strip().lower()
+    if override in ("cpu", "cuda"):
+        return override
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _lade_detektor(
+    data_dir: Path,
+    kandidat: Kandidat,
+    min_konfidenz: float,
+    torch,
+    *,
+    kachelung=None,
+    np=None,
+):
+    """Laedt Prozessor und Modell AUSSCHLIESSLICH lokal (E-5, NFR-1).
+
+    Mit ``kachelung`` (KachelungConfig) und ``np`` kommt der Detektor
+    gekachelt zurueck (P-1); ohne beides roh — die Tests ersetzen diese
+    Funktion komplett und bleiben von der Kachelung unberuehrt.
+    """
     pfad = modell_pfad(data_dir, kandidat.detector)
     if not (pfad / "config.json").is_file():
         raise ModellFehlt(
@@ -247,7 +352,12 @@ def _lade_detektor(data_dir: Path, kandidat: Kandidat, min_konfidenz: float, tor
             "'person' noch 'sports ball'. Für einen Tracking-Lauf ist es "
             "ungeeignet."
         )
-    return _Detektor(modell, prozessor, torch, min_konfidenz, id2klasse)
+    geraet = _resolve_geraet(torch)
+    modell.to(geraet)
+    detektor = _Detektor(modell, prozessor, torch, min_konfidenz, id2klasse, geraet)
+    if kachelung is not None and np is not None:
+        return _KachelDetektor(detektor, kachelung, np)
+    return detektor
 
 
 # --- Phasen -----------------------------------------------------------------
@@ -772,7 +882,12 @@ def run_tracking(
             runner.set_running(aktuelle)
             allowlist = load_lizenz_allowlist()
             detektor = _lade_detektor(
-                data_dir, gewaehlt, vision_config.tracking.detektion_min_konfidenz, torch
+                data_dir,
+                gewaehlt,
+                vision_config.tracking.detektion_min_konfidenz,
+                torch,
+                kachelung=vision_config.tracking.kachelung,
+                np=np,
             )
 
             video = _finde_video(verzeichnis)
@@ -895,7 +1010,7 @@ def run_tracking(
                     "transformers": _paket_version("transformers"),
                     "trackers": _paket_version("trackers"),
                     "opencv": cv2.__version__,
-                    "geraet": "cpu",
+                    "geraet": _resolve_geraet(torch),
                     # Der Determinismus-Vertrag (E-9) gilt innerhalb einer
                     # Plattform und dieser Torch-Version. Bit-Identitaet
                     # zwischen CPU und GPU ist nicht herstellbar.
@@ -915,6 +1030,11 @@ def run_tracking(
                     ),
                     "team_max_abstand_lab": vision_config.tracking.team_max_abstand_lab,
                     "rasen_pruef_radius_px": vision_config.tracking.rasen_pruef_radius_px,
+                    "kachelung": {
+                        "spalten": vision_config.tracking.kachelung.spalten,
+                        "zeilen": vision_config.tracking.kachelung.zeilen,
+                        "ueberlappung_px": vision_config.tracking.kachelung.ueberlappung_px,
+                    },
                 },
                 "qualitaets_schwellen": {
                     "reprojektionsfehler_max_meter": (

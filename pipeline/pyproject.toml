@@ -38,7 +38,7 @@ dependencies = [
     "torch>=2.12,<2.14",
     # torchvision ist keine Bequemlichkeit: ab transformers 5.x brauchen die
     # Bild-Prozessoren (AutoImageProcessor fuer RT-DETRv2 und D-FINE) es hart,
-    # ohne das wirft der Import. Auch als CPU-Wheel, siehe [tool.uv.sources].
+    # ohne das wirft der Import. Gleicher Index wie torch ([tool.uv.sources]).
     "torchvision>=0.23,<1",
     "transformers==5.14.1",
     "trackers>=2.5,<3",
@@ -68,17 +68,19 @@ dev = ["pytest>=8.4"]
 squadvector-core = { workspace = true }
 # soccerdata NUR als Fork-Pin (nie Upstream, nie PyPI), siehe daten-katalog.md Setup
 soccerdata = { git = "https://github.com/Robin-Reiche/soccerdata", rev = "1e62271" }
-# torch als CPU-Wheel: sonst zieht uv die CUDA-Variante samt gebuendelter
-# NVIDIA-Bibliotheken (mehrere GB) fuer einen Lauf, der per Default auf CPU
-# faehrt (Story 8.2, E-1, P-4).
-torch = [{ index = "pytorch-cpu" }]
-torchvision = [{ index = "pytorch-cpu" }]
+# torch als CUDA-Wheel (P-4-Entscheid 2026-07-21, User-Entscheid): eine
+# RTX A2000 8GB ist vorhanden und WSL-tauglich; der Gate-Lauf mit Kachelung
+# kostete auf CPU ~27 h gegen ~2 h auf der GPU. Vorher stand hier bewusst
+# das CPU-Wheel (E-1). Ohne CUDA-GPU faellt der Code zur Laufzeit auf CPU
+# zurueck (tracking._resolve_geraet), das Wheel funktioniert auf beiden.
+torch = [{ index = "pytorch-cu130" }]
+torchvision = [{ index = "pytorch-cu130" }]
 
 # explicit = true ist zwingend: ohne das befragt uv den PyTorch-Index auch
 # fuer jede andere Dependency.
 [[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [build-system]

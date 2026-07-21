@@ -26,6 +26,7 @@ vision:
       detection_recall: 0.85
       track_abdeckung: 0.90
       id_wechsel_pro_spieler_10min: 1.5
+    fusspunkt_radius_px: 48
   tracking:
     seed: 20260720
     batch_frames: 16
@@ -34,6 +35,10 @@ vision:
     team_stichprobe_detektionen: 2000
     team_max_abstand_lab: 30.0
     rasen_pruef_radius_px: 12
+    kachelung:
+      spalten: 3
+      zeilen: 2
+      ueberlappung_px: 128
   qualitaet:
     reprojektionsfehler_max_meter: 2.0
     track_abdeckung_min: 0.85
@@ -181,6 +186,12 @@ def test_repo_domain_yaml_carries_vision_tracking():
         "team_stichprobe_detektionen",
         "team_max_abstand_lab",
         "rasen_pruef_radius_px",
+        "kachelung",
+    }
+    assert set(data["vision"]["tracking"]["kachelung"]) == {
+        "spalten",
+        "zeilen",
+        "ueberlappung_px",
     }
     # Die Muss-Schwellen bleiben eingefroren, nur die Kandidaten wurden
     # korrigiert (Story 8.2, E-1).
@@ -237,3 +248,19 @@ def test_analyse_dir_builds_layout_path(tmp_path):
     pfad = vision.analyse_dir(tmp_path, analyse_id)
     assert pfad == tmp_path / vision.CV_DIRNAME / analyse_id
     assert vision.SUBDIRS[0] == vision.INPUT_DIRNAME
+
+
+def test_load_vision_config_reads_kachelung_und_fusspunkt_radius(tmp_path, monkeypatch):
+    """Mess-Neuverankerung 2026-07-21 (T-9.5): neue Pflicht-Parameter."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    config = vision.load_vision_config()
+    assert config.auswahl_gate.fusspunkt_radius_px == 48
+    assert config.tracking.kachelung.spalten == 3
+    assert config.tracking.kachelung.zeilen == 2
+    assert config.tracking.kachelung.ueberlappung_px == 128
+
+
+def test_load_vision_config_rejects_missing_kachelung(tmp_path, monkeypatch):
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v["tracking"].pop("kachelung"))
+    with pytest.raises(vision.VisionConfigError, match="kachelung"):
+        vision.load_vision_config()

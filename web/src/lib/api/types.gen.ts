@@ -1371,6 +1371,10 @@ export interface components {
             detektion_min_konfidenz: number;
             /** Frame Schritt */
             frame_schritt: number;
+            /** Kachelung Raster */
+            kachelung_raster: string;
+            /** Kachelung Ueberlappung Px */
+            kachelung_ueberlappung_px: number;
             /** Kandidat */
             kandidat: string | null;
             /** Kandidaten */

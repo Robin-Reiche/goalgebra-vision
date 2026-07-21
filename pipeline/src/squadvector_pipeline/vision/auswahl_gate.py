@@ -41,15 +41,14 @@ from pathlib import Path
 from squadvector_core.lizenzen import LizenzError, load_lizenz_allowlist
 from squadvector_core.vision import Kandidat, VisionConfig, VisionConfigError, modell_pfad
 
-from .preflight import rasen_maske
 from .tracking import (
     KLASSE_BALL,
     KLASSE_SPIELER,
     TRACKER_LIZENZ,
-    _auf_rasen,
     _lade_detektor,
     _model_card_lizenz,
     _paket_version,
+    _resolve_geraet,
     _spdx,
     _tracke,
     _tracker_instanz,
@@ -57,8 +56,18 @@ from .tracking import (
 
 log = logging.getLogger("squadvector.vision")
 
-IOU_SCHWELLE = 0.5
 SEKUNDEN_PRO_10_MIN = 600.0
+
+# Die vier Seitenlinien der GSR-Pitch-Annotation, aus denen der Feld-Filter
+# sein Polygon baut (Mess-Neuverankerung 2026-07-21, T-9.5): geometrisch und
+# lichtunabhaengig, im Gegensatz zur HSV-Rasenmaske, die auf dem Nacht-
+# Referenzmaterial 51 % der Ground-Truth verwarf (spec-8-2, Debug Log).
+PITCH_SEITENLINIEN = (
+    "Side line top",
+    "Side line right",
+    "Side line bottom",
+    "Side line left",
+)
 
 # Ein Skalierungsfaktor je Achse darf sich um hoechstens diesen Anteil vom
 # anderen unterscheiden, damit die beiden Auflmasse noch als dieselbe
@@ -255,47 +264,82 @@ def angleichung(
 # --- Kennzahlen -------------------------------------------------------------
 
 
-def _iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
-    x1, y1 = max(a[0], b[0]), max(a[1], b[1])
-    x2, y2 = min(a[2], b[2]), min(a[3], b[3])
-    if x2 <= x1 or y2 <= y1:
-        return 0.0
-    schnitt = (x2 - x1) * (y2 - y1)
-    flaeche_a = (a[2] - a[0]) * (a[3] - a[1])
-    flaeche_b = (b[2] - b[0]) * (b[3] - b[1])
-    vereinigung = flaeche_a + flaeche_b - schnitt
-    return schnitt / vereinigung if vereinigung > 0 else 0.0
+def _fusspunkt(box: tuple[float, float, float, float]) -> tuple[float, float]:
+    """Boxmitte unten: der Punkt, an dem ein Akteur auf dem Feld steht."""
+    return (box[0] + box[2]) / 2.0, box[3]
 
 
-def _zuordnen(gt: list[dict], pred: list[dict], iou_min: float) -> dict[int, int]:
-    """Greedy nach Konfidenz, eins zu eins: Index der Vorhersage -> Index der GT."""
+def _zuordnen_fusspunkt(gt: list[dict], pred: list[dict], radius: float) -> dict[int, int]:
+    """Greedy nach Konfidenz, eins zu eins, Fusspunkt-Distanz <= ``radius``.
+
+    Fusspunkt statt IoU (Mess-Neuverankerung 2026-07-21, T-9.5): die
+    GT-Boxgroessen des Referenzmaterials sind regressions-geschaetzt
+    (median 28x32 px bei realen Spieler-Boxen 44x78 px), ein IoU-Kriterium
+    misst dann die GT-Konvention statt der Kandidaten (IoU-Decke ~0.26
+    selbst bei perfekter Detektion). Der Fusspunkt ist zugleich die
+    Groesse, die Story 8.3 auf Pitch-Koordinaten projiziert: gemessen
+    wird, was downstream zaehlt. Der Radius steht in configs/domain.yaml
+    (vision.auswahl_gate.fusspunkt_radius_px), verankert am GT-Rauschen.
+    """
     frei = set(range(len(gt)))
     paare: dict[int, int] = {}
     for pi in sorted(range(len(pred)), key=lambda i: -pred[i].get("konfidenz", 0.0)):
-        bester, beste_iou = None, iou_min
+        px, py = _fusspunkt(pred[pi]["box"])
+        bester, beste_d = None, radius
         for gi in frei:
-            wert = _iou(pred[pi]["box"], gt[gi]["box"])
-            if wert >= beste_iou:
-                bester, beste_iou = gi, wert
+            gx, gy = _fusspunkt(gt[gi]["box"])
+            distanz = ((px - gx) ** 2 + (py - gy) ** 2) ** 0.5
+            if distanz <= beste_d:
+                bester, beste_d = gi, distanz
         if bester is not None:
             frei.discard(bester)
             paare[pi] = bester
     return paare
 
 
-def bewerte(
+def bewerte_detektion(
     gt_frames: dict[int, list[dict]],
-    pred_frames: dict[int, list[dict]],
+    det_frames: dict[int, list[dict]],
+    *,
+    klasse: str,
+    radius: float,
+) -> dict:
+    """Precision und Recall der ROHEN Detektionen, vor dem Tracker.
+
+    Getrennt von den Track-Kennzahlen: der Tracker bestaetigt auf dem
+    Nacht-Referenzmaterial nur einen Bruchteil der Detektionen (gemessen
+    Recall 0.101 roh gegen 0.001 getrackt, spec-8-2 Debug Log) — eine
+    Detection-Kennzahl auf getrackten Boxen misst die Bestaetigungs-
+    Politik des Trackers mit und nicht den Detektor.
+    """
+    tp = fp = fn = 0
+    for frame in sorted(set(gt_frames) | set(det_frames)):
+        gt = [g for g in gt_frames.get(frame, ()) if g["klasse"] == klasse]
+        pred = [p for p in det_frames.get(frame, ()) if p["klasse"] == klasse]
+        paare = _zuordnen_fusspunkt(gt, pred, radius)
+        tp += len(paare)
+        fp += len(pred) - len(paare)
+        fn += len(gt) - len(paare)
+    return {
+        # null heisst unbekannt, nie 0 (AR-11): ohne Vorhersagen bzw. ohne
+        # Ground-Truth ist die Kennzahl nicht bestimmt, nicht "schlecht".
+        "precision": (tp / (tp + fp)) if (tp + fp) else None,
+        "recall": (tp / (tp + fn)) if (tp + fn) else None,
+        "treffer": tp,
+        "falsch_positiv": fp,
+        "verpasst": fn,
+    }
+
+
+def bewerte_tracks(
+    gt_frames: dict[int, list[dict]],
+    track_frames: dict[int, list[dict]],
     *,
     klasse: str,
     dauer_s: float,
-    iou_min: float = IOU_SCHWELLE,
+    radius: float,
 ) -> dict:
-    """Precision, Recall, Track-Abdeckung und ID-Wechsel einer Klasse.
-
-    Reine Funktion, damit die Kennzahlen ohne Modell pruefbar sind. Alle
-    vier entstehen aus dem Abgleich mit der Ground-Truth: eine Vorhersage
-    kann sich hier nicht selbst als Treffer zaehlen.
+    """Track-Abdeckung und ID-Wechsel, auf den GETRACKTEN Boxen.
 
     Track-Abdeckung: je GT-Track der Anteil seiner Frames, den EIN und
     derselbe vorhergesagte Track haelt (der haeufigste), gemittelt ueber
@@ -306,16 +350,12 @@ def bewerte(
     GT-Tracks. Luecken (kein Treffer im Frame) zaehlen nicht als Wechsel,
     nur ein tatsaechlich anderer Track danach.
     """
-    tp = fp = fn = 0
     # GT-Track -> Folge der zugeordneten Vorhersage-IDs (None = kein Treffer)
     verlauf: dict[str, list[object]] = {}
-    for frame in sorted(set(gt_frames) | set(pred_frames)):
+    for frame in sorted(set(gt_frames) | set(track_frames)):
         gt = [g for g in gt_frames.get(frame, ()) if g["klasse"] == klasse]
-        pred = [p for p in pred_frames.get(frame, ()) if p["klasse"] == klasse]
-        paare = _zuordnen(gt, pred, iou_min)
-        tp += len(paare)
-        fp += len(pred) - len(paare)
-        fn += len(gt) - len(paare)
+        pred = [p for p in track_frames.get(frame, ()) if p["klasse"] == klasse]
+        paare = _zuordnen_fusspunkt(gt, pred, radius)
         gt_zu_pred = {gi: pi for pi, gi in paare.items()}
         for gi, eintrag in enumerate(gt):
             pi = gt_zu_pred.get(gi)
@@ -335,22 +375,80 @@ def bewerte(
 
     zehn_minuten = dauer_s / SEKUNDEN_PRO_10_MIN
     return {
-        # null heisst unbekannt, nie 0 (AR-11): ohne Vorhersagen bzw. ohne
-        # Ground-Truth ist die Kennzahl nicht bestimmt, nicht "schlecht".
-        "precision": (tp / (tp + fp)) if (tp + fp) else None,
-        "recall": (tp / (tp + fn)) if (tp + fn) else None,
         "track_abdeckung": (sum(abdeckungen) / len(abdeckungen)) if abdeckungen else None,
         "id_wechsel_pro_spieler_10min": (
             wechsel_gesamt / len(verlauf) / zehn_minuten
             if verlauf and zehn_minuten > 0
             else None
         ),
-        "treffer": tp,
-        "falsch_positiv": fp,
-        "verpasst": fn,
         "gt_tracks": len(verlauf),
         "id_wechsel_gesamt": wechsel_gesamt,
     }
+
+
+def _pitch_polygon(
+    gsr: Path,
+    id_zu_frame: dict[str, int],
+    skalierung: tuple[float, float],
+    gsr_breite: int,
+    gsr_hoehe: int,
+) -> list[tuple[float, float]]:
+    """Feld-Polygon aus den vier Seitenlinien der GSR-Pitch-Annotation.
+
+    Geometrisch statt farbbasiert: die HSV-Rasenmaske verwarf auf dem
+    Nacht-Referenzmaterial 51 % der Ground-Truth (spec-8-2, Debug Log
+    2026-07-21). Die Seitenlinien sind normiert gespeichert und werden
+    mit den GSR-Bildmassen plus der Angleichung in Video-Pixel gebracht.
+    """
+    import ast
+
+    import ijson
+
+    linien = None
+    with gsr.open("rb") as handle:
+        for ann in ijson.items(handle, "annotations.item"):
+            if ann.get("supercategory") != "pitch":
+                continue
+            if str(ann.get("image_id")) not in id_zu_frame:
+                continue
+            roh = ann.get("lines")
+            linien = ast.literal_eval(roh) if isinstance(roh, str) else roh
+            break
+    if not isinstance(linien, dict):
+        raise AuswahlGateFehler(
+            "Die GSR-Datei enthaelt im Segment keine Pitch-Annotation "
+            "(supercategory 'pitch'). Ohne die Seitenlinien gibt es kein "
+            "Feld-Polygon, und der Feld-Akteur-Filter der Messung ist "
+            "nicht bestimmbar."
+        )
+    sx, sy = skalierung
+    ketten: list[list[tuple[float, float]]] = []
+    for name in PITCH_SEITENLINIEN:
+        punkte = [
+            (_zahl(p["x"]) * gsr_breite * sx, _zahl(p["y"]) * gsr_hoehe * sy)
+            for p in linien.get(name, [])
+        ]
+        if len(punkte) < 2:
+            raise AuswahlGateFehler(
+                f"Die Pitch-Annotation traegt keine Seitenlinie '{name}'. "
+                "Ohne alle vier Seitenlinien laesst sich das Feld-Polygon "
+                "nicht schliessen."
+            )
+        ketten.append(punkte)
+    # Zu einem Ring verketten: jede Folge-Linie so orientieren, dass ihr
+    # naeherer Endpunkt an das bisherige Ketten-Ende anschliesst.
+    ring = list(ketten[0])
+    for punkte in ketten[1:]:
+        ende = ring[-1]
+        d_vorn = (punkte[0][0] - ende[0]) ** 2 + (punkte[0][1] - ende[1]) ** 2
+        d_hinten = (punkte[-1][0] - ende[0]) ** 2 + (punkte[-1][1] - ende[1]) ** 2
+        ring.extend(punkte if d_vorn <= d_hinten else punkte[::-1])
+    return ring
+
+
+def _im_polygon(polygon, x: float, y: float, cv2) -> bool:
+    """Fusspunkt-Test gegen das Feld-Polygon (Rand zaehlt als drin)."""
+    return cv2.pointPolygonTest(polygon, (float(x), float(y)), False) >= 0
 
 
 def pruefe_schwellen(kennzahlen: dict, gate) -> dict:
@@ -394,9 +492,30 @@ def _hardware(torch) -> dict:
         len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
     )
     gpu = None
-    if torch.cuda.is_available():  # pragma: no cover - CPU-Wheel im Projekt
+    if torch.cuda.is_available():
         gpu = torch.cuda.get_device_name(0)
-    return {"cpu": modell, "kerne": kerne, "gpu": gpu, "geraet": "cuda" if gpu else "cpu"}
+    return {"cpu": modell, "kerne": kerne, "gpu": gpu, "geraet": _resolve_geraet(torch)}
+
+
+# Paket-Metadaten fuehren Lizenzen als Freitext, nicht als SPDX ("Apache
+# 2.0 License", "Apache License 2.0"). Nur eindeutige, gaengige
+# Schreibweisen werden kanonisiert; alles andere laeuft unveraendert in
+# `pruefe` und scheitert dort mit Klartext statt hier still zu bestehen.
+# "BSD License" fehlt bewusst: ohne Klausel-Zahl ist es nicht eindeutig.
+_SPDX_ALIASE = {
+    "apache 2.0 license": "Apache-2.0",
+    "apache license 2.0": "Apache-2.0",
+    "apache software license": "Apache-2.0",
+    "apache-2.0": "Apache-2.0",
+    "mit license": "MIT",
+    "mit": "MIT",
+}
+
+
+def _spdx_alias(roh: str | None) -> str | None:
+    if not roh:
+        return roh
+    return _SPDX_ALIASE.get(roh.strip().lower(), roh)
 
 
 def _paket_lizenz(name: str) -> str | None:
@@ -418,12 +537,14 @@ def _paket_lizenz(name: str) -> str | None:
 
 
 def _erkenne_segment(
-    video: Path, detektor, frames: int, radius: int, cv2, np, batch_frames: int
-) -> list[dict]:
-    """Detektionen der ersten ``frames`` Frames, Feld-Akteur-Filter aus E-7.
+    video: Path, detektor, frames: int, polygon, cv2, np, batch_frames: int
+) -> tuple[list[dict], int]:
+    """Detektionen der ersten ``frames`` Frames, Feld-Filter per Pitch-Polygon.
 
-    Derselbe Filter wie im Tracking-Job und derselbe wie auf der
-    Ground-Truth-Seite: gemessen werden Feld-Akteure, nicht Zuschauer.
+    Derselbe Polygon-Filter laeuft auch ueber die Ground-Truth-Seite:
+    gemessen werden Feld-Akteure, nicht Zuschauer oder Ersatzbank.
+    Liefert die Zeilen und die Zahl tatsaechlich gelesener Frames — die
+    Tracker brauchen ein Update je verarbeitetem Frame, auch ohne Treffer.
     """
     capture = cv2.VideoCapture(str(video))
     if not capture.isOpened():
@@ -435,9 +556,8 @@ def _erkenne_segment(
 
         def abarbeiten() -> None:
             for (nummer, frame), boxen in zip(batch, detektor.detektiere([f for _, f in batch])):
-                maske = rasen_maske(frame, cv2)
                 for x1, y1, x2, y2, score, klasse in boxen:
-                    if not _auf_rasen(maske, (x1 + x2) / 2.0, y2, radius, np):
+                    if not _im_polygon(polygon, (x1 + x2) / 2.0, y2, cv2):
                         continue
                     zeilen.append(
                         {
@@ -468,7 +588,7 @@ def _erkenne_segment(
         raise AuswahlGateFehler(
             f"Aus dem Video {video} liess sich kein einziges Bild lesen."
         )
-    return zeilen
+    return zeilen, index
 
 
 def _laufe_kandidat(
@@ -478,42 +598,93 @@ def _laufe_kandidat(
     video: Path,
     frames: int,
     fps: float,
+    polygon,
     torch,
     cv2,
     np,
     sv,
-) -> tuple[dict[int, list[dict]], float]:
-    """Ein Kandidat ueber das Segment: Vorhersagen je Frame plus Laufzeit."""
+) -> tuple[dict[int, list[dict]], dict[int, list[dict]], float]:
+    """Ein Kandidat ueber das Segment.
+
+    Liefert ZWEI Sichten plus Laufzeit: alle Feld-Detektionen (fuer die
+    Detection-Kennzahlen) und nur die tracker-bestaetigten (fuer
+    Track-Abdeckung und ID-Wechsel).
+    """
     tracking = vision_config.tracking
     beginn = time.monotonic()
-    detektor = _lade_detektor(data_dir, kandidat, tracking.detektion_min_konfidenz, torch)
-    zeilen = _erkenne_segment(
-        video, detektor, frames, tracking.rasen_pruef_radius_px, cv2, np, tracking.batch_frames
+    detektor = _lade_detektor(
+        data_dir,
+        kandidat,
+        tracking.detektion_min_konfidenz,
+        torch,
+        kachelung=tracking.kachelung,
+        np=np,
     )
+    zeilen, verarbeitet = _erkenne_segment(
+        video, detektor, frames, polygon, cv2, np, tracking.batch_frames
+    )
+    # Adapter an die _tracke-Signatur des Tracking-Jobs (Polars-Frame,
+    # track_ids-Liste, Update je verarbeitetem Frame): das Gate misst
+    # dieselbe Tracker-Logik, die spaeter im Job laeuft, keine Zweitfassung.
+    import polars as pl
+
+    detektionen = pl.DataFrame(
+        {name: [z[name] for z in zeilen] for name in
+         ("frame", "klasse", "bbox_x", "bbox_y", "bbox_w", "bbox_h", "konfidenz")},
+        schema={
+            "frame": pl.Int64,
+            "klasse": pl.String,
+            "bbox_x": pl.Float64,
+            "bbox_y": pl.Float64,
+            "bbox_w": pl.Float64,
+            "bbox_h": pl.Float64,
+            "konfidenz": pl.Float64,
+        },
+    )
+    track_ids: list[int | None] = [None] * len(zeilen)
+    frame_indizes = list(range(verarbeitet))
     naechste = _tracke(
-        zeilen, KLASSE_SPIELER, _tracker_instanz(kandidat.tracker, fps), np, sv, 0
+        detektionen,
+        track_ids,
+        KLASSE_SPIELER,
+        _tracker_instanz(kandidat.tracker, fps),
+        frame_indizes,
+        np,
+        sv,
+        0,
     )
-    _tracke(zeilen, KLASSE_BALL, _tracker_instanz(kandidat.tracker, fps), np, sv, naechste)
+    _tracke(
+        detektionen,
+        track_ids,
+        KLASSE_BALL,
+        _tracker_instanz(kandidat.tracker, fps),
+        frame_indizes,
+        np,
+        sv,
+        naechste,
+    )
+    for zeile, kennung in zip(zeilen, track_ids):
+        zeile["track_id"] = kennung
     laufzeit = time.monotonic() - beginn
 
-    nach_frame: dict[int, list[dict]] = {}
+    det_frames: dict[int, list[dict]] = {}
+    track_frames: dict[int, list[dict]] = {}
     for zeile in zeilen:
-        if zeile.get("track_id") is None:
-            continue
-        nach_frame.setdefault(zeile["frame"], []).append(
-            {
-                "track_id": str(zeile["track_id"]),
-                "klasse": zeile["klasse"],
-                "konfidenz": zeile["konfidenz"],
-                "box": (
-                    zeile["bbox_x"],
-                    zeile["bbox_y"],
-                    zeile["bbox_x"] + zeile["bbox_w"],
-                    zeile["bbox_y"] + zeile["bbox_h"],
-                ),
-            }
-        )
-    return nach_frame, laufzeit
+        eintrag = {
+            "track_id": None if zeile["track_id"] is None else str(zeile["track_id"]),
+            "klasse": zeile["klasse"],
+            "konfidenz": zeile["konfidenz"],
+            "box": (
+                zeile["bbox_x"],
+                zeile["bbox_y"],
+                zeile["bbox_x"] + zeile["bbox_w"],
+                zeile["bbox_y"] + zeile["bbox_h"],
+            ),
+        }
+        det_frames.setdefault(zeile["frame"], []).append(eintrag)
+        if eintrag["track_id"] is not None:
+            track_frames.setdefault(zeile["frame"], []).append(eintrag)
+    return det_frames, track_frames, laufzeit
 
 
 def _lizenzen(data_dir: Path, kandidat: Kandidat) -> dict:
@@ -536,9 +707,9 @@ def _lizenzen(data_dir: Path, kandidat: Kandidat) -> dict:
         gewichte = _spdx(gewichte, allowlist)
 
     eintraege = {
-        "detector_code": _paket_lizenz("transformers"),
+        "detector_code": _spdx_alias(_paket_lizenz("transformers")),
         "detector_gewichte": gewichte or None,
-        "tracker_code": _paket_lizenz("trackers") or TRACKER_LIZENZ,
+        "tracker_code": _spdx_alias(_paket_lizenz("trackers")) or TRACKER_LIZENZ,
         "tracker_gewichte": "keine (trainingsfrei)",
     }
     erlaubt = True
@@ -572,8 +743,18 @@ def _markdown(bericht: dict) -> str:
         f"- Segment: {bericht['segment']['minuten']} min, "
         f"{bericht['segment']['frames']} Frames bei {bericht['segment']['fps']} fps "
         f"(beide Kandidaten laufen ueber dasselbe Segment)",
-        f"- IoU-Schwelle: {IOU_SCHWELLE}, nur Feld-Akteure "
-        "(Fusspunkt-auf-Rasen-Filter, E-7, auf beiden Seiten angewandt)",
+        f"- Matching: Fusspunkt-Distanz <= {bericht['segment']['fusspunkt_radius_px']} px "
+        "(Mess-Neuverankerung 2026-07-21, T-9.5: die GT-Boxgroessen sind "
+        "regressions-geschaetzt, IoU misst dagegen die GT-Konvention statt "
+        "der Kandidaten; Begruendung in spec-8-2)",
+        f"- Feld-Akteur-Filter: {bericht['segment']['feld_filter']['art']}, auf "
+        f"Ground-Truth UND Detektionen ({bericht['segment']['feld_filter']['gt_im_feld']} "
+        f"von {bericht['segment']['feld_filter']['gt_roh']} GT-Instanzen im Feld)",
+        "- Detection-Kennzahlen auf ROHEN Detektionen, Track-Kennzahlen auf "
+        "tracker-bestaetigten Boxen",
+        f"- Kachelung: {bericht['segment']['kachelung']['spalten']}x"
+        f"{bericht['segment']['kachelung']['zeilen']}, Ueberlappung "
+        f"{bericht['segment']['kachelung']['ueberlappung_px']} px (P-1)",
         f"- **Angleichung der Auflösung:** {bericht['segment']['angleichung']}",
         "",
         "## Hardware",
@@ -760,17 +941,49 @@ def run_auswahl_gate(
         gt_frames = _gsr_annotationen(gsr, id_zu_frame, (sx, sy))
         dauer_s = frames / fps
 
+        # Feld-Filter auf BEIDEN Seiten: Pitch-Polygon aus den Seitenlinien.
+        ring = _pitch_polygon(gsr, id_zu_frame, (sx, sy), gsr_breite, gsr_hoehe)
+        polygon = np.array(ring, dtype=np.float32)
+        gt_roh = sum(len(v) for v in gt_frames.values())
+        gt_frames = {
+            frame: [
+                g for g in eintraege
+                if _im_polygon(polygon, *_fusspunkt(g["box"]), cv2)
+            ]
+            for frame, eintraege in gt_frames.items()
+        }
+        gt_feld = sum(len(v) for v in gt_frames.values())
+        log.info(
+            "Feld-Polygon-Filter: %d von %d GT-Instanzen im Feld", gt_feld, gt_roh
+        )
+
         gate = vision_config.auswahl_gate
+        radius = float(gate.fusspunkt_radius_px)
         eintraege = []
         for kandidat in gate.kandidaten:
             log.info("Kandidat %s: %s + %s", kandidat.name, kandidat.detector, kandidat.tracker)
-            pred_frames, laufzeit = _laufe_kandidat(
-                data_dir, kandidat, vision_config, video, frames, fps, torch, cv2, np, sv
+            det_frames, track_frames, laufzeit = _laufe_kandidat(
+                data_dir, kandidat, vision_config, video, frames, fps, polygon,
+                torch, cv2, np, sv,
             )
-            spieler = bewerte(
-                gt_frames, pred_frames, klasse=KLASSE_SPIELER, dauer_s=dauer_s
-            )
-            ball = bewerte(gt_frames, pred_frames, klasse=KLASSE_BALL, dauer_s=dauer_s)
+            spieler = {
+                **bewerte_detektion(
+                    gt_frames, det_frames, klasse=KLASSE_SPIELER, radius=radius
+                ),
+                **bewerte_tracks(
+                    gt_frames, track_frames, klasse=KLASSE_SPIELER,
+                    dauer_s=dauer_s, radius=radius,
+                ),
+            }
+            ball = {
+                **bewerte_detektion(
+                    gt_frames, det_frames, klasse=KLASSE_BALL, radius=radius
+                ),
+                **bewerte_tracks(
+                    gt_frames, track_frames, klasse=KLASSE_BALL,
+                    dauer_s=dauer_s, radius=radius,
+                ),
+            }
             pruefung = pruefe_schwellen(spieler, gate)
             eintraege.append(
                 {
@@ -802,9 +1015,10 @@ def run_auswahl_gate(
             else (
                 "**Kein Kandidat erfuellt alle vier Muss-Schwellen.** Die Story "
                 "wird damit nicht still fortgesetzt (Gate-Text epics.md:2167, "
-                "T-9.5): die Schwellen werden NICHT abgesenkt. Naechster "
-                "begruendeter Hebel waere Kachelung oder eine hoehere "
-                "Eingabeaufloesung (P-1), beides mit Notiz."
+                "T-9.5): die Schwellen werden NICHT abgesenkt. Gemessen wurde "
+                "bereits mit Kachelung (P-1) und der neu verankerten "
+                "Fusspunkt-Messung (2026-07-21); der Befund gehoert mit diesen "
+                "Zahlen in die Story-Notizen."
             )
         )
         bericht = {
@@ -821,7 +1035,18 @@ def run_auswahl_gate(
                 "gsr_aufloesung": f"{gsr_breite}x{gsr_hoehe}",
                 "angleichung": angleichung_text,
                 "skalierung": {"x": sx, "y": sy},
-                "iou": IOU_SCHWELLE,
+                "matching": "fusspunkt-distanz",
+                "fusspunkt_radius_px": gate.fusspunkt_radius_px,
+                "feld_filter": {
+                    "art": "pitch-polygon aus GSR-Seitenlinien",
+                    "gt_roh": gt_roh,
+                    "gt_im_feld": gt_feld,
+                },
+                "kachelung": {
+                    "spalten": vision_config.tracking.kachelung.spalten,
+                    "zeilen": vision_config.tracking.kachelung.zeilen,
+                    "ueberlappung_px": vision_config.tracking.kachelung.ueberlappung_px,
+                },
             },
             "hardware": _hardware(torch),
             "schwellen": {

@@ -3092,6 +3092,14 @@
             "title": "Frame Schritt",
             "type": "integer"
           },
+          "kachelung_raster": {
+            "title": "Kachelung Raster",
+            "type": "string"
+          },
+          "kachelung_ueberlappung_px": {
+            "title": "Kachelung Ueberlappung Px",
+            "type": "integer"
+          },
           "kandidat": {
             "anyOf": [
               {
@@ -3120,6 +3128,8 @@
           "batch_frames",
           "frame_schritt",
           "detektion_min_konfidenz",
+          "kachelung_raster",
+          "kachelung_ueberlappung_px",
           "kandidat",
           "kandidaten"
         ],

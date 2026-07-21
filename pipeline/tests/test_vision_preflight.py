@@ -68,6 +68,7 @@ def vision_config(**overrides) -> vision.VisionConfig:
             detection_recall=0.85,
             track_abdeckung=0.90,
             id_wechsel_pro_spieler_10min=1.5,
+            fusspunkt_radius_px=48,
         ),
         qualitaet=vision.QualitaetConfig(
             reprojektionsfehler_max_meter=2.0,
@@ -83,6 +84,9 @@ def vision_config(**overrides) -> vision.VisionConfig:
             team_stichprobe_detektionen=2000,
             team_max_abstand_lab=30.0,
             rasen_pruef_radius_px=12,
+            # Kachelung greift nur im echten _lade_detektor; die Test-Fakes
+            # ersetzen ihn komplett, das Raster ist hier nur Pflichtfeld.
+            kachelung=vision.KachelungConfig(spalten=3, zeilen=2, ueberlappung_px=128),
         ),
     )
     werte.update(overrides)

@@ -576,3 +576,47 @@ def test_tracke_updatet_jeden_verarbeiteten_frame():
         detektionen, [None, None], tracking.KLASSE_BALL, zaehler, [0, 1, 2], np, sv, 0
     )
     assert zaehler.laengen == [1, 0, 1]
+
+
+# --- Kachelung (P-1) ----------------------------------------------------------
+
+
+def test_kachel_detektor_versetzt_boxen_in_frame_koordinaten():
+    """Boxen der Kacheln kommen in Frame-Koordinaten zurueck."""
+    from types import SimpleNamespace
+
+    class EinPunktDetektor:
+        def detektiere(self, kacheln):
+            return [
+                [(10.0, 10.0, 20.0, 20.0, 0.9, tracking.KLASSE_SPIELER)]
+                for _ in kacheln
+            ]
+
+    cfg = SimpleNamespace(spalten=2, zeilen=1, ueberlappung_px=0)
+    detektor = tracking._KachelDetektor(EinPunktDetektor(), cfg, np)
+    frame = np.zeros((100, 200, 3), dtype=np.uint8)
+    [boxen] = detektor.detektiere([frame])
+    assert sorted(b[0] for b in boxen) == [10.0, 110.0]
+
+
+def test_kachel_detektor_entfernt_ueberlappungs_duplikate():
+    """Dieselbe Detektion aus zwei Kacheln ueberlebt nur einmal (hoehere Konfidenz)."""
+    from types import SimpleNamespace
+
+    class ZweiKachelDetektor:
+        def detektiere(self, kacheln):
+            out = []
+            for i, _ in enumerate(kacheln):
+                if i == 0:
+                    out.append([(90.0, 10.0, 100.0, 20.0, 0.9, tracking.KLASSE_SPIELER)])
+                else:
+                    out.append([(10.0, 10.0, 20.0, 20.0, 0.8, tracking.KLASSE_SPIELER)])
+            return out
+
+    cfg = SimpleNamespace(spalten=2, zeilen=1, ueberlappung_px=20)
+    detektor = tracking._KachelDetektor(ZweiKachelDetektor(), cfg, np)
+    frame = np.zeros((100, 200, 3), dtype=np.uint8)
+    [boxen] = detektor.detektiere([frame])
+    assert len(boxen) == 1
+    assert boxen[0][4] == 0.9
+    assert boxen[0][:4] == (90.0, 10.0, 100.0, 20.0)

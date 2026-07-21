@@ -106,8 +106,18 @@ def _pred_wenige_id_wechsel(gt):
     return pred
 
 
-def _kennzahlen(pred, gt):
-    return gate.bewerte(gt, pred, klasse=gate.KLASSE_SPIELER, dauer_s=DAUER_S)
+def _kennzahlen(pred, gt, klasse=None):
+    """Kombinierte Kennzahlen wie in run_auswahl_gate: Detektion + Tracks.
+
+    In diesen Fixtures tragen alle Vorhersagen Track-IDs, deshalb dient
+    dieselbe Struktur als det_frames UND track_frames.
+    """
+    klasse = klasse or gate.KLASSE_SPIELER
+    radius = float(GATE.fusspunkt_radius_px)
+    return {
+        **gate.bewerte_detektion(gt, pred, klasse=klasse, radius=radius),
+        **gate.bewerte_tracks(gt, pred, klasse=klasse, dauer_s=DAUER_S, radius=radius),
+    }
 
 
 def test_guter_kandidat_besteht_alle_vier_schwellen():
@@ -147,18 +157,14 @@ def test_id_wechsel_faellt_ohne_die_abdeckung_mitzureissen():
 
 def test_nicht_bestimmte_kennzahl_besteht_nicht():
     """null heisst unbekannt, nicht gut: ein leerer Lauf darf nie durchgehen."""
-    pruefung = gate.pruefe_schwellen(
-        gate.bewerte({}, {}, klasse=gate.KLASSE_SPIELER, dauer_s=DAUER_S), GATE
-    )
+    pruefung = gate.pruefe_schwellen(_kennzahlen({}, {}), GATE)
     assert not any(p["bestanden"] for p in pruefung.values())
     assert all(p["wert"] is None for p in pruefung.values())
 
 
 def test_ball_wird_gemessen_aber_nicht_gegen_eine_schwelle_geprueft():
     gt = _gt()
-    ball = gate.bewerte(
-        gt, _pred_perfekt(gt), klasse=gate.KLASSE_BALL, dauer_s=DAUER_S
-    )
+    ball = _kennzahlen(_pred_perfekt(gt), gt, klasse=gate.KLASSE_BALL)
     assert ball["precision"] == 1.0
     assert ball["gt_tracks"] == 1
     assert set(gate.pruefe_schwellen(_kennzahlen(_pred_perfekt(gt), gt), GATE)) == {
@@ -276,7 +282,7 @@ def _bericht():
         },
         "laufzeit_s": 42.5,
         "spieler": _kennzahlen(_pred_perfekt(gt), gt),
-        "ball": gate.bewerte(gt, _pred_perfekt(gt), klasse=gate.KLASSE_BALL, dauer_s=DAUER_S),
+        "ball": _kennzahlen(_pred_perfekt(gt), gt, klasse=gate.KLASSE_BALL),
         "pruefung": gate.pruefe_schwellen(_kennzahlen(_pred_verpasst(gt), gt), GATE),
         "bestanden": False,
     }
@@ -289,6 +295,14 @@ def _bericht():
             "frames": FRAMES,
             "fps": 25.0,
             "angleichung": "GSR 1920x1080 auf Video 3840x2160 skaliert, Faktor 2.0000",
+            "matching": "fusspunkt-distanz",
+            "fusspunkt_radius_px": GATE.fusspunkt_radius_px,
+            "feld_filter": {
+                "art": "pitch-polygon aus GSR-Seitenlinien",
+                "gt_roh": 2750,
+                "gt_im_feld": 2750,
+            },
+            "kachelung": {"spalten": 3, "zeilen": 2, "ueberlappung_px": 128},
         },
         "hardware": {"cpu": "Testkern", "kerne": 8, "gpu": None, "geraet": "cpu"},
         "schwellen": {
@@ -367,3 +381,78 @@ def test_ausgabe_pfade_werden_normalisiert(tmp_path, name):
     assert bericht_pfad.read_text(encoding="utf-8").startswith("# Auswahl-Gate")
     rohzahlen = json.loads(rohzahlen_pfad.read_text(encoding="utf-8"))
     assert rohzahlen["kandidaten"][0]["name"] == "a"
+
+
+# --- Kandidaten-Lauf (echte _tracke-Kette) ------------------------------------
+
+
+def test_laufe_kandidat_traegt_track_ids_durch(monkeypatch, tmp_path):
+    """Regression: das Gate faehrt die echte _tracke des Tracking-Jobs.
+
+    Der Signatur-Umbau von _tracke im Review 2026-07-21 (Polars-Frame plus
+    track_ids-Liste plus Update je Frame) blieb auf der Metrik-Testebene
+    unsichtbar und brach erst im echten Gate-Lauf (T-9). Dieser Test ruft
+    _laufe_kandidat mit gestubbtem Detektor, echtem Video und echtem
+    Tracker auf und bricht bei jeder erneuten Divergenz der Kette.
+    """
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    sv = pytest.importorskip("supervision")
+
+    video = tmp_path / "clip.mp4"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 25.0, (640, 240))
+    if not writer.isOpened():
+        pytest.skip("Kein mp4v-Encoder verfuegbar")
+    try:
+        bild = np.full((240, 640, 3), (40, 140, 40), dtype=np.uint8)  # Rasen
+        for _ in range(8):
+            writer.write(bild)
+    finally:
+        writer.release()
+
+    class StubDetektor:
+        def detektiere(self, frames):
+            gefunden = [
+                (100.0, 100.0, 120.0, 140.0, 0.9, gate.KLASSE_SPIELER),
+                (300.0, 100.0, 320.0, 140.0, 0.9, gate.KLASSE_SPIELER),
+                (500.0, 120.0, 512.0, 132.0, 0.7, gate.KLASSE_BALL),
+            ]
+            return [list(gefunden) for _ in frames]
+
+    monkeypatch.setattr(gate, "_lade_detektor", lambda *a, **k: StubDetektor())
+
+    from squadvector_core.vision import load_vision_config as _lvc
+
+    polygon = np.array([(0, 0), (640, 0), (640, 240), (0, 240)], dtype=np.float32)
+    det_frames, track_frames, laufzeit = gate._laufe_kandidat(
+        tmp_path, GATE.kandidaten[0], _lvc(), video, 8, 25.0, polygon, None, cv2, np, sv
+    )
+
+    assert laufzeit >= 0.0
+    getrackt = [e for zeilen in track_frames.values() for e in zeilen]
+    assert getrackt, "keine einzige tracker-bestaetigte Vorhersage angekommen"
+    spieler_ids = {e["track_id"] for e in getrackt if e["klasse"] == gate.KLASSE_SPIELER}
+    assert len(spieler_ids) == 2  # zwei statische Spieler -> zwei stabile Tracks
+    roh = [e for zeilen in det_frames.values() for e in zeilen]
+    assert len(roh) >= len(getrackt)  # Roh-Sicht umfasst die Track-Sicht
+    for e in roh:
+        assert set(e) == {"track_id", "klasse", "konfidenz", "box"}
+
+
+# --- SPDX-Aliase der Paket-Metadaten ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "roh,erwartet",
+    [
+        ("Apache 2.0 License", "Apache-2.0"),
+        ("Apache License 2.0", "Apache-2.0"),
+        ("Apache Software License", "Apache-2.0"),
+        ("MIT License", "MIT"),
+        ("BSD License", "BSD License"),  # mehrdeutig: bleibt roh und faellt in pruefe durch
+        (None, None),
+    ],
+)
+def test_spdx_alias_kanonisiert_nur_eindeutige_schreibweisen(roh, erwartet):
+    """Paket-Metadaten fuehren Freitext: nur eindeutige Aliase werden SPDX."""
+    assert gate._spdx_alias(roh) == erwartet

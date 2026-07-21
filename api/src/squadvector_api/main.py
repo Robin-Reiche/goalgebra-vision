@@ -144,6 +144,9 @@ class VisionTrackingParameters(BaseModel):
     batch_frames: int
     frame_schritt: int
     detektion_min_konfidenz: float
+    # Kachel-Raster der Detektion (P-1, 2026-07-21): "3x2" plus Ueberlappung.
+    kachelung_raster: str
+    kachelung_ueberlappung_px: int
     kandidat: str | None
     kandidaten: list[str]
 
@@ -3421,6 +3424,11 @@ def _vision_response_meta(
                 batch_frames=config.tracking.batch_frames,
                 frame_schritt=config.tracking.frame_schritt,
                 detektion_min_konfidenz=config.tracking.detektion_min_konfidenz,
+                kachelung_raster=(
+                    f"{config.tracking.kachelung.spalten}x"
+                    f"{config.tracking.kachelung.zeilen}"
+                ),
+                kachelung_ueberlappung_px=config.tracking.kachelung.ueberlappung_px,
                 kandidat=config.auswahl_gate.gewaehlt,
                 kandidaten=[k.name for k in config.auswahl_gate.kandidaten],
             ),

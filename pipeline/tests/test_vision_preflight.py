@@ -88,6 +88,43 @@ def vision_config(**overrides) -> vision.VisionConfig:
             # ersetzen ihn komplett, das Raster ist hier nur Pflichtfeld.
             kachelung=vision.KachelungConfig(spalten=3, zeilen=2, ueberlappung_px=128),
         ),
+        # Story 8.3 haengt drei weitere Sektionen an; der Preflight liest auch
+        # sie nicht, ohne sie liesse sich die Dataclass aber nicht bauen.
+        kalibrierung=vision.KalibrierungConfig(
+            stichproben_frames=24,
+            min_linien_je_frame=6,
+            ransac_toleranz_px=8.0,
+            segmente=3,
+            segment_ueberlappung_anteil=0.15,
+            min_korrespondenzen=8,
+            min_korrespondenzen_je_segment=6,
+            kompensation_intervall_frames=25,
+            kompensation_max_punkte=400,
+            drift_toleranz_px=2.0,
+        ),
+        aggregation=vision.AggregationConfig(
+            glaettung_fenster_frames=5,
+            max_geschwindigkeit_m_s=12.0,
+            sprint_min_geschwindigkeit_m_s=5.5,
+            sprint_min_dauer_s=1.0,
+            ballbesitz_max_abstand_m=3.0,
+            pass_min_distanz_m=5.0,
+            pass_max_dauer_s=4.0,
+            schuss_min_geschwindigkeit_m_s=12.0,
+            schuss_max_dauer_s=2.5,
+            tor_halbbreite_m=3.66,
+            heuristik_toleranz_s=2.0,
+        ),
+        # null = noch nicht gemessen (AR-11), Stand vor dem 8.3B-Gate.
+        heuristik_guete=vision.HeuristikGueteConfig(
+            pass_praezision=None,
+            pass_recall=None,
+            pass_stichprobe=None,
+            schuss_praezision=None,
+            schuss_recall=None,
+            schuss_stichprobe=None,
+            quelle=None,
+        ),
     )
     werte.update(overrides)
     return vision.VisionConfig(**werte)

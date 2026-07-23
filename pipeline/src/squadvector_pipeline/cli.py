@@ -227,6 +227,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ziel des Markdown-Berichts; die Rohzahlen gehen als .json daneben",
     )
 
+    heuristik = sub.add_parser(
+        "cv-heuristik-gate",
+        help=(
+            "Heuristik-Gate (Story 8.3B): Pass- und Schuss-Praezision gegen die "
+            "annotierten BAS-Minuten des Referenzvideos messen (kein Job, kein Server)"
+        ),
+    )
+    heuristik.add_argument(
+        "--video",
+        required=True,
+        help="Video-Auszug des Referenzvideos (scripts/referenzvideo.py excerpt)",
+    )
+    heuristik.add_argument(
+        "--bas",
+        required=True,
+        help="BAS-Slice desselben Auszugs (Ground-Truth der Ereignisse)",
+    )
+    heuristik.add_argument(
+        "--minuten",
+        type=float,
+        default=10.0,
+        help="Laenge des gemessenen Fensters in Minuten (Default 10)",
+    )
+    heuristik.add_argument(
+        "--ausgabe",
+        required=True,
+        help="Ziel des Markdown-Berichts; die Rohzahlen gehen als .json daneben",
+    )
+
     cleanup = sub.add_parser(
         "jobs-cleanup",
         help="Alte Job-Verzeichnisse raeumen (die letzten N bleiben, configs/domain.yaml)",
@@ -808,6 +837,33 @@ def _cmd_cv_auswahl_gate(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_heuristik_gate(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_auswahl_gate): das Gate
+    # zieht torch, transformers und trackers.
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.heuristik_gate import run_heuristik_gate
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_heuristik_gate(
+        data_dir,
+        Path(args.video),
+        Path(args.bas),
+        Path(args.ausgabe),
+        args.minuten,
+        vision_config,
+    )
+
+
 def _cmd_cv_modelle_holen(args: argparse.Namespace) -> int:
     # Schwere Importe strikt lokal: huggingface_hub zieht requests und
     # transformers-Nachbarn, das kostet jeden anderen CLI-Aufruf Zeit.
@@ -934,6 +990,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_cv_tracking(args)
     if args.command == "cv-auswahl-gate":
         return _cmd_cv_auswahl_gate(args)
+    if args.command == "cv-heuristik-gate":
+        return _cmd_cv_heuristik_gate(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

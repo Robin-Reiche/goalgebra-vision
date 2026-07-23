@@ -3672,11 +3672,43 @@ def _tracking_artefakte_fehlen(data_dir, analyse_id: str) -> str | None:
         verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
     except core_vision.VisionConfigError:
         return "Die Analyse-ID ist unbrauchbar; die Artefakte des Laufs sind nicht auffindbar."
-    if not (verzeichnis / core_vision.TRACKS_DIRNAME / core_vision.TRACKS_FILENAME).is_file():
-        return (
-            "Der Voll-Lauf meldet Erfolg, hat aber keine Tracks hinterlegt. "
-            "Bitte den Lauf neu starten."
-        )
+    # Story 8.3: der Voll-Lauf endet erst nach Kalibrierung, Kamerakompensation
+    # und Kennzahlen-Aggregation. Jedes Pflicht-Artefakt bekommt seinen eigenen
+    # deutschen Grund, damit die Liste nennt, welcher Schritt kein Ergebnis
+    # hinterlegt hat, statt pauschal "keine Tracks".
+    pflicht = (
+        (
+            core_vision.TRACKS_DIRNAME,
+            core_vision.TRACKS_FILENAME,
+            "keine Tracks",
+        ),
+        (
+            core_vision.CALIBRATION_DIRNAME,
+            core_vision.POSITIONEN_FILENAME,
+            "keine kalibrierten Positionsdaten",
+        ),
+        (
+            core_vision.METRICS_DIRNAME,
+            core_vision.TRACK_KENNZAHLEN_FILENAME,
+            "keine Track-Kennzahlen",
+        ),
+        (
+            core_vision.METRICS_DIRNAME,
+            core_vision.TEAM_KENNZAHLEN_FILENAME,
+            "keine Team-Kennzahlen",
+        ),
+        (
+            core_vision.QUALITY_DIRNAME,
+            core_vision.GUETE_FILENAME,
+            "keine Qualitaets-Kennzeichnung",
+        ),
+    )
+    for unterordner, datei, was in pflicht:
+        if not (verzeichnis / unterordner / datei).is_file():
+            return (
+                f"Der Voll-Lauf meldet Erfolg, hat aber {was} hinterlegt. "
+                "Bitte den Lauf neu starten."
+            )
     try:
         manifest = json.loads(
             (verzeichnis / core_vision.MANIFEST_FILENAME).read_text(encoding="utf-8")
@@ -4361,28 +4393,43 @@ def _kandidat_fuer_lauf(config: core_vision.VisionConfig, gewuenscht: str | None
 _vision_start_lock = threading.Lock()
 
 # Beiseitegestellte Artefakte eines Neu-Laufs, bis der Start verbucht ist.
-_TRACKS_STASH_DIRNAME = f"{core_vision.TRACKS_DIRNAME}.alt"
+# Der Stash ist ein Container: er nimmt tracks/, calibration/, metrics/ und
+# quality/ je als Unterverzeichnis auf, dazu das alte Manifest.
+_TRACKS_STASH_DIRNAME = ".ergebnis.alt"
+
+# Die Ergebnis-Ordner eines Voll-Laufs (Story 8.2 tracks/, Story 8.3 der Rest).
+# Ein Neu-Lauf schreibt neue anonyme Track-IDs; alte und neue Dateien duerfen
+# sich nie mischen, deshalb wandern beim Neustart alle vier beiseite.
+_ERGEBNIS_DIRNAMES = (
+    core_vision.TRACKS_DIRNAME,
+    core_vision.CALIBRATION_DIRNAME,
+    core_vision.METRICS_DIRNAME,
+    core_vision.QUALITY_DIRNAME,
+)
 
 
 def _stelle_tracks_zurueck(verzeichnis: Path) -> None:
     """Beiseitegestellte Artefakte nach einem Fehlstart zurueckstellen.
 
-    Nur aktiv, wenn das Umbenennen nach tracks.alt/ ueberhaupt stattfand;
-    tracks/ traegt zu diesem Zeitpunkt hoechstens das frische, leere
-    Verzeichnis. Best effort: schlaegt das Zurueckstellen selbst fehl, bleibt
-    der Stash liegen und der naechste Start raeumt ihn weg. Der urspruengliche
-    Fehler geht in jedem Fall unveraendert an den Client.
+    Nur aktiv, wenn das Beiseitestellen ueberhaupt stattfand; die frischen
+    Ergebnis-Ordner tragen zu diesem Zeitpunkt hoechstens leere Verzeichnisse.
+    Best effort: schlaegt das Zurueckstellen selbst fehl, bleibt der Stash
+    liegen und der naechste Start raeumt ihn weg. Der urspruengliche Fehler
+    geht in jedem Fall unveraendert an den Client.
     """
-    tracks = verzeichnis / core_vision.TRACKS_DIRNAME
     stash = verzeichnis / _TRACKS_STASH_DIRNAME
     if not stash.is_dir():
-        return  # das Umbenennen kam nie zustande, tracks/ ist unangetastet
+        return  # das Beiseitestellen kam nie zustande, die Ordner sind unangetastet
     try:
-        _entferne_verzeichnis(tracks)
+        for name in _ERGEBNIS_DIRNAMES:
+            gestasht = stash / name
+            if gestasht.is_dir():
+                _entferne_verzeichnis(verzeichnis / name)  # das frische, leere
+                gestasht.replace(verzeichnis / name)
         altes_manifest = stash / core_vision.MANIFEST_FILENAME
         if altes_manifest.is_file():
             altes_manifest.replace(verzeichnis / core_vision.MANIFEST_FILENAME)
-        stash.replace(tracks)
+        _entferne_verzeichnis(stash)
     except OSError as exc:
         log.warning(
             "Alte Tracking-Artefakte unter %s liessen sich nicht zurueckstellen: %s",
@@ -4421,7 +4468,6 @@ def post_vision_analyse_tracking(
         # Kandidaten.
         kandidat = _kandidat_fuer_lauf(config, anfrage.kandidat if anfrage else None)
         verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
-        tracks = verzeichnis / core_vision.TRACKS_DIRNAME
         stash = verzeichnis / _TRACKS_STASH_DIRNAME
         manifest_pfad = verzeichnis / core_vision.MANIFEST_FILENAME
         # Single-Flight, Beiseitestellen und Start unter dem Lock: ein 409
@@ -4429,20 +4475,22 @@ def post_vision_analyse_tracking(
         # während die Zeile weiter 'fertig' anzeigt.
         with _vision_start_lock:
             _pruefe_vision_domaene_frei(data_dir, jobs_config, _TRACKING_BELEGT_DETAIL)
-            # Alte Tracks und Manifest nicht löschen, sondern nach tracks.alt/
-            # beiseitestellen: endgültig überflüssig sind sie erst, wenn der
-            # neue Lauf gestartet UND in der Zeile verbucht ist. Ein neuer
-            # Lauf vergibt neue anonyme Track-IDs, das frische tracks/ ist per
-            # Konstruktion leer, alte und neue Dateien mischen sich nie.
+            # Alle Ergebnis-Ordner (tracks/, calibration/, metrics/, quality/)
+            # und das Manifest nicht löschen, sondern beiseitestellen: endgültig
+            # überflüssig sind sie erst, wenn der neue Lauf gestartet UND in der
+            # Zeile verbucht ist. Ein neuer Lauf vergibt neue anonyme Track-IDs,
+            # die frischen Ordner sind per Konstruktion leer, alte und neue
+            # Dateien mischen sich nie (Story 8.3).
             try:
                 _entferne_verzeichnis(stash)  # Rest eines früheren Fehlstarts
-                if tracks.is_dir():
-                    tracks.replace(stash)
-                else:
-                    stash.mkdir(parents=True, exist_ok=True)
+                stash.mkdir(parents=True, exist_ok=True)
+                for name in _ERGEBNIS_DIRNAMES:
+                    ordner = verzeichnis / name
+                    if ordner.is_dir():
+                        ordner.replace(stash / name)
+                    ordner.mkdir(parents=True, exist_ok=True)
                 if manifest_pfad.is_file():
                     manifest_pfad.replace(stash / core_vision.MANIFEST_FILENAME)
-                tracks.mkdir(parents=True, exist_ok=True)
                 # manifest.json frisch als leere Hülle, wie der Upload sie
                 # anlegt: das alte Manifest beschriebe nach Abbruch oder
                 # Fehlschlag des Neu-Laufs gelöschte Artefakte. Atomar wie

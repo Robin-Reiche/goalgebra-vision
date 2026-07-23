@@ -611,3 +611,71 @@ vision:
     track_abdeckung_min: 0.85   # darunter Kennzeichnung als degradiert (Story 8.5)
     pass_praezision_min: 0.70   # darunter "eingeschraenkt belastbar" (Story 8.3B)
     schuss_praezision_min: 0.60
+  kalibrierung:
+    # Feldkalibrierung Bild -> kanonischer Pitch-Frame (Story 8.3A). Die Kamera
+    # steht fest, die Homographie ist ueber das Video konstant: die Stichproben-
+    # Frames sind Wiederholungsmessungen derselben Geometrie und werden gepoolt,
+    # damit einzelne von Spielern verdeckte Linien den Fit nicht kippen.
+    stichproben_frames: 24            # doppelt so viele wie im Preflight: der Meter-Fit
+                                      # braucht mehr Linien-Material als die Ja/Nein-Probe
+    min_linien_je_frame: 6            # wie preflight.min_feldlinien; darunter traegt der Frame
+                                      # nichts bei, er wird verworfen und die Zahl berichtet
+    ransac_toleranz_px: 8.0           # Inlier-Radius von cv2.findHomography, am Rauschen der
+                                      # Linien-Schnittpunkte im 3840er-Panorama verankert
+    # Das Referenzmaterial ist ein aus zwei bis drei Kameras gestitchtes Panorama
+    # und keine Einzel-Pinhole-Aufnahme: jede Teilkamera hat ihr eigenes
+    # Projektionszentrum, eine einzelne globale Homographie weicht darauf
+    # systematisch ab. Drei x-Streifen bilden diese Stitch-Struktur ab.
+    # segmente: 1 ist der globale Fall ueber denselben Codepfad.
+    segmente: 3
+    segment_ueberlappung_anteil: 0.15   # Rand je Streifen, in dem linear gemischt wird: eine
+                                        # harte Segmentgrenze erzeugt einen Positionssprung und
+                                        # damit eine Scheingeschwindigkeit in der Sprint-Zaehlung
+    min_korrespondenzen: 8              # ueber alle Stichproben-Frames; darunter endet der Lauf
+                                        # failed statt mit einem schlechten Fit weiterzurechnen
+    min_korrespondenzen_je_segment: 6   # darunter faellt das Segment auf die globale Matrix zurueck
+    kompensation_intervall_frames: 25   # Keyframe-Abstand der Drift-Messung, rund 1 s bei 25 fps
+    kompensation_max_punkte: 400        # Feature-Punkte je Referenz-Frame fuer den optischen Fluss
+    drift_toleranz_px: 2.0              # darunter gilt der Keyframe als stabil; die Kamera steht
+                                        # fest, Wind und Mastschwingung werden gemessen statt
+                                        # vorausgesetzt
+  aggregation:
+    # Kennzahlen-Aggregation (Story 8.3B). Alle Schwellen wirken auf Meter und
+    # Sekunden im kanonischen Pitch-Frame, nie auf Pixel.
+    glaettung_fenster_frames: 5           # zentrierter gleitender Mittelwert vor der Differenz,
+                                          # ungerade, damit das Fenster symmetrisch liegt
+    max_geschwindigkeit_m_s: 12.0         # Plausibilitaets-Deckel oberhalb menschlicher Spitzen:
+                                          # darueber liegt ein ID-Wechsel oder eine Fehldetektion,
+                                          # der Schritt wird verworfen und gezaehlt, nie 0 gesetzt
+    sprint_min_geschwindigkeit_m_s: 5.5   # gaengige Sprint-Definition im Amateurbereich (~20 km/h)
+    sprint_min_dauer_s: 1.0               # kuerzere Episoden sind Messrauschen, kein Sprint
+    ballbesitz_max_abstand_m: 3.0         # der naechste Spieler innerhalb dieses Radius gilt als
+                                          # Ballbesitzer; darueber ist der Frame nicht zugeordnet
+    pass_min_distanz_m: 5.0               # kuerzere Ballwege sind Dribbling oder Zweikampf
+    pass_max_dauer_s: 4.0                 # laengere Luecken zwischen zwei Besitzern desselben
+                                          # Teams sind kein zusammenhaengender Pass mehr
+    schuss_min_geschwindigkeit_m_s: 12.0  # Ballgeschwindigkeit, deutlich ueber Spieler-Spitzen
+    schuss_max_dauer_s: 2.5               # Fenster, in dem die geradlinige Verlaengerung die
+                                          # Grundlinie erreichen muss
+    tor_halbbreite_m: 3.66                # halbe Torbreite (7,32 m, FIFA-Regelmass)
+    heuristik_toleranz_s: 2.0             # Matching-Fenster gegen die BAS-Ereignisse im 8.3B-Gate
+  heuristik_guete:
+    # Messergebnis des 8.3B-Gates (Pass- und Schuss-Heuristik gegen zehn
+    # annotierte Videominuten des Referenz-Auszugs, gemessen 2026-07-23).
+    # null heisst "nicht bewertbar" und nie 0 (AR-11). Die eingefrorenen
+    # Schwellen unter qualitaet bleiben unberuehrt; ein Wert unter der Schwelle
+    # wird berichtet statt angepasst und degradiert die Kennzahl zu
+    # "eingeschraenkt belastbar" (SM-V2, Story 8.5).
+    # Befund: Die Kalibrierung traegt (Reprojektionsfehler 0,82 m, unter der
+    # 2,0-m-Schwelle). Die Pass-Praezision ist hoch, wo die Heuristik feuert
+    # (3 erkannt, alle korrekt), aber der Recall ist niedrig (3 von 100), weil
+    # die Ball-Erkennung auf dem Nacht-Panorama schwach ist. Schuesse: 0 von 8
+    # erkannt, Praezision nicht bewertbar. Erwartet laut Spec, Deferred-Hebel
+    # ist Fine-Tuning und Entzerrung (deferred-work.md).
+    pass_praezision: 1.0
+    pass_recall: 0.03
+    pass_stichprobe: 100        # Zahl der Ground-Truth-Paesse der Messung
+    schuss_praezision: null     # 0 erkannt: 0/0 ist nicht bewertbar
+    schuss_recall: 0.0
+    schuss_stichprobe: 8        # Zahl der Ground-Truth-Schuesse der Messung
+    quelle: implementation-artifacts/heuristik-gate-cv.md

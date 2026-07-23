@@ -45,7 +45,7 @@ BALL = (240, 240, 240)
 
 # Boxen (x1, y1, x2, y2) je Akteur, konstant ueber alle Frames: der
 # FakeDetektor liefert sie unveraendert zurueck. Der Fusspunkt (Boxmitte
-# unten) liegt bei allen auf Rasen, der Zuschauer ausserhalb.
+# unten) liegt bei allen auf Rasen, der Zuschauer im Tribuenenband.
 SPIELER_A = [(100, 300, 140, 400), (200, 320, 240, 420)]
 SPIELER_B = [(400, 300, 440, 400), (500, 320, 540, 420)]
 BALL_BOX = (600, 380, 616, 396)
@@ -53,16 +53,56 @@ BALL_BOX = (600, 380, 616, 396)
 # verwerfen (E-7).
 ZUSCHAUER = (700, 20, 740, 90)
 
+# Das Feld ist frontal in den Rasen unterhalb des Tribuenenbandes gezeichnet
+# (Ursprung unten links wie im kanonischen Pitch-Frame), damit die
+# Feldkalibrierung aus Story 8.3 eine echte Homographie fittet. Gepruefte
+# Geometrie: 14 Korrespondenzen, ~0,18 m Reprojektionsfehler.
+_RAND_X = 60
+_FELD_OBEN = 140  # ferne Seitenlinie, unter dem Tribuenenband (y < 130)
+_FELD_UNTEN = HOEHE - 30
 
-def _frame():
+
+def _px(meter_x: float, meter_y: float):
+    x0, x1 = _RAND_X, BREITE - _RAND_X
+    y0, y1 = _FELD_OBEN, _FELD_UNTEN
+    laenge, breite = x1 - x0, y1 - y0
+    return (
+        int(round(x0 + meter_x / vision.PITCH_LAENGE_M * laenge)),
+        int(round(y1 - meter_y / vision.PITCH_BREITE_M * breite)),
+    )
+
+
+def _zeichne_feldlinien(frame):
+    """Frontales Spielfeld (Aussenlinie, Mittellinie, Straf- und Torraeume)."""
+    weiss = (245, 245, 245)
+    cv2.rectangle(frame, _px(0, 0), _px(105, 68), weiss, 2)
+    cv2.line(frame, _px(52.5, 0), _px(52.5, 68), weiss, 2)
+    for nah, fern in ((0.0, 16.5), (105.0, 88.5)):  # Strafraeume
+        cv2.line(frame, _px(nah, 13.84), _px(fern, 13.84), weiss, 2)
+        cv2.line(frame, _px(fern, 13.84), _px(fern, 54.16), weiss, 2)
+        cv2.line(frame, _px(fern, 54.16), _px(nah, 54.16), weiss, 2)
+    for nah, fern in ((0.0, 5.5), (105.0, 99.5)):  # Torraeume
+        cv2.line(frame, _px(nah, 24.84), _px(fern, 24.84), weiss, 2)
+        cv2.line(frame, _px(fern, 24.84), _px(fern, 43.16), weiss, 2)
+        cv2.line(frame, _px(fern, 43.16), _px(nah, 43.16), weiss, 2)
+
+
+def _frame(mit_linien: bool = True):
     """Rasen mit vier Spielern in zwei Trikotfarben, Ball und Zuschauer.
+
+    Optional plus frontal gezeichnete Feldlinien, damit der Voll-Lauf die
+    Feldkalibrierung besteht (Story 8.3). ``mit_linien=False`` liefert
+    dieselben Akteure ohne Linien: die Detektion gelingt, die Kalibrierung
+    findet kein Feld.
 
     Die gezeichnete Flaeche endet ein paar Pixel ueber der Box-Unterkante:
     der Fusspunkt einer echten Detektion liegt auf dem Rasen, nicht auf
     dem Akteur selbst. Genau das prueft der Feld-Akteur-Filter (E-7).
     """
     frame = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8)
-    frame[:120, :] = (20, 20, 20)  # Rand ohne Rasen (Tribuene)
+    frame[:130, :] = (20, 20, 20)  # Rand ohne Rasen (Tribuene)
+    if mit_linien:
+        _zeichne_feldlinien(frame)
     for box, farbe in (
         *[(b, TRIKOT_A) for b in SPIELER_A],
         *[(b, TRIKOT_B) for b in SPIELER_B],
@@ -73,25 +113,29 @@ def _frame():
     return frame
 
 
-def _schreibe_video(pfad, frames: int = 40, leer: bool = False):
+def _schreibe_video(pfad, frames: int = 40, leer: bool = False, mit_linien: bool = True):
     writer = cv2.VideoWriter(str(pfad), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (BREITE, HOEHE))
     if not writer.isOpened():
         pytest.skip("Kein mp4v-Encoder verfuegbar")
     try:
-        bild = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8) if leer else _frame()
+        bild = np.full((HOEHE, BREITE, 3), RASEN, dtype=np.uint8) if leer else _frame(mit_linien)
         for _ in range(frames):
             writer.write(bild)
     finally:
         writer.release()
 
 
-def _lege_analyse_an(data_dir, frames: int = 40, video: bool = True, leer: bool = False):
+def _lege_analyse_an(
+    data_dir, frames: int = 40, video: bool = True, leer: bool = False, mit_linien: bool = True
+):
     analyse_id = vision.new_analyse_id()
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
     for name in vision.SUBDIRS:
         (verzeichnis / name).mkdir(parents=True, exist_ok=True)
     if video:
-        _schreibe_video(verzeichnis / vision.INPUT_DIRNAME / "original.mp4", frames, leer)
+        _schreibe_video(
+            verzeichnis / vision.INPUT_DIRNAME / "original.mp4", frames, leer, mit_linien
+        )
     return analyse_id
 
 
@@ -175,6 +219,10 @@ def _tracks(data_dir, analyse_id):
     return pl.read_parquet(pfad)
 
 
+def _artefakt_pfad(data_dir, analyse_id, unterordner, datei):
+    return vision.analyse_dir(data_dir, analyse_id) / unterordner / datei
+
+
 def _lauf_starten(data_dir, analyse_id, job_id, config=None, kandidat="a"):
     config = config or vision_config()
     _lege_modell_an(data_dir, config.auswahl_gate.kandidat(kandidat))
@@ -202,8 +250,14 @@ def test_vollstaendiger_lauf_schreibt_alle_artefakte(tmp_path, fake_detektor):
     assert tracks.height > 0
     lauf = _lauf(data_dir, analyse_id)
     assert lauf["spieler_tracks"] >= 1
+    # Der Ball laeuft ungefiltert durch die Detektion und wird als Track
+    # gefuehrt: die Story-8.3-Wurzelkorrektur des Rasen-Filters.
+    assert lauf["ball_tracks"] >= 1
+    assert lauf["ball_detektionen_verworfen_ausserhalb_pitch"] == 0
     assert lauf["frames_verarbeitet"] == 40
-    # Der Zuschauer steht ausserhalb des Rasens und faellt raus (E-7).
+    # Der Zuschauer steht ausserhalb des Rasens und faellt raus (E-7). Der
+    # Ball ist NICHT mehr rasen-gefiltert, deshalb bleibt es bei 40 (nur der
+    # Zuschauer je Frame).
     assert lauf["detektionen_verworfen_ausserhalb_rasen"] == 40
     assert set(lauf["dauer_je_phase_s"]) == set(tracking.PHASEN)
 
@@ -217,11 +271,59 @@ def test_vollstaendiger_lauf_schreibt_alle_artefakte(tmp_path, fake_detektor):
         assert eintrag["quelle"].startswith("https://")
     assert len(manifest["input"]["sha256"]) == 64
     assert manifest["parameter"]["seed"] == 20260720
+    # Die Sprint-Schwelle und die Kalibrierungs-Parameter stehen im Manifest,
+    # kein Hardcoding (AR-13).
+    assert manifest["parameter"]["aggregation"]["sprint_min_geschwindigkeit_m_s"] == 5.5
+    assert manifest["parameter"]["kalibrierung"]["segmente"] == 3
+    # Alle sechs Story-8.3-Artefakte plus die drei aus 8.2 stehen im Manifest.
     assert {a["pfad"] for a in manifest["artefakte"]} == {
         "tracks/detektionen.parquet",
         "tracks/tracks.parquet",
         "tracks/lauf.json",
+        "calibration/kalibrierung.json",
+        "calibration/kamerabewegung.parquet",
+        "calibration/positionen.parquet",
+        "metrics/track_kennzahlen.parquet",
+        "metrics/team_kennzahlen.json",
+        "quality/guete.json",
     }
+    # Die sechs neuen Artefakt-Dateien liegen wirklich auf der Platte.
+    for unterordner, datei in (
+        (vision.CALIBRATION_DIRNAME, vision.KALIBRIERUNG_FILENAME),
+        (vision.CALIBRATION_DIRNAME, vision.KAMERABEWEGUNG_FILENAME),
+        (vision.CALIBRATION_DIRNAME, vision.POSITIONEN_FILENAME),
+        (vision.METRICS_DIRNAME, vision.TRACK_KENNZAHLEN_FILENAME),
+        (vision.METRICS_DIRNAME, vision.TEAM_KENNZAHLEN_FILENAME),
+        (vision.QUALITY_DIRNAME, vision.GUETE_FILENAME),
+    ):
+        assert _artefakt_pfad(data_dir, analyse_id, unterordner, datei).is_file()
+
+    # Positionsdaten liegen im kanonischen Pitch-Frame, tragen die
+    # Angriffsrichtung und keinerlei Personen-ID-Spalte (AR-14, AR-5).
+    positionen = pl.read_parquet(
+        _artefakt_pfad(
+            data_dir, analyse_id, vision.CALIBRATION_DIRNAME, vision.POSITIONEN_FILENAME
+        )
+    )
+    assert {"x_m", "y_m", "angriffsrichtung"} <= set(positionen.columns)
+    verboten = ("player", "club", "spieler_id", "trikot", "name")
+    assert not [s for s in positionen.columns if any(v in s.lower() for v in verboten)]
+    assert positionen["x_m"].min() >= 0.0
+    assert positionen["x_m"].max() <= vision.PITCH_LAENGE_M
+    assert positionen["y_m"].min() >= 0.0
+    assert positionen["y_m"].max() <= vision.PITCH_BREITE_M
+
+    # Die Guete-Datei traegt die Rohwerte, keinen Vergleich gegen die Schwellen.
+    guete = json.loads(
+        _artefakt_pfad(
+            data_dir, analyse_id, vision.QUALITY_DIRNAME, vision.GUETE_FILENAME
+        ).read_text(encoding="utf-8")
+    )
+    assert "reprojektionsfehler_meter" in guete
+    assert "track_abdeckung_gesamt" in guete
+    assert "ball_abdeckung_anteil" in guete
+    assert guete["definition"].strip()
+
     # Das finale detektionen.parquet traegt die gefuellte team-Spalte: die
     # Team-Phase schreibt die gestreamte Datei mit unveraendertem Schema neu.
     detektionen = pl.read_parquet(
@@ -368,6 +470,69 @@ def test_lauf_ohne_ball_detektionen_gelingt(tmp_path, monkeypatch):
     lauf = _lauf(data_dir, analyse_id)
     assert lauf["ball_tracks"] == 0
     assert lauf["spieler_tracks"] >= 1
+
+
+def test_ohne_feldlinien_scheitert_die_kalibrierung(tmp_path, fake_detektor):
+    """AC 8.3: findet die Kalibrierung kein Feld, endet der Lauf failed mit
+    deutschem Grund und ohne vollstaendig aussehende Teil-Artefakte."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir, mit_linien=False)
+    job_id = "20260720T101520Z_a1b2c3"
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "Feldkalibrierung" in status.message
+    assert "Homographie" in status.message
+    analyse = vision.analyse_dir(data_dir, analyse_id)
+    assert not (analyse / vision.MANIFEST_FILENAME).exists()
+    for name in (
+        vision.TRACKS_DIRNAME,
+        vision.CALIBRATION_DIRNAME,
+        vision.METRICS_DIRNAME,
+        vision.QUALITY_DIRNAME,
+    ):
+        assert list((analyse / name).iterdir()) == []
+
+
+def test_abbruch_in_kennzahlen_raeumt_alle_ergebnis_ordner(tmp_path, monkeypatch):
+    """AC-3 / E-10 fuer Story 8.3: bricht der Lauf nach geschriebener
+    Kalibrierung ab, verwirft ``_leere_artefakte`` auch ``calibration/``,
+    ``metrics/`` und ``quality/``, nicht nur ``tracks/``."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260720T101521Z_a1b2c3"
+    monkeypatch.setattr(tracking, "_lade_detektor", lambda *a, **k: FakeDetektor())
+    marke = job_dir(data_dir, job_id) / CANCEL_FILENAME
+
+    # Die Cancel-Marke faellt erst NACH der Drift-Schaetzung: die
+    # Kamerakompensation hat dann calibration/ schon gefuellt (kalibrierung.json,
+    # kamerabewegung.parquet, positionen.parquet), der naechste Haltepunkt am
+    # Anfang der Kennzahlen-Phase greift.
+    echte_drift = tracking.schaetze_drift
+
+    def drift_dann_abbrechen(*args, **kwargs):
+        ergebnis = echte_drift(*args, **kwargs)
+        marke.parent.mkdir(parents=True, exist_ok=True)
+        marke.write_text("", encoding="utf-8")
+        return ergebnis
+
+    monkeypatch.setattr(tracking, "schaetze_drift", drift_dann_abbrechen)
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_CANCELLED
+    analyse = vision.analyse_dir(data_dir, analyse_id)
+    assert not (analyse / vision.MANIFEST_FILENAME).exists()
+    for name in (
+        vision.TRACKS_DIRNAME,
+        vision.CALIBRATION_DIRNAME,
+        vision.METRICS_DIRNAME,
+        vision.QUALITY_DIRNAME,
+    ):
+        assert list((analyse / name).iterdir()) == []
+    # Video und Eignungs-Befund bleiben, der Lauf ist neu startbar.
+    assert (analyse / vision.INPUT_DIRNAME / "original.mp4").is_file()
 
 
 def test_ohne_spieler_detektion_faellt_der_lauf_durch(tmp_path, monkeypatch):

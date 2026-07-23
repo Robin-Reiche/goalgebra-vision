@@ -14,6 +14,13 @@ diesen einen Durchlauf:
 3. ``spieler-tracking`` / 4. ``ball-tracking`` — Tracker ueber die
    Detektionen der jeweiligen Klasse aus dem Parquet. Kein Frame-Zugriff.
 
+Story 8.3 haengt drei weitere sichtbare Phasen an: ``feldkalibrierung``
+(Homographie Bild -> kanonischer Pitch-Frame), ``kamerakompensation``
+(Drift der festen Kamera plus die Positionen in Metern) und ``kennzahlen``
+(physische Metriken je Track, Ballbesitz sowie Pass- und Schuss-Heuristik je
+Team). Sie rechnen in den Modulen ``kalibrierung``, ``kamerabewegung`` und
+``kennzahlen``; dieser Job ruft sie nur auf und schreibt die Artefakte.
+
 Davor liegen ``modelle laden`` und ``input-hash``, danach ``manifest``.
 
 Die Tracks tragen ausschliesslich anonyme, lauf-lokale Track-IDs: keine
@@ -25,6 +32,7 @@ kommen ausschliesslich lokal aus ``data/models/`` (E-5, NFR-1).
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import logging
@@ -43,10 +51,21 @@ from squadvector_core.jobs import (
 )
 from squadvector_core.lizenzen import LizenzAllowlist, LizenzError, load_lizenz_allowlist
 from squadvector_core.vision import (
+    CALIBRATION_DIRNAME,
     DETEKTIONEN_FILENAME,
+    GUETE_FILENAME,
     INPUT_DIRNAME,
+    KALIBRIERUNG_FILENAME,
+    KAMERABEWEGUNG_FILENAME,
     LAUF_FILENAME,
     MANIFEST_FILENAME,
+    METRICS_DIRNAME,
+    PITCH_BREITE_M,
+    PITCH_LAENGE_M,
+    POSITIONEN_FILENAME,
+    QUALITY_DIRNAME,
+    TEAM_KENNZAHLEN_FILENAME,
+    TRACK_KENNZAHLEN_FILENAME,
     TRACKS_DIRNAME,
     TRACKS_FILENAME,
     Kandidat,
@@ -59,6 +78,17 @@ from squadvector_core.vision import (
 from ..jobs import PipelineLockError, pipeline_lock
 from ..jobs.runner import JobCancelled, JobRunner
 from ..refresh import _stderr_targets
+from .kalibrierung import (
+    KalibrierungFehlt,
+    fitte_homographie,
+    fitte_segmente,
+    projiziere,
+    reprojektionsfehler,
+    sammle_linienpunkte,
+)
+from .kamerabewegung import DRIFT_SPALTEN, schaetze_drift
+from .kennzahlen import positionen as berechne_positionen
+from .kennzahlen import team_kennzahlen, track_kennzahlen
 from .preflight import VideoUnlesbar, _finde_video, rasen_maske
 
 log = logging.getLogger("squadvector.vision")
@@ -75,6 +105,9 @@ PHASEN = (
     "team-zuordnung",
     "spieler-tracking",
     "ball-tracking",
+    "feldkalibrierung",
+    "kamerakompensation",
+    "kennzahlen",
     "manifest",
 )
 
@@ -455,12 +488,20 @@ def _erkenne(
                     maske = rasen_maske(frame, cv2)
                     lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
                     for x1, y1, x2, y2, score, klasse in boxen:
-                        if not _auf_rasen(
-                            maske, (x1 + x2) / 2.0, y2, tracking.rasen_pruef_radius_px, np
-                        ):
-                            verworfen += 1
-                            continue
+                        # Der Rasen-Filter gilt NUR noch fuer Spieler (E-7,
+                        # Story 8.3). Der Fusspunkt eines fliegenden Balls liegt
+                        # in der Luft und nie auf Rasen; der bisherige Filter
+                        # verwarf damit genau die Ballphasen, die Paesse und
+                        # Schuesse tragen (echter Lauf ueber 375 Frames: null
+                        # Ball-Tracks). Ball-Detektionen laufen ungefiltert durch
+                        # und werden erst nach der Projektion in Meter ueber das
+                        # Pitch-Polygon verworfen.
                         if klasse == KLASSE_SPIELER:
+                            if not _auf_rasen(
+                                maske, (x1 + x2) / 2.0, y2, tracking.rasen_pruef_radius_px, np
+                            ):
+                                verworfen += 1
+                                continue
                             spieler += 1
                         lab_a, lab_b = (
                             _torso_farbe(lab, maske, (x1, y1, x2, y2), np)
@@ -774,21 +815,84 @@ def _artefakt(verzeichnis: Path, relativ: str, zeilen: int | None = None) -> dic
     return eintrag
 
 
-def _leere_tracks(verzeichnis: Path) -> None:
-    """Teil-Artefakte nach Abbruch verwerfen (E-10).
+def _leere_artefakte(verzeichnis: Path) -> None:
+    """Teil-Artefakte nach Abbruch oder Fehlschlag verwerfen (E-10).
 
-    Ein halber Detektions-Satz, der aussieht wie ein ganzer, ist die
-    schlimmere Variante. Video und preflight/ bleiben unangetastet.
+    Raeumt ``tracks/``, ``calibration/``, ``metrics/`` und ``quality/``: ein
+    halber Ergebnis-Satz, der aussieht wie ein ganzer, ist die schlimmere
+    Variante. Video, ``input/`` und ``preflight/`` bleiben unangetastet.
     """
-    ordner = verzeichnis / TRACKS_DIRNAME
-    if not ordner.is_dir():
-        return
-    for pfad in ordner.iterdir():
-        if pfad.is_file():
-            try:
-                pfad.unlink()
-            except OSError as exc:  # ein Rest ist harmlos, der Neu-Lauf raeumt
-                log.warning("Teil-Artefakt %s nicht loeschbar: %s", pfad, exc)
+    for name in (TRACKS_DIRNAME, CALIBRATION_DIRNAME, METRICS_DIRNAME, QUALITY_DIRNAME):
+        ordner = verzeichnis / name
+        if not ordner.is_dir():
+            continue
+        for pfad in ordner.iterdir():
+            if pfad.is_file():
+                try:
+                    pfad.unlink()
+                except OSError as exc:  # ein Rest ist harmlos, der Neu-Lauf raeumt
+                    log.warning("Teil-Artefakt %s nicht loeschbar: %s", pfad, exc)
+
+
+def _drift_schema(pl) -> dict:
+    """Spalten von calibration/kamerabewegung.parquet (DRIFT_SPALTEN).
+
+    ``frame`` ist ganzzahlig, ``stabil`` boolesch (mit ``null`` fuer
+    Keyframes ohne fitbare Transformation), die sechs Affin-Werte plus
+    ``dx``/``dy`` sind Fliesskomma.
+    """
+    schema = {name: pl.Float64 for name in DRIFT_SPALTEN}
+    schema["frame"] = pl.Int64
+    schema["stabil"] = pl.Boolean
+    return schema
+
+
+# Rand um das Feld: ein Ball knapp im Aus ist noch Spielgeschehen, kein
+# Tribuenen-Fehlfund. Reine Feldgeometrie, keine Justierschraube.
+_PITCH_RAND_M = 2.0
+
+
+def _filtere_ball_ausserhalb_pitch(tracks, kalibrierung: dict, drift_tabelle, np, pl):
+    """Ball-Zeilen mit projiziertem Fusspunkt ausserhalb des Pitch-Polygons raus.
+
+    Story 8.3, Task 2, Wurzelfix: der Ball laeuft ungefiltert durch die
+    Detektion (sein Fusspunkt liegt beim Flug in der Luft, nie auf Rasen).
+    Erst nach der Projektion in Meter faellt eine Ball-Detektion weit
+    ausserhalb des Feldes (``[-2, 107] x [-2, 70]`` m) als Fehldetektion raus.
+    Spieler bleiben unberuehrt. Liefert die gefilterten Tracks und die Zahl
+    der verworfenen Ball-Zeilen.
+    """
+    from .kalibrierung import _projiziere
+    from .kamerabewegung import kompensiere
+
+    ist_ball = (tracks["klasse"] == KLASSE_BALL).to_numpy()
+    if not ist_ball.any():
+        return tracks, 0
+    fuss = np.column_stack(
+        (
+            (tracks["bbox_x"] + tracks["bbox_w"] / 2.0).to_numpy(),
+            (tracks["bbox_y"] + tracks["bbox_h"]).to_numpy(),
+        )
+    )
+    # UNGEKLEMMT: die Klemmung von ``projiziere`` zoege jeden Fehlfit auf den
+    # Feldrand und machte den Ausserhalb-Test wirkungslos.
+    meter = _projiziere(
+        kompensiere(fuss, tracks["frame"].to_numpy(), drift_tabelle, np),
+        kalibrierung,
+        np,
+        klemmen=False,
+    )
+    innerhalb = (
+        (meter[:, 0] >= -_PITCH_RAND_M)
+        & (meter[:, 0] <= PITCH_LAENGE_M + _PITCH_RAND_M)
+        & (meter[:, 1] >= -_PITCH_RAND_M)
+        & (meter[:, 1] <= PITCH_BREITE_M + _PITCH_RAND_M)
+    )
+    verworfen = int((ist_ball & ~innerhalb).sum())
+    if verworfen == 0:
+        return tracks, 0
+    behalten = ~ist_ball | innerhalb
+    return tracks.filter(pl.Series(behalten)), verworfen
 
 
 # --- Job --------------------------------------------------------------------
@@ -863,6 +967,11 @@ def run_tracking(
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
+    # Die RANSAC-Schritte der Kalibrierung (findHomography) und der
+    # Kamerakompensation (estimateAffinePartial2D) ziehen aus dem OpenCV-RNG.
+    # Ohne festen Seed waeren positionen.parquet und die Kennzahlen zwischen
+    # zwei Laeufen minimal verschieden (E-9, NFR-4).
+    cv2.setRNGSeed(seed)
 
     dauer: dict[str, float] = {}
 
@@ -950,9 +1059,10 @@ def run_tracking(
                 naechste_id,
             )
 
-            phase("manifest")
             # Nur getrackte Zeilen, und ausschliesslich die erlaubten Spalten
-            # in fester Reihenfolge (AC-6).
+            # in fester Reihenfolge (AC-6). Ab hier brauchen die drei
+            # Kennzahlen-Phasen die Tracks; geschrieben werden sie erst in der
+            # Manifest-Phase.
             tracks = (
                 detektionen.with_columns(
                     pl.Series("track_id", track_ids, dtype=pl.Int64)
@@ -961,6 +1071,97 @@ def run_tracking(
                 .select(TRACKS_SPALTEN)
                 .sort(["frame", "track_id"])
             )
+
+            # --- Feldkalibrierung: Homographie Bild -> Pitch-Frame -----------
+            phase("feldkalibrierung", 0.0)
+            runner.check_cancel("feldkalibrierung")
+            linienpunkte, kalib_bilanz = sammle_linienpunkte(
+                video, vision_config, cv2, np, runner=runner
+            )
+            homographie, korrespondenzen = fitte_homographie(
+                linienpunkte, vision_config, cv2, np
+            )
+            kalibrierung = fitte_segmente(
+                korrespondenzen, homographie, vision_config, cv2, np
+            )
+            reproj_meter = reprojektionsfehler(korrespondenzen, kalibrierung, np)
+            referenz_frame = (
+                frame_indizes[len(frame_indizes) // 2] if frame_indizes else 0
+            )
+            calib_dir = verzeichnis / CALIBRATION_DIRNAME
+            calib_dir.mkdir(parents=True, exist_ok=True)
+            _schreibe_json(
+                calib_dir / KALIBRIERUNG_FILENAME,
+                {
+                    **kalibrierung,
+                    "referenz_frame": referenz_frame,
+                    "korrespondenzen": len(korrespondenzen),
+                    "stichproben_verworfen": kalib_bilanz["frames_verworfen"],
+                    "reprojektionsfehler_meter": reproj_meter,
+                    "bilanz": kalib_bilanz,
+                },
+            )
+
+            # --- Kamerakompensation: Drift messen, Positionen in Meter -------
+            phase("kamerakompensation", 0.0)
+            runner.check_cancel("kamerakompensation")
+            drift = schaetze_drift(
+                video,
+                referenz_frame,
+                vision_config,
+                cv2,
+                np,
+                runner=runner,
+                phase="kamerakompensation",
+            )
+            pl.DataFrame(drift, schema=_drift_schema(pl)).write_parquet(
+                calib_dir / KAMERABEWEGUNG_FILENAME
+            )
+            tracks_im_pitch, ball_verworfen = _filtere_ball_ausserhalb_pitch(
+                tracks, kalibrierung, drift, np, pl
+            )
+            positionen = berechne_positionen(
+                tracks_im_pitch, kalibrierung, drift, vision_config, np, pl
+            )
+            positionen.write_parquet(calib_dir / POSITIONEN_FILENAME)
+
+            # --- Kennzahlen: Track- und Team-Metriken, Qualitaet -------------
+            phase("kennzahlen", 0.0)
+            runner.check_cancel("kennzahlen")
+            frames_verarbeitet = bilanz["frames_verarbeitet"]
+            track_kz = track_kennzahlen(
+                positionen, vision_config, frames_verarbeitet, np, pl
+            )
+            metrics_dir = verzeichnis / METRICS_DIRNAME
+            metrics_dir.mkdir(parents=True, exist_ok=True)
+            track_kz.write_parquet(metrics_dir / TRACK_KENNZAHLEN_FILENAME)
+            team_kz = team_kennzahlen(positionen, vision_config, frames_verarbeitet, np, pl)
+            _schreibe_json(metrics_dir / TEAM_KENNZAHLEN_FILENAME, team_kz)
+            spieler_kz = track_kz.filter(pl.col("klasse") == KLASSE_SPIELER)
+            abdeckungen = spieler_kz["abdeckung"].drop_nulls()
+            track_abdeckung_gesamt = (
+                float(abdeckungen.mean()) if abdeckungen.len() else None
+            )
+            quality_dir = verzeichnis / QUALITY_DIRNAME
+            quality_dir.mkdir(parents=True, exist_ok=True)
+            _schreibe_json(
+                quality_dir / GUETE_FILENAME,
+                {
+                    "track_abdeckung_gesamt": track_abdeckung_gesamt,
+                    "reprojektionsfehler_meter": reproj_meter,
+                    "ball_abdeckung_anteil": team_kz["ball_abdeckung_anteil"],
+                    "definition": (
+                        "track_abdeckung_gesamt ist der Anteil der verarbeiteten "
+                        "Frames, in denen ein Spieler-Track existiert, gemittelt "
+                        "über alle Spieler-Tracks. Das ist NICHT die "
+                        "Ground-Truth-basierte Track-Abdeckung des Auswahl-Gates "
+                        "(Story 8.2); zur Laufzeit gibt es keine Ground Truth."
+                    ),
+                    "heuristik_guete": dataclasses.asdict(vision_config.heuristik_guete),
+                },
+            )
+
+            phase("manifest")
             tracks.write_parquet(ordner / TRACKS_FILENAME)
 
             spieler_tracks = tracks.filter(pl.col("klasse") == KLASSE_SPIELER)["track_id"]
@@ -973,6 +1174,9 @@ def run_tracking(
                 "detektionen_gesamt": detektionen.height,
                 "spieler_tracks": int(spieler_tracks.n_unique()),
                 "ball_tracks": int(ball_tracks.n_unique()),
+                # Ball-Detektionen, deren projizierter Fusspunkt ausserhalb des
+                # Pitch-Polygons [-2, 107] x [-2, 70] m lag (Story 8.3, Task 2).
+                "ball_detektionen_verworfen_ausserhalb_pitch": ball_verworfen,
                 "detektionen_ohne_team": detektionen.filter(
                     (pl.col("klasse") == KLASSE_SPIELER) & pl.col("team").is_null()
                 ).height,
@@ -1035,7 +1239,10 @@ def run_tracking(
                         "zeilen": vision_config.tracking.kachelung.zeilen,
                         "ueberlappung_px": vision_config.tracking.kachelung.ueberlappung_px,
                     },
+                    "kalibrierung": dataclasses.asdict(vision_config.kalibrierung),
+                    "aggregation": dataclasses.asdict(vision_config.aggregation),
                 },
+                "heuristik_guete": dataclasses.asdict(vision_config.heuristik_guete),
                 "qualitaets_schwellen": {
                     "reprojektionsfehler_max_meter": (
                         vision_config.qualitaet.reprojektionsfehler_max_meter
@@ -1054,17 +1261,37 @@ def run_tracking(
                         verzeichnis, f"{TRACKS_DIRNAME}/{TRACKS_FILENAME}", tracks.height
                     ),
                     _artefakt(verzeichnis, f"{TRACKS_DIRNAME}/{LAUF_FILENAME}"),
+                    _artefakt(
+                        verzeichnis, f"{CALIBRATION_DIRNAME}/{KALIBRIERUNG_FILENAME}"
+                    ),
+                    _artefakt(
+                        verzeichnis, f"{CALIBRATION_DIRNAME}/{KAMERABEWEGUNG_FILENAME}"
+                    ),
+                    _artefakt(
+                        verzeichnis,
+                        f"{CALIBRATION_DIRNAME}/{POSITIONEN_FILENAME}",
+                        positionen.height,
+                    ),
+                    _artefakt(
+                        verzeichnis,
+                        f"{METRICS_DIRNAME}/{TRACK_KENNZAHLEN_FILENAME}",
+                        track_kz.height,
+                    ),
+                    _artefakt(
+                        verzeichnis, f"{METRICS_DIRNAME}/{TEAM_KENNZAHLEN_FILENAME}"
+                    ),
+                    _artefakt(verzeichnis, f"{QUALITY_DIRNAME}/{GUETE_FILENAME}"),
                 ],
             }
             _schreibe_json(verzeichnis / MANIFEST_FILENAME, manifest)
     except PipelineLockError as exc:
-        # Kein _leere_tracks: die Dateien unter tracks/ gehoeren dem Job,
+        # Kein _leere_artefakte: die Dateien unter tracks/ gehoeren dem Job,
         # der den Lock haelt.
         runner.finish_failed(str(exc))
         print(str(exc), file=sys.stderr)
         return 1
     except JobCancelled as exc:
-        _leere_tracks(verzeichnis)
+        _leere_artefakte(verzeichnis)
         message = (
             f"{exc} Die Zwischenstände unter tracks/ wurden verworfen; "
             "das Video und der Eignungs-Befund bleiben erhalten, der "
@@ -1074,17 +1301,18 @@ def run_tracking(
         log.info("Tracking-Job %s abgebrochen: %s", job_id, message)
         print(message)
         return 1
-    except (ModellFehlt, VideoUnlesbar, KeineDetektionen) as exc:
+    except (ModellFehlt, VideoUnlesbar, KeineDetektionen, KalibrierungFehlt) as exc:
         # Auch failed raeumt die Teil-Artefakte (E-10): ein Fehlschlag nach
-        # geschriebenen Parquets (z. B. Lizenz-Gate in der Manifest-Phase)
-        # laesst sonst vollstaendig aussehende tracks/-Dateien liegen.
-        _leere_tracks(verzeichnis)
+        # geschriebenen Parquets (z. B. Lizenz-Gate in der Manifest-Phase oder
+        # eine Kalibrierung, die das Feld nicht findet) laesst sonst
+        # vollstaendig aussehende Ergebnis-Dateien liegen.
+        _leere_artefakte(verzeichnis)
         runner.finish_failed(str(exc))
         log.error("Tracking-Job %s: %s", job_id, exc)
         print(str(exc), file=sys.stderr)
         return 1
     except (JobStatusError, VisionConfigError, LizenzError, OSError, cv2.error) as exc:
-        _leere_tracks(verzeichnis)
+        _leere_artefakte(verzeichnis)
         message = f"Tracking-Lauf fehlgeschlagen: {exc}"
         runner.finish_failed(message)
         log.error("Tracking-Job %s: %s", job_id, message)
@@ -1093,7 +1321,7 @@ def run_tracking(
     except Exception as exc:  # noqa: BLE001 - der Job-Endzustand ist der Kern
         # des Kontrakts (AD-6): auch ein unerwarteter Fehler darf nie ein
         # eingefrorenes running/queued in status.json hinterlassen.
-        _leere_tracks(verzeichnis)
+        _leere_artefakte(verzeichnis)
         message = f"Tracking-Lauf unerwartet fehlgeschlagen ({type(exc).__name__}): {exc}"
         runner.finish_failed(message)
         log.exception("Tracking-Job %s: %s", job_id, message)

@@ -51,6 +51,14 @@ MODELS_DIRNAME = "models"
 LAUF_FILENAME = "lauf.json"
 DETEKTIONEN_FILENAME = "detektionen.parquet"
 TRACKS_FILENAME = "tracks.parquet"
+# Ergebnis-Artefakte aus Story 8.3, je Unterverzeichnis genau ein Name:
+# calibration/, metrics/ und quality/ (siehe SUBDIRS).
+KALIBRIERUNG_FILENAME = "kalibrierung.json"
+KAMERABEWEGUNG_FILENAME = "kamerabewegung.parquet"
+POSITIONEN_FILENAME = "positionen.parquet"
+TRACK_KENNZAHLEN_FILENAME = "track_kennzahlen.parquet"
+TEAM_KENNZAHLEN_FILENAME = "team_kennzahlen.json"
+GUETE_FILENAME = "guete.json"
 # Der Upload speichert nie unter dem hochgeladenen Namen (angreiferkontrolliert):
 # immer <STEM><Endung aus der Allowlist>, siehe Story 8.1 E-6.
 INPUT_STEM = "original"
@@ -153,6 +161,59 @@ class TrackingConfig:
 
 
 @dataclass(frozen=True)
+class KalibrierungConfig:
+    """Parameter der Feldkalibrierung und der Drift-Messung (Story 8.3A)."""
+
+    stichproben_frames: int
+    min_linien_je_frame: int
+    ransac_toleranz_px: float
+    # Stueckweise Homographie ist der Normalfall, nicht der Sonderfall: das
+    # Referenzmaterial ist ein gestitchtes Panorama. segmente: 1 ist der
+    # globale Fall ueber denselben Codepfad.
+    segmente: int
+    segment_ueberlappung_anteil: float
+    min_korrespondenzen: int
+    min_korrespondenzen_je_segment: int
+    kompensation_intervall_frames: int
+    kompensation_max_punkte: int
+    drift_toleranz_px: float
+
+
+@dataclass(frozen=True)
+class AggregationConfig:
+    """Schwellen der Kennzahlen-Aggregation (Story 8.3B), alle in Meter und Sekunden."""
+
+    glaettung_fenster_frames: int
+    max_geschwindigkeit_m_s: float
+    sprint_min_geschwindigkeit_m_s: float
+    sprint_min_dauer_s: float
+    ballbesitz_max_abstand_m: float
+    pass_min_distanz_m: float
+    pass_max_dauer_s: float
+    schuss_min_geschwindigkeit_m_s: float
+    schuss_max_dauer_s: float
+    tor_halbbreite_m: float
+    heuristik_toleranz_s: float
+
+
+@dataclass(frozen=True)
+class HeuristikGueteConfig:
+    """Gemessene Guete der Pass- und Schuss-Heuristik aus dem 8.3B-Gate.
+
+    Jedes Messfeld darf ``None`` sein: das heisst "noch nicht gemessen" und
+    nie 0 (AR-11). Der Loader verlangt den Schluessel, nicht den Wert.
+    """
+
+    pass_praezision: float | int | None
+    pass_recall: float | int | None
+    pass_stichprobe: float | int | None
+    schuss_praezision: float | int | None
+    schuss_recall: float | int | None
+    schuss_stichprobe: float | int | None
+    quelle: str | None
+
+
+@dataclass(frozen=True)
 class VisionConfig:
     """vision-Sektion aus configs/domain.yaml (AR-13, genau eine Quelle)."""
 
@@ -168,6 +229,9 @@ class VisionConfig:
     auswahl_gate: AuswahlGateConfig
     qualitaet: QualitaetConfig
     tracking: TrackingConfig
+    kalibrierung: KalibrierungConfig
+    aggregation: AggregationConfig
+    heuristik_guete: HeuristikGueteConfig
 
     @property
     def max_groesse_bytes(self) -> int:
@@ -216,6 +280,27 @@ def _text(section: dict, key: str, parent: str) -> str:
             f"configs/domain.yaml: {parent}.{key} muss ein nicht-leerer Text sein."
         )
     return value.strip()
+
+
+def _mess_wert(section: dict, key: str, parent: str) -> float | int | None:
+    """Ergebnis einer Messung: der Schluessel ist Pflicht, ``null`` ist gueltig.
+
+    ``null`` heisst "noch nicht gemessen" (AR-11) und nie 0. Ein fehlender
+    Schluessel bleibt ein Fehler, sonst verschwaende ein Messfeld still.
+    """
+    if key not in section:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.{key} fehlt. Der Schluessel muss "
+            "existieren, sein Wert darf null sein (noch nicht gemessen)."
+        )
+    value = section[key]
+    if value is None:
+        return None
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.{key} muss eine Zahl >= 0 oder null sein."
+        )
+    return value
 
 
 def _load_auswahl_gate(vision: dict) -> AuswahlGateConfig:
@@ -308,6 +393,104 @@ def _load_tracking(vision: dict) -> TrackingConfig:
     )
 
 
+def _load_kalibrierung(vision: dict) -> KalibrierungConfig:
+    parent = "vision.kalibrierung"
+    kalibrierung = _section(vision, "kalibrierung", parent)
+    # _zahl verlangt echt groesser als minimum, 0.0 ist hier aber gueltig
+    # (keine Ueberlappung): deshalb der Bereichs-Check statt einer Untergrenze.
+    ueberlappung = _zahl(kalibrierung, "segment_ueberlappung_anteil", parent, minimum=-1.0)
+    if not 0.0 <= ueberlappung < 0.5:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.segment_ueberlappung_anteil muss in "
+            "[0.0, 0.5) liegen; ab 0.5 verschlucken benachbarte Segmente einander "
+            "und die Mischung waere nicht mehr eindeutig."
+        )
+    min_korrespondenzen = _ganzzahl(kalibrierung, "min_korrespondenzen", parent)
+    je_segment = _ganzzahl(kalibrierung, "min_korrespondenzen_je_segment", parent)
+    if je_segment > min_korrespondenzen:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.min_korrespondenzen_je_segment "
+            f"({je_segment}) darf min_korrespondenzen ({min_korrespondenzen}) nicht "
+            "ueberschreiten, sonst faende ein Lauf, der die globale Schwelle haelt, "
+            "nie ein gueltiges Segment."
+        )
+    return KalibrierungConfig(
+        stichproben_frames=_ganzzahl(kalibrierung, "stichproben_frames", parent),
+        min_linien_je_frame=_ganzzahl(kalibrierung, "min_linien_je_frame", parent),
+        ransac_toleranz_px=_zahl(kalibrierung, "ransac_toleranz_px", parent),
+        segmente=_ganzzahl(kalibrierung, "segmente", parent),
+        segment_ueberlappung_anteil=ueberlappung,
+        min_korrespondenzen=min_korrespondenzen,
+        min_korrespondenzen_je_segment=je_segment,
+        kompensation_intervall_frames=_ganzzahl(
+            kalibrierung, "kompensation_intervall_frames", parent
+        ),
+        kompensation_max_punkte=_ganzzahl(kalibrierung, "kompensation_max_punkte", parent),
+        drift_toleranz_px=_zahl(kalibrierung, "drift_toleranz_px", parent),
+    )
+
+
+def _load_aggregation(vision: dict) -> AggregationConfig:
+    parent = "vision.aggregation"
+    aggregation = _section(vision, "aggregation", parent)
+    fenster = _ganzzahl(aggregation, "glaettung_fenster_frames", parent)
+    if fenster % 2 == 0:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.glaettung_fenster_frames ({fenster}) "
+            "muss ungerade sein, sonst liegt das gleitende Fenster nicht "
+            "symmetrisch um den Frame und die Positionen verschieben sich."
+        )
+    max_geschwindigkeit = _zahl(aggregation, "max_geschwindigkeit_m_s", parent)
+    sprint = _zahl(aggregation, "sprint_min_geschwindigkeit_m_s", parent)
+    if sprint >= max_geschwindigkeit:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.sprint_min_geschwindigkeit_m_s "
+            f"({sprint:g}) muss unter max_geschwindigkeit_m_s "
+            f"({max_geschwindigkeit:g}) liegen, sonst verwirft der Deckel genau "
+            "die Schritte, die als Sprint zaehlen sollen."
+        )
+    return AggregationConfig(
+        glaettung_fenster_frames=fenster,
+        max_geschwindigkeit_m_s=max_geschwindigkeit,
+        sprint_min_geschwindigkeit_m_s=sprint,
+        sprint_min_dauer_s=_zahl(aggregation, "sprint_min_dauer_s", parent),
+        ballbesitz_max_abstand_m=_zahl(aggregation, "ballbesitz_max_abstand_m", parent),
+        pass_min_distanz_m=_zahl(aggregation, "pass_min_distanz_m", parent),
+        pass_max_dauer_s=_zahl(aggregation, "pass_max_dauer_s", parent),
+        schuss_min_geschwindigkeit_m_s=_zahl(
+            aggregation, "schuss_min_geschwindigkeit_m_s", parent
+        ),
+        schuss_max_dauer_s=_zahl(aggregation, "schuss_max_dauer_s", parent),
+        tor_halbbreite_m=_zahl(aggregation, "tor_halbbreite_m", parent),
+        heuristik_toleranz_s=_zahl(aggregation, "heuristik_toleranz_s", parent),
+    )
+
+
+def _load_heuristik_guete(vision: dict) -> HeuristikGueteConfig:
+    parent = "vision.heuristik_guete"
+    guete = _section(vision, "heuristik_guete", parent)
+    if "quelle" not in guete:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.quelle fehlt. Der Schluessel muss "
+            "existieren, sein Wert darf null sein (noch nicht gemessen)."
+        )
+    quelle = guete["quelle"]
+    if quelle is not None and (not isinstance(quelle, str) or not quelle.strip()):
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.quelle muss der Pfad des Berichts "
+            "sein, der die Werte belegt, oder null."
+        )
+    return HeuristikGueteConfig(
+        pass_praezision=_mess_wert(guete, "pass_praezision", parent),
+        pass_recall=_mess_wert(guete, "pass_recall", parent),
+        pass_stichprobe=_mess_wert(guete, "pass_stichprobe", parent),
+        schuss_praezision=_mess_wert(guete, "schuss_praezision", parent),
+        schuss_recall=_mess_wert(guete, "schuss_recall", parent),
+        schuss_stichprobe=_mess_wert(guete, "schuss_stichprobe", parent),
+        quelle=quelle.strip() if isinstance(quelle, str) else None,
+    )
+
+
 def load_vision_config() -> VisionConfig:
     """Laedt die vision-Sektion; jeder fehlende Wert ist ein harter Fehler.
 
@@ -369,6 +552,9 @@ def load_vision_config() -> VisionConfig:
         auswahl_gate=_load_auswahl_gate(vision),
         qualitaet=_load_qualitaet(vision),
         tracking=_load_tracking(vision),
+        kalibrierung=_load_kalibrierung(vision),
+        aggregation=_load_aggregation(vision),
+        heuristik_guete=_load_heuristik_guete(vision),
     )
 
 

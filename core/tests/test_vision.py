@@ -46,6 +46,37 @@ vision:
     track_abdeckung_min: 0.85
     pass_praezision_min: 0.70
     schuss_praezision_min: 0.60
+  kalibrierung:
+    stichproben_frames: 24
+    min_linien_je_frame: 6
+    ransac_toleranz_px: 8.0
+    segmente: 3
+    segment_ueberlappung_anteil: 0.15
+    min_korrespondenzen: 8
+    min_korrespondenzen_je_segment: 6
+    kompensation_intervall_frames: 25
+    kompensation_max_punkte: 400
+    drift_toleranz_px: 2.0
+  aggregation:
+    glaettung_fenster_frames: 5
+    max_geschwindigkeit_m_s: 12.0
+    sprint_min_geschwindigkeit_m_s: 5.5
+    sprint_min_dauer_s: 1.0
+    ballbesitz_max_abstand_m: 3.0
+    pass_min_distanz_m: 5.0
+    pass_max_dauer_s: 4.0
+    schuss_min_geschwindigkeit_m_s: 12.0
+    schuss_max_dauer_s: 2.5
+    tor_halbbreite_m: 3.66
+    heuristik_toleranz_s: 2.0
+  heuristik_guete:
+    pass_praezision: null
+    pass_recall: null
+    pass_stichprobe: null
+    schuss_praezision: null
+    schuss_recall: null
+    schuss_stichprobe: null
+    quelle: null
   upload:
     formate: [mp4, mov]
     max_groesse_gb: 8
@@ -147,7 +178,10 @@ def _geaendertes_domain(tmp_path, monkeypatch, aendere) -> None:
     _write_domain(tmp_path, monkeypatch, yaml.safe_dump(data))
 
 
-@pytest.mark.parametrize("sektion", ["auswahl_gate", "tracking", "qualitaet"])
+@pytest.mark.parametrize(
+    "sektion",
+    ["auswahl_gate", "tracking", "qualitaet", "kalibrierung", "aggregation", "heuristik_guete"],
+)
 def test_load_vision_config_requires_new_sections(tmp_path, monkeypatch, sektion):
     """Fehlende Sektion ist ein harter Fehler mit deutscher Meldung, kein Default."""
     _geaendertes_domain(tmp_path, monkeypatch, lambda v: v.pop(sektion))
@@ -277,3 +311,154 @@ def test_load_vision_config_rejects_missing_kachelung(tmp_path, monkeypatch):
     _geaendertes_domain(tmp_path, monkeypatch, lambda v: v["tracking"].pop("kachelung"))
     with pytest.raises(vision.VisionConfigError, match="kachelung"):
         vision.load_vision_config()
+
+
+_KALIBRIERUNG_SCHLUESSEL = (
+    "stichproben_frames",
+    "min_linien_je_frame",
+    "ransac_toleranz_px",
+    "segmente",
+    "segment_ueberlappung_anteil",
+    "min_korrespondenzen",
+    "min_korrespondenzen_je_segment",
+    "kompensation_intervall_frames",
+    "kompensation_max_punkte",
+    "drift_toleranz_px",
+)
+_AGGREGATION_SCHLUESSEL = (
+    "glaettung_fenster_frames",
+    "max_geschwindigkeit_m_s",
+    "sprint_min_geschwindigkeit_m_s",
+    "sprint_min_dauer_s",
+    "ballbesitz_max_abstand_m",
+    "pass_min_distanz_m",
+    "pass_max_dauer_s",
+    "schuss_min_geschwindigkeit_m_s",
+    "schuss_max_dauer_s",
+    "tor_halbbreite_m",
+    "heuristik_toleranz_s",
+)
+_HEURISTIK_GUETE_SCHLUESSEL = (
+    "pass_praezision",
+    "pass_recall",
+    "pass_stichprobe",
+    "schuss_praezision",
+    "schuss_recall",
+    "schuss_stichprobe",
+    "quelle",
+)
+
+
+def test_load_vision_config_reads_kalibrierung_aggregation_und_guete(tmp_path, monkeypatch):
+    """Story 8.3: die drei neuen Sektionen haengen als eigene Dataclasses am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    config = vision.load_vision_config()
+    assert config.kalibrierung.stichproben_frames == 24
+    assert config.kalibrierung.segmente == 3
+    assert config.kalibrierung.segment_ueberlappung_anteil == 0.15
+    assert config.kalibrierung.min_korrespondenzen == 8
+    assert config.kalibrierung.drift_toleranz_px == 2.0
+    assert config.aggregation.glaettung_fenster_frames == 5
+    assert config.aggregation.sprint_min_geschwindigkeit_m_s == 5.5
+    assert config.aggregation.tor_halbbreite_m == 3.66
+    assert config.aggregation.heuristik_toleranz_s == 2.0
+    # null heisst "noch nicht gemessen" und ist gueltig (AR-11), nie 0.
+    assert config.heuristik_guete.pass_praezision is None
+    assert config.heuristik_guete.schuss_stichprobe is None
+    assert config.heuristik_guete.quelle is None
+
+
+@pytest.mark.parametrize(
+    "sektion,schluessel",
+    [("kalibrierung", k) for k in _KALIBRIERUNG_SCHLUESSEL]
+    + [("aggregation", k) for k in _AGGREGATION_SCHLUESSEL]
+    + [("heuristik_guete", k) for k in _HEURISTIK_GUETE_SCHLUESSEL],
+)
+def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sektion, schluessel):
+    """Jeder fehlende Schluessel ist ein harter Fehler, der Sektion und Schluessel nennt."""
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v[sektion].pop(schluessel))
+    with pytest.raises(vision.VisionConfigError, match=f"{sektion}.{schluessel}"):
+        vision.load_vision_config()
+
+
+@pytest.mark.parametrize(
+    "aendere,treffer",
+    [
+        (lambda v: v["kalibrierung"].update(segmente=0), "segmente"),
+        (
+            lambda v: v["kalibrierung"].update(segment_ueberlappung_anteil=0.5),
+            "segment_ueberlappung_anteil",
+        ),
+        (
+            lambda v: v["kalibrierung"].update(segment_ueberlappung_anteil=-0.1),
+            "segment_ueberlappung_anteil",
+        ),
+        (
+            lambda v: v["kalibrierung"].update(min_korrespondenzen_je_segment=9),
+            "min_korrespondenzen_je_segment",
+        ),
+        (
+            lambda v: v["aggregation"].update(sprint_min_geschwindigkeit_m_s=12.0),
+            "sprint_min_geschwindigkeit_m_s",
+        ),
+        (
+            lambda v: v["aggregation"].update(glaettung_fenster_frames=4),
+            "glaettung_fenster_frames",
+        ),
+    ],
+)
+def test_load_vision_config_rejects_violated_8_3_guards(tmp_path, monkeypatch, aendere, treffer):
+    """Die semantischen Guards fangen Werte ab, die einzeln plausibel aussehen."""
+    _geaendertes_domain(tmp_path, monkeypatch, aendere)
+    with pytest.raises(vision.VisionConfigError, match=treffer):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_reads_gemessene_heuristik_guete(tmp_path, monkeypatch):
+    """Nach dem 8.3B-Gate stehen echte Werte da; Stichproben bleiben Ganzzahlen."""
+
+    def messe(v):
+        v["heuristik_guete"].update(
+            pass_praezision=0.72,
+            pass_stichprobe=188,
+            quelle="studie/implementation-artifacts/heuristik-gate-cv.md",
+        )
+
+    _geaendertes_domain(tmp_path, monkeypatch, messe)
+    guete = vision.load_vision_config().heuristik_guete
+    assert guete.pass_praezision == 0.72
+    assert guete.pass_stichprobe == 188
+    assert guete.quelle.endswith("heuristik-gate-cv.md")
+
+
+def test_load_vision_config_rejects_negative_heuristik_guete(tmp_path, monkeypatch):
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v["heuristik_guete"].update(pass_recall=-1))
+    with pytest.raises(vision.VisionConfigError, match="pass_recall"):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_kalibrierung():
+    """Die versionierte configs/domain.yaml traegt die Kalibrierungs-Parameter (Spec 8.3)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    assert set(data["vision"]["kalibrierung"]) == set(_KALIBRIERUNG_SCHLUESSEL)
+
+
+def test_repo_domain_yaml_carries_vision_aggregation():
+    """Die versionierte configs/domain.yaml traegt die Aggregations-Schwellen (Spec 8.3)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    assert set(data["vision"]["aggregation"]) == set(_AGGREGATION_SCHLUESSEL)
+
+
+def test_repo_domain_yaml_carries_vision_heuristik_guete():
+    """Die Messfelder duerfen null sein, aber keines darf verschwinden (AR-11)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    assert set(data["vision"]["heuristik_guete"]) == set(_HEURISTIK_GUETE_SCHLUESSEL)

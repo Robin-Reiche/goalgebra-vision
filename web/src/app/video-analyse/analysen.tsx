@@ -75,6 +75,9 @@ const PHASE_LABELS: Record<string, string> = {
   "team-zuordnung": "Team-Zuordnung",
   "spieler-tracking": "Spieler-Tracking",
   "ball-tracking": "Ball-Tracking",
+  feldkalibrierung: "Feldkalibrierung",
+  kamerakompensation: "Kamerabewegungs-Kompensation",
+  kennzahlen: "Kennzahlen",
   manifest: "Manifest",
   abgeschlossen: "abgeschlossen",
 };

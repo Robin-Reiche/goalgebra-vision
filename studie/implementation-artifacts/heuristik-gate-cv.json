@@ -1,0 +1,37 @@
+{
+  "erzeugt_utc": "2026-07-23T19:55:51.201314+00:00",
+  "video": "downloaded_files/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+  "ground_truth": "downloaded_files/soccertrack_v2/excerpt_20m00s_18min/117092_bas_excerpt.json",
+  "minuten": 10.0,
+  "toleranz_s": 2.0,
+  "muss_schwellen": {
+    "pass_praezision_min": 0.7,
+    "schuss_praezision_min": 0.6
+  },
+  "bilanz": {
+    "frames_verarbeitet": 15000,
+    "fps": 25.0,
+    "reprojektionsfehler_meter": 0.8155541781127362,
+    "positionen": 175128,
+    "erkannt_paesse": 3,
+    "erkannt_schuesse": 0
+  },
+  "ereignisse": {
+    "pass": {
+      "richtig_positiv": 3,
+      "erkannt_gesamt": 3,
+      "wahr_gesamt": 100,
+      "praezision": 1.0,
+      "recall": 0.03,
+      "toleranz_s": 2.0
+    },
+    "schuss": {
+      "richtig_positiv": 0,
+      "erkannt_gesamt": 0,
+      "wahr_gesamt": 8,
+      "praezision": null,
+      "recall": 0.0,
+      "toleranz_s": 2.0
+    }
+  }
+}

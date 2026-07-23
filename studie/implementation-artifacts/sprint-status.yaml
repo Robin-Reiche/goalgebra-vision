@@ -47,7 +47,7 @@ generated: 2026-07-11
 # b bestanden, gewaehlt b. Drei Deferred-Eintraege. Gates core 157, pipeline 573, api 223.
 # Story 8.2 auf review, Epic 8 entblockt fuer 8.3. Beleg:
 # planning-artifacts/sprint-change-proposal-2026-07-22.md
-last_updated: 2026-07-23
+last_updated: 2026-07-23  # 8.3 dev-auto: drei Phasen plus 8.3B-Gate, auf review
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
@@ -118,7 +118,7 @@ development_status:
   epic-8: in-progress
   8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: done
   8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: review
-  8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: backlog
+  8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: review
   8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: backlog
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: backlog
   epic-8-retrospective: optional

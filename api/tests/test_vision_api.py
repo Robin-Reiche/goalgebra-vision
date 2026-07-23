@@ -785,11 +785,25 @@ def _starte_lauf(analyse_id, **koerper):
     return client.post(f"/api/vision/analyses/{analyse_id}/tracking", json=koerper or {})
 
 
-def _schreibe_ergebnis(data_dir, analyse_id, *, manifest=True, tracks=True):
+# Pflicht-Artefakte eines abgeschlossenen Voll-Laufs (Story 8.2 tracks/,
+# Story 8.3 der Rest): (schluessel, unterordner, dateiname, inhalt-bytes).
+_ERGEBNIS_ARTEFAKTE = (
+    ("tracks", vision.TRACKS_DIRNAME, vision.TRACKS_FILENAME, b"PAR1"),
+    ("positionen", vision.CALIBRATION_DIRNAME, vision.POSITIONEN_FILENAME, b"PAR1"),
+    ("track_kennzahlen", vision.METRICS_DIRNAME, vision.TRACK_KENNZAHLEN_FILENAME, b"PAR1"),
+    ("team_kennzahlen", vision.METRICS_DIRNAME, vision.TEAM_KENNZAHLEN_FILENAME, b"{}\n"),
+    ("guete", vision.QUALITY_DIRNAME, vision.GUETE_FILENAME, b"{}\n"),
+)
+
+
+def _schreibe_ergebnis(data_dir, analyse_id, *, manifest=True, ohne=()):
+    """Legt alle Pflicht-Artefakte eines Voll-Laufs an; ``ohne`` laesst welche weg."""
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
-    (verzeichnis / vision.TRACKS_DIRNAME).mkdir(parents=True, exist_ok=True)
-    if tracks:
-        (verzeichnis / vision.TRACKS_DIRNAME / vision.TRACKS_FILENAME).write_bytes(b"PAR1")
+    for schluessel, unterordner, datei, inhalt in _ERGEBNIS_ARTEFAKTE:
+        ordner = verzeichnis / unterordner
+        ordner.mkdir(parents=True, exist_ok=True)
+        if schluessel not in ohne:
+            (ordner / datei).write_bytes(inhalt)
     if manifest:
         (verzeichnis / vision.MANIFEST_FILENAME).write_text(
             json.dumps({"schema_version": 1, "analyse_id": analyse_id}), encoding="utf-8"
@@ -1023,6 +1037,79 @@ def test_succeeded_mit_leerem_manifest_ist_fehlgeschlagen(
     zeile = client.get("/api/vision/analyses").json()["data"]["analysen"][0]
     assert zeile["zustand"] == "tracking_fehlgeschlagen"
     assert "Manifest" in zeile["grund"]
+
+
+@pytest.mark.parametrize(
+    "fehlend, stichwort",
+    [
+        ("positionen", "Positionsdaten"),
+        ("track_kennzahlen", "Track-Kennzahlen"),
+        ("team_kennzahlen", "Team-Kennzahlen"),
+        ("guete", "Qualitaets-Kennzeichnung"),
+    ],
+)
+def test_succeeded_ohne_kennzahlen_artefakt_ist_fehlgeschlagen(
+    isolated_data_dir, kein_ffprobe_bedarf, fehlend, stichwort
+):
+    """Story 8.3: der Voll-Lauf endet erst nach Kalibrierung und Kennzahlen.
+    Fehlt eines der Pflicht-Artefakte, ist der Lauf fehlgeschlagen mit
+    deutschem Grund, nie ein 500 (AR-7)."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(isolated_data_dir, job_id, "cv-tracking", state="succeeded")
+    _schreibe_ergebnis(isolated_data_dir, analyse_id, ohne={fehlend})
+    antwort = client.get("/api/vision/analyses")
+    assert antwort.status_code == 200
+    zeile = antwort.json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_fehlgeschlagen"
+    assert stichwort in zeile["grund"]
+
+
+def test_vollstaendige_kennzahlen_artefakte_gelten_als_fertig(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Alle sechs Pflicht-Artefakte plus gefuelltes Manifest: tracking_fertig."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _starte_lauf(analyse_id, kandidat="a")
+    job_id = _zeile(isolated_data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(isolated_data_dir, job_id, "cv-tracking", state="succeeded")
+    _schreibe_ergebnis(isolated_data_dir, analyse_id)
+    zeile = client.get("/api/vision/analyses").json()["data"]["analysen"][0]
+    assert zeile["zustand"] == "tracking_fertig"
+
+
+def test_neu_lauf_stasht_und_stellt_alle_ergebnis_ordner_zurueck(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Ein 409 beim Neustart stellt tracks/, calibration/, metrics/ UND
+    quality/ des Vorlaufs unveraendert zurueck (Story 8.3)."""
+    analyse_id = _bestandene_analyse(isolated_data_dir)
+    _bis_fertig(isolated_data_dir, analyse_id)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    # Marker-Inhalte je Ergebnis-Ordner, um das echte Zurueckstellen zu belegen.
+    marker = {
+        vision.CALIBRATION_DIRNAME + "/" + vision.POSITIONEN_FILENAME: b"POSI",
+        vision.METRICS_DIRNAME + "/" + vision.TRACK_KENNZAHLEN_FILENAME: b"TRKZ",
+        vision.QUALITY_DIRNAME + "/" + vision.GUETE_FILENAME: b"{\"x\":1}\n",
+    }
+    for rel, inhalt in marker.items():
+        (verzeichnis / rel).write_bytes(inhalt)
+    antworten = iter([None])  # erster Check frei, Re-Check belegt
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            core_jobs,
+            "probe_lock_owner",
+            lambda data_dir, domain="snapshot": next(antworten, "job:anderer"),
+        )
+        antwort = _starte_lauf(analyse_id, kandidat="b")
+
+    assert antwort.status_code == 409
+    for rel, inhalt in marker.items():
+        assert (verzeichnis / rel).read_bytes() == inhalt
+    assert not (verzeichnis / main._TRACKS_STASH_DIRNAME).exists()
+    assert _zeile(isolated_data_dir, analyse_id).zustand == "tracking_fertig"
 
 
 def test_abgebrochener_lauf_ist_abgebrochen_nicht_fehlgeschlagen(

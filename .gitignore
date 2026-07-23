@@ -28,3 +28,6 @@ downloaded_files/soccertrack_v2/
 /downloaded_files
 # Cruft aus dem C:-Platzdruck-Vorfall (weggeraeumte Symlinks), maschinen-lokal
 /archived_files
+.Umsetzungs-Lauf/runs/
+.Umsetzungs-Lauf/cache/
+.Umsetzungs-Lauf/policy.toml

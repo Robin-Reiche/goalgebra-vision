@@ -23,3 +23,8 @@ npm-debug.log*
 
 # Referenzvideo-Volldaten (SoccerTrack v2, ~10 GB), nur der Auszug wird spaeter versioniert
 downloaded_files/soccertrack_v2/
+# Lokaler Symlink auf das Material ausserhalb des Repos (C:\Users\robin\wbs_referenzmaterial),
+# maschinen-spezifisch, nie committen
+/downloaded_files
+# Cruft aus dem C:-Platzdruck-Vorfall (weggeraeumte Symlinks), maschinen-lokal
+/archived_files

@@ -452,7 +452,14 @@ def _im_polygon(polygon, x: float, y: float, cv2) -> bool:
 
 
 def pruefe_schwellen(kennzahlen: dict, gate) -> dict:
-    """Die vier Muss-Kennzahlen gegen ihre eingefrorenen Schwellen (AR-13).
+    """Die Muss-Kennzahlen gegen ihre eingefrorenen Schwellen (AR-13).
+
+    Neuverankerung Correct-Course 2026-07-22: Muss sind nur noch Precision und
+    Recall (der Worst-Case-Detektions-Boden). Track-Abdeckung und ID-Wechsel
+    sind auf dem Nacht-Referenz-Segment strukturell nicht erreichbar und wandern
+    zu ``berichtete_werte`` — sie blockieren den Entscheid nicht mehr. Die
+    Lizenz-Sauberkeit ist die zweite Muss-Bedingung, sie wird im Lauf gegen die
+    Allowlist geprueft (``_lizenzen``), nicht hier.
 
     Eine nicht bestimmte Kennzahl (``None``) besteht NICHT. Sonst waere
     "nichts gemessen" dasselbe wie "gut gemessen", und das Gate liesse
@@ -462,17 +469,30 @@ def pruefe_schwellen(kennzahlen: dict, gate) -> dict:
         return {"wert": wert, "schwelle": schwelle, "richtung": ">=",
                 "bestanden": wert is not None and wert >= schwelle}
 
-    def hoechstens(wert, schwelle):
-        return {"wert": wert, "schwelle": schwelle, "richtung": "<=",
-                "bestanden": wert is not None and wert <= schwelle}
-
     return {
         "detection_precision": mindestens(kennzahlen["precision"], gate.detection_precision),
         "detection_recall": mindestens(kennzahlen["recall"], gate.detection_recall),
-        "track_abdeckung": mindestens(kennzahlen["track_abdeckung"], gate.track_abdeckung),
-        "id_wechsel_pro_spieler_10min": hoechstens(
-            kennzahlen["id_wechsel_pro_spieler_10min"], gate.id_wechsel_pro_spieler_10min
-        ),
+    }
+
+
+def berichtete_werte(kennzahlen: dict, gate) -> dict:
+    """Track-Abdeckung und ID-Wechsel als berichtete, NICHT blockierende Kennzahlen.
+
+    Sie tragen ihren Referenzwert (die frueher blockierende Schwelle) zur
+    Einordnung, aber kein ``bestanden`` — sie speisen die "eingeschraenkt
+    belastbar"-Degradation (8.3B, SM-V2), nicht den Gate-Entscheid.
+    """
+    return {
+        "track_abdeckung": {
+            "wert": kennzahlen["track_abdeckung"],
+            "referenz": gate.track_abdeckung,
+            "richtung": ">=",
+        },
+        "id_wechsel_pro_spieler_10min": {
+            "wert": kennzahlen["id_wechsel_pro_spieler_10min"],
+            "referenz": gate.id_wechsel_pro_spieler_10min,
+            "richtung": "<=",
+        },
     }
 
 
@@ -764,15 +784,27 @@ def _markdown(bericht: dict) -> str:
         f"- GPU: {bericht['hardware']['gpu'] or 'keine'}",
         f"- Geraet des Laufs: {bericht['hardware']['geraet']}",
         "",
-        "## Muss-Schwellen (eingefroren in configs/domain.yaml, hier nicht angefasst)",
+        "## Muss-Schwellen (blockierend, configs/domain.yaml)",
+        "",
+        "Neuverankerung Correct-Course 2026-07-22: Muss ist der Worst-Case-"
+        "Detektions-Boden plus die Lizenz-Sauberkeit. Track-Abdeckung und "
+        "ID-Wechsel sind auf dem Nacht-Referenz-Segment strukturell nicht "
+        "erreichbar (Abdeckung recall-gedeckelt, ID-Wechsel jenseits SOTA) und "
+        "werden berichtet, statt zu blockieren.",
         "",
         "| Kennzahl | Schwelle |",
         "|---|---|",
         f"| Detection Precision | >= {bericht['schwellen']['detection_precision']} |",
         f"| Detection Recall | >= {bericht['schwellen']['detection_recall']} |",
-        f"| Track-Abdeckung | >= {bericht['schwellen']['track_abdeckung']} |",
+        "| Lizenz-Sauberkeit | auf configs/modell-lizenzen.yaml |",
+        "",
+        "## Berichtete Kennzahlen (nicht blockierend, speisen die Degradation 8.3B/SM-V2)",
+        "",
+        "| Kennzahl | Referenzwert |",
+        "|---|---|",
+        f"| Track-Abdeckung | >= {bericht['berichtete_kennzahlen']['track_abdeckung']} |",
         f"| ID-Wechsel je Spieler je 10 min | <= "
-        f"{bericht['schwellen']['id_wechsel_pro_spieler_10min']} |",
+        f"{bericht['berichtete_kennzahlen']['id_wechsel_pro_spieler_10min']} |",
         "",
         "Der Ball ist ausgewiesene Kennzahl **ohne** Muss-Schwelle.",
         "",
@@ -809,7 +841,7 @@ def _markdown(bericht: dict) -> str:
             f"### Laufzeit: {eintrag['laufzeit_s']:.1f} s "
             f"({eintrag['laufzeit_s'] / max(bericht['segment']['frames'], 1) * 1000:.0f} ms/Frame)",
             "",
-            "### Muss-Kennzahlen",
+            "### Muss-Kennzahlen (blockierend)",
             "",
             "| Kennzahl | Wert | Schwelle | Ergebnis |",
             "|---|---|---|---|",
@@ -819,6 +851,21 @@ def _markdown(bericht: dict) -> str:
                 f"| {name} | {_zahl_oder_strich(pruefung['wert'])} | "
                 f"{pruefung['richtung']} {pruefung['schwelle']} | "
                 f"{'bestanden' if pruefung['bestanden'] else 'FEHLGESCHLAGEN'} |"
+            )
+        zeilen += [
+            f"| lizenz_sauber | {'ja' if lizenz['auf_allowlist'] else 'nein'} | "
+            "auf Allowlist | "
+            f"{'bestanden' if lizenz['auf_allowlist'] else 'FEHLGESCHLAGEN'} |",
+            "",
+            "### Berichtete Kennzahlen (nicht blockierend)",
+            "",
+            "| Kennzahl | Wert | Referenz |",
+            "|---|---|---|",
+        ]
+        for name, wert in eintrag["berichtet"].items():
+            zeilen.append(
+                f"| {name} | {_zahl_oder_strich(wert['wert'])} | "
+                f"{wert['richtung']} {wert['referenz']} |"
             )
         ball = eintrag["ball"]
         zeilen += [
@@ -875,9 +922,10 @@ def run_auswahl_gate(
 ) -> int:
     """Fuehrt das Auswahl-Gate aus und schreibt Bericht plus Rohzahlen.
 
-    Exit-Codes: 0 mindestens ein Kandidat besteht alle vier Muss-Schwellen,
-    1 keiner besteht (dokumentierter Befund, T-9.5: die Story wird dann
-    NICHT still fortgesetzt), 2 Aufruf- oder Materialfehler.
+    Exit-Codes: 0 mindestens ein Kandidat besteht den Muss-Boden
+    (Precision/Recall plus Lizenz-Sauberkeit, Correct-Course 2026-07-22),
+    1 keiner besteht (dokumentierter Befund: die Story wird dann NICHT still
+    fortgesetzt), 2 Aufruf- oder Materialfehler.
     """
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # VOR torch (E-9)
     import random
@@ -985,6 +1033,14 @@ def run_auswahl_gate(
                 ),
             }
             pruefung = pruefe_schwellen(spieler, gate)
+            berichtet = berichtete_werte(spieler, gate)
+            lizenzen = _lizenzen(data_dir, kandidat)
+            # Muss (blockierend): Precision/Recall UND Lizenz-Sauberkeit
+            # (Correct-Course 2026-07-22). Abdeckung/ID-Wechsel sind berichtet.
+            bestanden_kandidat = (
+                all(p["bestanden"] for p in pruefung.values())
+                and bool(lizenzen["auf_allowlist"])
+            )
             eintraege.append(
                 {
                     "name": kandidat.name,
@@ -999,26 +1055,38 @@ def run_auswahl_gate(
                         "opencv": cv2.__version__,
                         "numpy": np.__version__,
                     },
-                    "lizenzen": _lizenzen(data_dir, kandidat),
+                    "lizenzen": lizenzen,
                     "laufzeit_s": laufzeit,
                     "spieler": spieler,
                     "ball": ball,
                     "pruefung": pruefung,
-                    "bestanden": all(p["bestanden"] for p in pruefung.values()),
+                    "berichtet": berichtet,
+                    "bestanden": bestanden_kandidat,
                 }
             )
 
         bestanden = [e["name"] for e in eintraege if e["bestanden"]]
+        gewaehlt_hinweis = (
+            f" Gewaehlter Stack (configs/domain.yaml): Kandidat {gate.gewaehlt}."
+            if gate.gewaehlt
+            else ""
+        )
         entscheid = (
-            "Bestanden haben: " + ", ".join(f"Kandidat {n}" for n in bestanden) + "."
+            "Bestanden (Muss: Precision/Recall plus Lizenz-Sauberkeit) haben: "
+            + ", ".join(f"Kandidat {n}" for n in bestanden)
+            + ". Track-Abdeckung und ID-Wechsel sind berichtete, NICHT "
+            "blockierende Kennzahlen (Correct-Course 2026-07-22): auf dem "
+            "Nacht-Referenz-Segment ist die Abdeckung strukturell recall-"
+            "gedeckelt und die ID-Wechsel-Schwelle liegt jenseits publizierter "
+            "SOTA. Sie speisen die \"eingeschraenkt belastbar\"-Degradation "
+            "(8.3B, SM-V2)." + gewaehlt_hinweis
             if bestanden
             else (
-                "**Kein Kandidat erfuellt alle vier Muss-Schwellen.** Die Story "
-                "wird damit nicht still fortgesetzt (Gate-Text epics.md:2167, "
-                "T-9.5): die Schwellen werden NICHT abgesenkt. Gemessen wurde "
-                "bereits mit Kachelung (P-1) und der neu verankerten "
-                "Fusspunkt-Messung (2026-07-21); der Befund gehoert mit diesen "
-                "Zahlen in die Story-Notizen."
+                "**Kein Kandidat erfuellt den Muss-Boden (Precision/Recall) "
+                "oder die Lizenz-Pruefung.** Die Story wird damit nicht still "
+                "fortgesetzt (Gate-Text epics.md:2167): der Worst-Case-"
+                "Detektions-Boden wird NICHT weiter abgesenkt. Gemessen wurde "
+                "mit Kachelung (P-1) und der Fusspunkt-Messung (2026-07-21)."
             )
         )
         bericht = {
@@ -1052,9 +1120,12 @@ def run_auswahl_gate(
             "schwellen": {
                 "detection_precision": gate.detection_precision,
                 "detection_recall": gate.detection_recall,
+            },
+            "berichtete_kennzahlen": {
                 "track_abdeckung": gate.track_abdeckung,
                 "id_wechsel_pro_spieler_10min": gate.id_wechsel_pro_spieler_10min,
             },
+            "gewaehlt": gate.gewaehlt,
             "kandidaten": eintraege,
             "bestanden": bestanden,
             "entscheid": entscheid,

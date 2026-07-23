@@ -73,9 +73,10 @@ def _pred_viele_falsch_positive(gt):
 
 
 def _pred_verpasst(gt):
-    """Drei der zehn Spieler werden nie erkannt: Recall faellt."""
+    """Fuenf der zehn Spieler werden nie erkannt: Recall 0,5, unter dem
+    Worst-Case-Boden 0,55 (Correct-Course 2026-07-22)."""
     pred = _pred_perfekt(gt)
-    stumm = {f"p_gt{i}" for i in range(3)}
+    stumm = {f"p_gt{i}" for i in range(5)}
     return {
         frame: [e for e in eintraege if e["track_id"] not in stumm]
         for frame, eintraege in pred.items()
@@ -120,13 +121,20 @@ def _kennzahlen(pred, gt, klasse=None):
     }
 
 
-def test_guter_kandidat_besteht_alle_vier_schwellen():
+def test_guter_kandidat_besteht_den_muss_boden():
+    """Muss = Precision/Recall (Correct-Course 2026-07-22). Ein perfekter
+    Kandidat besteht beide, und die berichteten Kennzahlen tragen ihre Werte."""
     gt = _gt()
-    pruefung = gate.pruefe_schwellen(_kennzahlen(_pred_perfekt(gt), gt), GATE)
+    kennzahlen = _kennzahlen(_pred_perfekt(gt), gt)
+    pruefung = gate.pruefe_schwellen(kennzahlen, GATE)
+    assert set(pruefung) == {"detection_precision", "detection_recall"}
     assert all(p["bestanden"] for p in pruefung.values()), pruefung
     assert pruefung["detection_precision"]["wert"] == 1.0
-    assert pruefung["track_abdeckung"]["wert"] == 1.0
-    assert pruefung["id_wechsel_pro_spieler_10min"]["wert"] == 0.0
+    berichtet = gate.berichtete_werte(kennzahlen, GATE)
+    assert berichtet["track_abdeckung"]["wert"] == 1.0
+    assert berichtet["id_wechsel_pro_spieler_10min"]["wert"] == 0.0
+    # Berichtete Kennzahlen tragen kein bestanden — sie blockieren nicht.
+    assert "bestanden" not in berichtet["track_abdeckung"]
 
 
 @pytest.mark.parametrize(
@@ -134,25 +142,32 @@ def test_guter_kandidat_besteht_alle_vier_schwellen():
     [
         (_pred_viele_falsch_positive, "detection_precision"),
         (_pred_verpasst, "detection_recall"),
-        (_pred_flatternde_ids, "track_abdeckung"),
-        (_pred_wenige_id_wechsel, "id_wechsel_pro_spieler_10min"),
     ],
 )
 def test_jede_muss_kennzahl_wird_rot(bauer, kennzahl):
-    """Keine der vier Schwellen kann per Konstruktion nur bestehen."""
+    """Keine der beiden Muss-Schwellen kann per Konstruktion nur bestehen."""
     gt = _gt()
     pruefung = gate.pruefe_schwellen(_kennzahlen(bauer(gt), gt), GATE)
     assert not pruefung[kennzahl]["bestanden"], pruefung[kennzahl]
     assert not all(p["bestanden"] for p in pruefung.values())
 
 
-def test_id_wechsel_faellt_ohne_die_abdeckung_mitzureissen():
-    """Die vier Kennzahlen messen wirklich Verschiedenes, nicht dasselbe."""
+@pytest.mark.parametrize(
+    ("bauer", "kennzahl"),
+    [
+        (_pred_flatternde_ids, "track_abdeckung"),
+        (_pred_wenige_id_wechsel, "id_wechsel_pro_spieler_10min"),
+    ],
+)
+def test_berichtete_kennzahl_blockiert_nicht(bauer, kennzahl):
+    """Abdeckung und ID-Wechsel werden gemessen, blockieren aber den Muss-Boden
+    nicht mehr: ein sonst guter Kandidat besteht trotz schlechter Werte."""
     gt = _gt()
-    pruefung = gate.pruefe_schwellen(_kennzahlen(_pred_wenige_id_wechsel(gt), gt), GATE)
-    assert pruefung["track_abdeckung"]["bestanden"]
-    assert pruefung["detection_precision"]["bestanden"]
-    assert not pruefung["id_wechsel_pro_spieler_10min"]["bestanden"]
+    kennzahlen = _kennzahlen(bauer(gt), gt)
+    pruefung = gate.pruefe_schwellen(kennzahlen, GATE)
+    assert all(p["bestanden"] for p in pruefung.values()), pruefung
+    # Der schlechte Wert steht im berichteten Block, nicht als Muss.
+    assert kennzahl in gate.berichtete_werte(kennzahlen, GATE)
 
 
 def test_nicht_bestimmte_kennzahl_besteht_nicht():
@@ -170,8 +185,6 @@ def test_ball_wird_gemessen_aber_nicht_gegen_eine_schwelle_geprueft():
     assert set(gate.pruefe_schwellen(_kennzahlen(_pred_perfekt(gt), gt), GATE)) == {
         "detection_precision",
         "detection_recall",
-        "track_abdeckung",
-        "id_wechsel_pro_spieler_10min",
     }
 
 
@@ -284,6 +297,7 @@ def _bericht():
         "spieler": _kennzahlen(_pred_perfekt(gt), gt),
         "ball": _kennzahlen(_pred_perfekt(gt), gt, klasse=gate.KLASSE_BALL),
         "pruefung": gate.pruefe_schwellen(_kennzahlen(_pred_verpasst(gt), gt), GATE),
+        "berichtet": gate.berichtete_werte(_kennzahlen(_pred_verpasst(gt), gt), GATE),
         "bestanden": False,
     }
     return {
@@ -308,9 +322,12 @@ def _bericht():
         "schwellen": {
             "detection_precision": GATE.detection_precision,
             "detection_recall": GATE.detection_recall,
+        },
+        "berichtete_kennzahlen": {
             "track_abdeckung": GATE.track_abdeckung,
             "id_wechsel_pro_spieler_10min": GATE.id_wechsel_pro_spieler_10min,
         },
+        "gewaehlt": GATE.gewaehlt,
         "kandidaten": [kandidat],
         "entscheid": "Kein Kandidat besteht.",
     }
@@ -329,6 +346,10 @@ def test_bericht_nennt_je_kandidat_alles_geforderte():
         assert kennzahl in text
     assert "FEHLGESCHLAGEN" in text and "NICHT BESTANDEN" in text
     assert "ohne Muss-Schwelle" in text
+    # Neuverankerung: berichtete Kennzahlen erscheinen getrennt vom Muss-Boden.
+    assert "Berichtete Kennzahlen (nicht blockierend)" in text
+    for kennzahl in kandidat["berichtet"]:
+        assert kennzahl in text
 
 
 def test_gsr_ohne_bildmasse_bricht_ab(tmp_path):

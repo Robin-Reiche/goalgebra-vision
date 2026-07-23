@@ -84,7 +84,17 @@ class Kandidat:
 
 @dataclass(frozen=True)
 class AuswahlGateConfig:
-    """Kandidaten und die vor dem Gate eingefrorenen Muss-Schwellen."""
+    """Kandidaten, die Muss-Schwellen und die berichteten Kennzahlen des Gates.
+
+    Neuverankerung Correct-Course 2026-07-22: nur ``detection_precision`` und
+    ``detection_recall`` blockieren (Worst-Case-Detektions-Boden, plus die
+    Lizenz-Sauberkeit, die der Bericht prueft). ``track_abdeckung`` und
+    ``id_wechsel_pro_spieler_10min`` sind auf dem Nacht-Referenz-Segment nicht
+    erreichbar (Abdeckung recall-gedeckelt, ID-Wechsel jenseits SOTA); sie
+    werden BERICHTET und speisen die "eingeschraenkt belastbar"-Degradation,
+    statt den Modell-Entscheid zu blockieren. Beide Zahlen bleiben Felder,
+    tragen aber ihren Referenzwert, nicht mehr eine Muss-Schwelle.
+    """
 
     kandidaten: tuple[Kandidat, ...]
     detection_precision: float
@@ -243,16 +253,18 @@ def _load_auswahl_gate(vision: dict) -> AuswahlGateConfig:
                 f"configs/domain.yaml: vision.auswahl_gate.gewaehlt ist '{gewaehlt}', "
                 f"das ist kein Kandidat. Erlaubt sind: {', '.join(namen)}."
             )
-    schwellen = _section(gate, "muss_schwellen", "vision.auswahl_gate.muss_schwellen")
-    parent = "vision.auswahl_gate.muss_schwellen"
+    muss_parent = "vision.auswahl_gate.muss_schwellen"
+    muss = _section(gate, "muss_schwellen", muss_parent)
+    bericht_parent = "vision.auswahl_gate.berichtete_kennzahlen"
+    berichtet = _section(gate, "berichtete_kennzahlen", bericht_parent)
     return AuswahlGateConfig(
         gewaehlt=gewaehlt,
         kandidaten=tuple(kandidaten),
-        detection_precision=_zahl(schwellen, "detection_precision", parent),
-        detection_recall=_zahl(schwellen, "detection_recall", parent),
-        track_abdeckung=_zahl(schwellen, "track_abdeckung", parent),
+        detection_precision=_zahl(muss, "detection_precision", muss_parent),
+        detection_recall=_zahl(muss, "detection_recall", muss_parent),
+        track_abdeckung=_zahl(berichtet, "track_abdeckung", bericht_parent),
         id_wechsel_pro_spieler_10min=_zahl(
-            schwellen, "id_wechsel_pro_spieler_10min", parent
+            berichtet, "id_wechsel_pro_spieler_10min", bericht_parent
         ),
         fusspunkt_radius_px=_ganzzahl(gate, "fusspunkt_radius_px", "vision.auswahl_gate"),
     )

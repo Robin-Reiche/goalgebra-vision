@@ -41,7 +41,7 @@
 # - Retrospective appends its action items to action_items; sprint-status surfaces open ones
 
 generated: 2026-07-11
-last_updated: 2026-07-21 (Story 8.2: T-9-Gate offiziell gelaufen, kein Kandidat besteht — dokumentierter T-9.5-Befund, Bericht committet, Story blocked; Folge-Entscheidung per Correct Course noetig, blockiert Epic 8 Rest)
+last_updated: 2026-07-22 (Story 8.2: Correct Course umgesetzt. Gekoppeltes Config/Code-Buendel gebaut (domain.yaml Schwellen-Neuverankerung, core AuswahlGateConfig-Loader, pipeline pruefe_schwellen/berichtete_werte, Tests), Bericht aus committeten deterministischen Messwerten neu gerendert (b bestanden, gewaehlt: b), drei Deferred-Eintraege. Gates: core 157, pipeline 573, api 223. Story 8.2 auf review, Epic 8 entblockt fuer 8.3. Beleg: planning-artifacts/sprint-change-proposal-2026-07-22.md)
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
@@ -111,7 +111,7 @@ development_status:
   epic-7-retrospective: optional
   epic-8: in-progress
   8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: done
-  8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: in-progress
+  8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: review
   8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: backlog
   8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: backlog
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: backlog

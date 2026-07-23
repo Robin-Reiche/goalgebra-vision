@@ -35,3 +35,15 @@
 - source_spec: `{project-root}/studie/implementation-artifacts/spec-8-2-modellwahl-tracking-lauf.md`
   summary: Der Allowlist-Hinweis "CC-BY-4.0 nur für Trainingsdaten-Herkunft, nicht für Code" wird nirgends durchgesetzt, `LizenzAllowlist.pruefe` kennt keinen Verwendungszweck, ein CC-BY-4.0-lizenziertes Code- oder Gewichts-Artefakt passiert die Prüfung für jeden Zweck.
   evidence: core/src/squadvector_core/lizenzen.py:33-53 und configs/modell-lizenzen.yaml:9 (Code-Review 2026-07-21). Ein Zweck-Parameter an `pruefe` wird erst nötig, wenn ein CC-BY-4.0-Artefakt außerhalb der Trainingsdaten-Herkunft real auftaucht, beide aktuellen Kandidaten sind Apache-2.0.
+
+- source_spec: `{project-root}/studie/implementation-artifacts/spec-8-2-modellwahl-tracking-lauf.md`
+  summary: Off-the-shelf-COCO-Detektion trägt auf den zwei harten Zielvenues (Nacht, extreme Fisheye) nicht ausreichend. Der echte Hebel ist Fine-Tuning der Detektion auf Zielmaterial (Amateur-Panorama, verschiedene Ligen und Kameras), nicht ein freier Modelltausch oder feinere Kachelung.
+  evidence: Correct-Course 2026-07-22 (sprint-change-proposal-2026-07-22.md, Issue Summary Punkt 3 und 4). 10-Venue-Sichtprüfung: 8 von 10 gut bis exzellent, 2 schwach; empirisches A/B (D-FINE-3x2, RT-DETRv2-3x2, D-FINE-5x3) kreuzt auf den harten Venues nicht in brauchbar. Ursache ist ein Trainings-Verteilungs-Bruch. Fällig, wenn die Track-Qualität auf schwierigem Material über die "eingeschränkt belastbar"-Degradation hinaus gehoben werden soll; braucht annotiertes Zielmaterial (aktuell bewusst nicht beschafft).
+
+- source_spec: `{project-root}/studie/implementation-artifacts/spec-8-2-modellwahl-tracking-lauf.md`
+  summary: Für stark verzeichnete Kameras (Fisheye, extreme Weitwinkel) bricht die Detektion an den Bildrändern ein. Ein Entzerrungs-Schritt (De-Warping vor der Detektion) ist der vorgesehene Hebel, unabhängig vom Modell.
+  evidence: Correct-Course 2026-07-22 (Issue Summary Punkt 4, Venue 132831 "dunstig, hohe Fisheye": 6 Boxen/Frame gegen ~22 Spieler, Urteil schwach). Entzerrung braucht ein Kameramodell je Venue oder eine generische Schätzung; hängt fachlich an der Feldkalibrierung von Story 8.3A und sollte mit ihr zusammen entschieden werden.
+
+- source_spec: `{project-root}/studie/implementation-artifacts/spec-8-2-modellwahl-tracking-lauf.md`
+  summary: Der modellfreie Preflight (Story 8.1) erkennt schwierige Aufnahmebedingungen (Nacht, starke Verzeichnung) heute nicht als detektions-relevantes Risiko. Eine optionale detektions-basierte Frühwarnung könnte vor dem teuren Voll-Lauf anzeigen, dass die Tracks voraussichtlich nur "eingeschränkt belastbar" werden.
+  evidence: Correct-Course 2026-07-22 (Recommended Approach, Deferred-Verbesserung). Die Pro-Video-Ehrlichkeit sitzt heute nach dem Lauf (Track-Abdeckung, Kalibrierungsgüte, SM-V2/UX-DR20); eine Vorab-Schätzung wäre ein Komfort-Gewinn, kein MVP-Muss. Setzt eine leichte Detektions-Probe im Preflight voraus, die dort bewusst modellfrei gehalten ist (Story 8.1, E-1) — Abwägung Nutzen gegen die gebrochene Modellfreiheit gehört in die Story-Planung.

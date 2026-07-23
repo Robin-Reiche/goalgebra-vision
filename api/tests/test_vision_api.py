@@ -897,16 +897,38 @@ def test_belegtes_vision_lock_loescht_die_alten_tracks_nicht(
     assert manifest.read_text(encoding="utf-8") == '{"schema_version": 1}'
 
 
-def test_ohne_gate_entscheid_und_ohne_kandidat_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
-    """Kein stiller Fallback auf den ersten Kandidaten: die Modellwahl muss
-    nachvollziehbar sein (AR-21). Solange vision.auswahl_gate.gewaehlt fehlt,
-    braucht der Start den Kandidaten ausdruecklich."""
+def test_gewaehlter_stack_startet_ohne_ausdruecklichen_kandidaten(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Correct-Course 2026-07-22: mit vision.auswahl_gate.gewaehlt: b startet der
+    Voll-Lauf ohne Kandidaten-Angabe und faehrt den gewaehlten Stack (AR-21,
+    Modellwahl bleibt nachvollziehbar, weil sie in der Config steht)."""
     analyse_id = _bestandene_analyse(isolated_data_dir)
-    assert main._vision_config().auswahl_gate.gewaehlt is None
+    gewaehlt = main._vision_config().auswahl_gate.gewaehlt
+    assert gewaehlt == "b"
     antwort = client.post(f"/api/vision/analyses/{analyse_id}/tracking", json={})
-    assert antwort.status_code == 409
-    assert "vision.auswahl_gate.gewaehlt" in antwort.json()["detail"]
-    assert FakePopen.aufrufe[-1][3] != "cv-tracking"
+    assert antwort.status_code == 200
+    kommando = FakePopen.aufrufe[-1]
+    assert "cv-tracking" in kommando
+    assert kommando[kommando.index("--kandidat") + 1] == gewaehlt
+
+
+def test_ohne_gate_entscheid_und_ohne_kandidat_ist_409():
+    """Der Guard bleibt bestehen: ohne gewaehlt und ohne Angabe kein stiller
+    Fallback auf den ersten Kandidaten (AR-21). Gegen einen Config-Stub geprueft,
+    weil die versionierte Config seit dem Correct-Course gewaehlt: b traegt."""
+    from types import SimpleNamespace
+
+    config = SimpleNamespace(
+        auswahl_gate=SimpleNamespace(
+            gewaehlt=None,
+            kandidaten=(SimpleNamespace(name="a"), SimpleNamespace(name="b")),
+        )
+    )
+    with pytest.raises(main.HTTPException) as exc:
+        main._kandidat_fuer_lauf(config, None)
+    assert exc.value.status_code == 409
+    assert "vision.auswahl_gate.gewaehlt" in exc.value.detail
 
 
 def test_unbekannter_kandidat_ist_422(isolated_data_dir, kein_ffprobe_bedarf):

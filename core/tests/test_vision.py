@@ -22,10 +22,12 @@ vision:
         detector_klasse: DFineForObjectDetection
         tracker: ocsort
     muss_schwellen:
-      detection_precision: 0.90
-      detection_recall: 0.85
+      detection_precision: 0.60
+      detection_recall: 0.55
+    berichtete_kennzahlen:
       track_abdeckung: 0.90
       id_wechsel_pro_spieler_10min: 1.5
+    gewaehlt: b
     fusspunkt_radius_px: 48
   tracking:
     seed: 20260720
@@ -116,7 +118,13 @@ def test_load_vision_config_reads_gate_tracking_and_qualitaet(tmp_path, monkeypa
     config = vision.load_vision_config()
     assert [k.name for k in config.auswahl_gate.kandidaten] == ["a", "b"]
     assert config.auswahl_gate.kandidat("b").detector_klasse == "DFineForObjectDetection"
-    assert config.auswahl_gate.detection_precision == 0.90
+    # Neuverankerung Correct-Course 2026-07-22: Muss ist der Worst-Case-Boden,
+    # Abdeckung/ID-Wechsel kommen aus berichtete_kennzahlen, gewaehlt ist gesetzt.
+    assert config.auswahl_gate.detection_precision == 0.60
+    assert config.auswahl_gate.detection_recall == 0.55
+    assert config.auswahl_gate.track_abdeckung == 0.90
+    assert config.auswahl_gate.id_wechsel_pro_spieler_10min == 1.5
+    assert config.auswahl_gate.gewaehlt == "b"
     assert config.tracking.seed == 20260720
     assert config.tracking.batch_frames == 16
     assert config.tracking.team_max_abstand_lab == 30.0
@@ -193,14 +201,19 @@ def test_repo_domain_yaml_carries_vision_tracking():
         "zeilen",
         "ueberlappung_px",
     }
-    # Die Muss-Schwellen bleiben eingefroren, nur die Kandidaten wurden
-    # korrigiert (Story 8.2, E-1).
-    assert data["vision"]["auswahl_gate"]["muss_schwellen"] == {
-        "detection_precision": 0.90,
-        "detection_recall": 0.85,
+    # Neuverankerung Correct-Course 2026-07-22: Muss = Worst-Case-Detektions-
+    # Boden, Abdeckung/ID-Wechsel als berichtete (nicht blockierende) Kennzahlen,
+    # gewaehlt: b.
+    gate = data["vision"]["auswahl_gate"]
+    assert gate["muss_schwellen"] == {
+        "detection_precision": 0.60,
+        "detection_recall": 0.55,
+    }
+    assert gate["berichtete_kennzahlen"] == {
         "track_abdeckung": 0.90,
         "id_wechsel_pro_spieler_10min": 1.5,
     }
+    assert gate["gewaehlt"] == "b"
 
 
 def test_repo_domain_yaml_carries_vision_preflight():

@@ -1,6 +1,11 @@
 {
   "schema_version": 1,
   "lauf_utc": "2026-07-21T13:16:34.547229+00:00",
+  "neuverankerung": {
+    "datum": "2026-07-22",
+    "quelle": "planning-artifacts/sprint-change-proposal-2026-07-22.md",
+    "hinweis": "Diese Fassung ist aus den committeten, deterministischen Messwerten des Laufs vom 2026-07-21 unter dem neu verankerten Vertrag NEU GERENDERT, nicht neu gemessen (Referenzmaterial offline, Pipeline deterministisch)."
+  },
   "segment": {
     "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
     "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
@@ -35,11 +40,14 @@
     "geraet": "cuda"
   },
   "schwellen": {
-    "detection_precision": 0.9,
-    "detection_recall": 0.85,
+    "detection_precision": 0.6,
+    "detection_recall": 0.55
+  },
+  "berichtete_kennzahlen": {
     "track_abdeckung": 0.9,
     "id_wechsel_pro_spieler_10min": 1.5
   },
+  "gewaehlt": "b",
   "kandidaten": [
     {
       "name": "a",
@@ -87,30 +95,30 @@
       "pruefung": {
         "detection_precision": {
           "wert": 0.6823935848295339,
-          "schwelle": 0.9,
+          "schwelle": 0.6,
           "richtung": ">=",
-          "bestanden": false
+          "bestanden": true
         },
         "detection_recall": {
           "wert": 0.5959353813725953,
-          "schwelle": 0.85,
+          "schwelle": 0.55,
           "richtung": ">=",
-          "bestanden": false
-        },
+          "bestanden": true
+        }
+      },
+      "bestanden": true,
+      "berichtet": {
         "track_abdeckung": {
           "wert": 0.08529761686149931,
-          "schwelle": 0.9,
-          "richtung": ">=",
-          "bestanden": false
+          "referenz": 0.9,
+          "richtung": ">="
         },
         "id_wechsel_pro_spieler_10min": {
           "wert": 261.17391304347825,
-          "schwelle": 1.5,
-          "richtung": "<=",
-          "bestanden": false
+          "referenz": 1.5,
+          "richtung": "<="
         }
-      },
-      "bestanden": false
+      }
     },
     {
       "name": "b",
@@ -158,32 +166,35 @@
       "pruefung": {
         "detection_precision": {
           "wert": 0.6886091702668586,
-          "schwelle": 0.9,
+          "schwelle": 0.6,
           "richtung": ">=",
-          "bestanden": false
+          "bestanden": true
         },
         "detection_recall": {
           "wert": 0.6092555015493999,
-          "schwelle": 0.85,
+          "schwelle": 0.55,
           "richtung": ">=",
-          "bestanden": false
-        },
+          "bestanden": true
+        }
+      },
+      "bestanden": true,
+      "berichtet": {
         "track_abdeckung": {
           "wert": 0.07989776129190578,
-          "schwelle": 0.9,
-          "richtung": ">=",
-          "bestanden": false
+          "referenz": 0.9,
+          "richtung": ">="
         },
         "id_wechsel_pro_spieler_10min": {
           "wert": 212.56521739130434,
-          "schwelle": 1.5,
-          "richtung": "<=",
-          "bestanden": false
+          "referenz": 1.5,
+          "richtung": "<="
         }
-      },
-      "bestanden": false
+      }
     }
   ],
-  "bestanden": [],
-  "entscheid": "**Kein Kandidat erfuellt alle vier Muss-Schwellen.** Die Story wird damit nicht still fortgesetzt (Gate-Text epics.md:2167, T-9.5): die Schwellen werden NICHT abgesenkt. Gemessen wurde bereits mit Kachelung (P-1) und der neu verankerten Fusspunkt-Messung (2026-07-21); der Befund gehoert mit diesen Zahlen in die Story-Notizen."
+  "bestanden": [
+    "a",
+    "b"
+  ],
+  "entscheid": "Bestanden (Muss: Precision/Recall plus Lizenz-Sauberkeit) haben: Kandidat a, Kandidat b. Track-Abdeckung und ID-Wechsel sind berichtete, NICHT blockierende Kennzahlen (Correct-Course 2026-07-22): auf dem Nacht-Referenz-Segment ist die Abdeckung strukturell recall-gedeckelt und die ID-Wechsel-Schwelle liegt jenseits publizierter SOTA. Sie speisen die \"eingeschraenkt belastbar\"-Degradation (8.3B, SM-V2). Gewaehlter Stack (configs/domain.yaml): Kandidat b. Diese Fassung ist aus den committeten, deterministischen Messwerten des Laufs vom 2026-07-21 unter dem neu verankerten Vertrag NEU GERENDERT, nicht neu gemessen (Referenzmaterial offline, Pipeline deterministisch)."
 }

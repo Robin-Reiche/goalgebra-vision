@@ -31,3 +31,9 @@ downloaded_files/soccertrack_v2/
 .Umsetzungs-Lauf/runs/
 .Umsetzungs-Lauf/cache/
 .Umsetzungs-Lauf/policy.toml
+.Umsetzungs-Lauf/archive/
+
+# Lokales Referenzmaterial-Staging (files/, ~82 GB Venue-Panoramen) und
+# der werkzeugloop-Merkzettel, beides maschinen-lokal
+files
+helper.txt

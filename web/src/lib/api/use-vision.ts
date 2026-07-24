@@ -12,6 +12,18 @@ export type VisionAnalysenListResponse =
 export type VisionParameters = components["schemas"]["VisionParameters"];
 export type VisionZustand = VisionAnalyseData["zustand"];
 
+// Story 8.4: Ergebnisansicht. Die Slots tragen genau eines von data/absence.
+export type VisionErgebnisResponse = components["schemas"]["VisionErgebnisResponse"];
+export type VisionErgebnisData = components["schemas"]["VisionErgebnisData"];
+export type VisionKennzahlenSlot = components["schemas"]["VisionKennzahlenSlot"];
+export type VisionTeamSlot = components["schemas"]["VisionTeamSlot"];
+export type VisionPositionenSlot = components["schemas"]["VisionPositionenSlot"];
+export type VisionTrackKennzahl = components["schemas"]["VisionTrackKennzahl"];
+export type VisionTeamData = components["schemas"]["VisionTeamData"];
+export type VisionTeamZeile = components["schemas"]["VisionTeamZeile"];
+export type VisionPosition = components["schemas"]["VisionPosition"];
+export type Absence = components["schemas"]["Absence"];
+
 /** Ein Kriterium aus befund.json: gemessener Wert plus Schwelle plus
  * deutscher Erklärtext. Das Backend liefert den Satz, das Frontend
  * formatiert nur (AD-7, UX-DR15). `befund` ist im Vertrag ein offenes
@@ -49,6 +61,23 @@ export function useVisionAnalysen() {
         ? 2000
         : false;
     },
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Ergebnisse einer Analyse (Story 8.4): Kennzahlen, Team und Positionen je
+ * als data oder typisierte Absenz. Nutzer-Store-Ressource, keyt ohne
+ * snapshot_id. Kein Polling: das Ergebnis eines fertigen Laufs ist statisch,
+ * die Abfrage steht nach dem Laden still. `enabled` nur bei vorhandener ID. */
+export function useVisionErgebnis(analyseId: string | null) {
+  return useQuery({
+    queryKey: [...VISION_QUERY_KEY, "ergebnis", analyseId],
+    queryFn: () =>
+      fetchApi<VisionErgebnisResponse>(
+        `/api/vision/analyses/${analyseId}/ergebnis`
+      ),
+    enabled: Boolean(analyseId),
     retry: 1,
     refetchOnWindowFocus: false,
   });

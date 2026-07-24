@@ -278,6 +278,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/analyses/{analyse_id}/ergebnis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ergebnisse einer abgeschlossenen Video-Analyse (Kennzahlen, Team, Positionen) */
+        get: operations["get_vision_analyse_ergebnis_api_vision_analyses__analyse_id__ergebnis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vision/analyses/{analyse_id}/preflight": {
         parameters: {
             query?: never;
@@ -1281,6 +1298,21 @@ export interface components {
             type: string;
         };
         /**
+         * VisionAggregationParameters
+         * @description Justierbare Schwellen der Kennzahlen-Aggregation (Story 8.3B, AR-13).
+         *
+         *     Die Ergebnisansicht erklaert damit die Sprint-Schwelle und die Pass-/
+         *     Schuss-Heuristik, ohne ein Zahlenliteral im Frontend zu tragen (UX-DR15).
+         */
+        VisionAggregationParameters: {
+            /** Pass Min Distanz M */
+            pass_min_distanz_m: number;
+            /** Schuss Min Geschwindigkeit M S */
+            schuss_min_geschwindigkeit_m_s: number;
+            /** Sprint Min Geschwindigkeit M S */
+            sprint_min_geschwindigkeit_m_s: number;
+        };
+        /**
          * VisionAnalyseData
          * @description Eine Analyse-Zeile: Datei-Metadaten, ehrlicher Zustand, Befund, Grund.
          */
@@ -1334,11 +1366,84 @@ export interface components {
             data: components["schemas"]["VisionAnalysenListData"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        /**
+         * VisionErgebnisData
+         * @description Die drei Ergebnis-Panels plus der ehrliche Lauf-Zustand.
+         *
+         *     Bei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die
+         *     Detail-Seite zeigt dann den Lauf-Status statt der Panels.
+         */
+        VisionErgebnisData: {
+            kennzahlen: components["schemas"]["VisionKennzahlenSlot"];
+            positionen: components["schemas"]["VisionPositionenSlot"];
+            team: components["schemas"]["VisionTeamSlot"];
+            /**
+             * Zustand
+             * @enum {string}
+             */
+            zustand: "preflight_laeuft" | "preflight_bestanden" | "preflight_warnung" | "preflight_bestaetigt" | "preflight_fehlgeschlagen" | "tracking_laeuft" | "tracking_fertig" | "tracking_fehlgeschlagen" | "tracking_abgebrochen";
+        };
+        /** VisionErgebnisResponse */
+        VisionErgebnisResponse: {
+            data: components["schemas"]["VisionErgebnisData"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** VisionKennzahlenData */
+        VisionKennzahlenData: {
+            /** Tracks */
+            tracks: components["schemas"]["VisionTrackKennzahl"][];
+        };
+        /**
+         * VisionKennzahlenSlot
+         * @description Kennzahlen-Slot (Absence-Vertrag): genau eines von data/absence.
+         */
+        VisionKennzahlenSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["VisionKennzahlenData"] | null;
+        };
         /** VisionParameters */
         VisionParameters: {
+            aggregation: components["schemas"]["VisionAggregationParameters"];
             preflight: components["schemas"]["VisionPreflightParameters"];
             tracking: components["schemas"]["VisionTrackingParameters"];
             upload: components["schemas"]["VisionUploadParameters"];
+        };
+        /**
+         * VisionPosition
+         * @description Eine Positions-Zeile aus calibration/positionen.parquet, kanonischer
+         *     Pitch-Frame 105 x 68 m, Ursprung unten links (AR-14). ``klasse`` ist
+         *     ``spieler`` oder ``ball``; die App projiziert nur, sie rechnet nichts um.
+         */
+        VisionPosition: {
+            /** Angriffsrichtung */
+            angriffsrichtung: string | null;
+            /** Frame */
+            frame: number;
+            /** Klasse */
+            klasse: string;
+            /** Team */
+            team: string | null;
+            /** Track Id */
+            track_id: number;
+            /** X M */
+            x_m: number | null;
+            /** Y M */
+            y_m: number | null;
+            /** Zeit S */
+            zeit_s: number | null;
+        };
+        /** VisionPositionenData */
+        VisionPositionenData: {
+            /** Positionen */
+            positionen: components["schemas"]["VisionPosition"][];
+        };
+        /**
+         * VisionPositionenSlot
+         * @description Positionen-Slot (Absence-Vertrag): genau eines von data/absence.
+         */
+        VisionPositionenSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["VisionPositionenData"] | null;
         };
         /**
          * VisionPreflightParameters
@@ -1355,6 +1460,85 @@ export interface components {
             min_frames_mit_feldlinien: number;
             /** Stichproben Frames */
             stichproben_frames: number;
+        };
+        /**
+         * VisionTeamData
+         * @description Team-Ballbesitz und -Ereignisse plus die Ball-Abdeckung (AC-2).
+         *
+         *     ``ball_abdeckung_anteil`` ist der einzige Qualitaets-Ausweis dieser Story
+         *     (Story 8.5 traegt den Rest). ``hinweis`` ist der deutsche Absenz-Text aus
+         *     8.3, wenn nie ein Ball erkannt wurde.
+         */
+        VisionTeamData: {
+            /** Ball Abdeckung Anteil */
+            ball_abdeckung_anteil: number | null;
+            /** Frames Mit Ball */
+            frames_mit_ball: number | null;
+            /** Frames Mit Ballbesitz */
+            frames_mit_ballbesitz: number | null;
+            /** Frames Verarbeitet */
+            frames_verarbeitet: number | null;
+            /** Hinweis */
+            hinweis: string | null;
+            /** Schuesse Ohne Team */
+            schuesse_ohne_team: number | null;
+            /** Teams */
+            teams: components["schemas"]["VisionTeamZeile"][];
+        };
+        /**
+         * VisionTeamSlot
+         * @description Team-Slot (Absence-Vertrag): genau eines von data/absence.
+         */
+        VisionTeamSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["VisionTeamData"] | null;
+        };
+        /**
+         * VisionTeamZeile
+         * @description Team-Aggregate aus metrics/team_kennzahlen.json. null heisst unbekannt
+         *     (kein erkannter Ball), nie 0. ``team`` ist eine generische Bezeichnung
+         *     (Team A / Team B), nie ein Vereinsname (AR-5).
+         */
+        VisionTeamZeile: {
+            /** Ballbesitz Anteil */
+            ballbesitz_anteil: number | null;
+            /** Ballbesitz Frames */
+            ballbesitz_frames: number | null;
+            /** Paesse */
+            paesse: number | null;
+            /** Schuesse */
+            schuesse: number | null;
+            /** Team */
+            team: string;
+        };
+        /**
+         * VisionTrackKennzahl
+         * @description Kennzahlen eines anonymen Tracks aus metrics/track_kennzahlen.parquet.
+         *
+         *     ``track_id`` ist lauf-lokal und anonym (AR-5), nie eine player_id. null in
+         *     den Geschwindigkeiten heisst nicht ableitbar (zu wenige Positionen), nie 0.
+         */
+        VisionTrackKennzahl: {
+            /** Abdeckung */
+            abdeckung: number | null;
+            /** Distanz M */
+            distanz_m: number | null;
+            /** Geschwindigkeit Schnitt M S */
+            geschwindigkeit_schnitt_m_s: number | null;
+            /** Geschwindigkeit Spitze M S */
+            geschwindigkeit_spitze_m_s: number | null;
+            /** Klasse */
+            klasse: string;
+            /** Positionen */
+            positionen: number;
+            /** Sprints */
+            sprints: number | null;
+            /** Team */
+            team: string | null;
+            /** Track Id */
+            track_id: number;
+            /** Verworfene Schritte */
+            verworfene_schritte: number | null;
         };
         /**
          * VisionTrackingParameters
@@ -2288,6 +2472,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_vision_analyse_ergebnis_api_vision_analyses__analyse_id__ergebnis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionErgebnisResponse"];
                 };
             };
             /** @description Validation Error */

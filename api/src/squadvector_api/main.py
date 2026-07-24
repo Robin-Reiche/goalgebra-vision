@@ -41,7 +41,7 @@ from fastapi import (
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ValidationError, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from squadvector_api import __version__, snapshot
@@ -151,10 +151,23 @@ class VisionTrackingParameters(BaseModel):
     kandidaten: list[str]
 
 
+class VisionAggregationParameters(BaseModel):
+    """Justierbare Schwellen der Kennzahlen-Aggregation (Story 8.3B, AR-13).
+
+    Die Ergebnisansicht erklaert damit die Sprint-Schwelle und die Pass-/
+    Schuss-Heuristik, ohne ein Zahlenliteral im Frontend zu tragen (UX-DR15).
+    """
+
+    sprint_min_geschwindigkeit_m_s: float
+    pass_min_distanz_m: float
+    schuss_min_geschwindigkeit_m_s: float
+
+
 class VisionParameters(BaseModel):
     upload: VisionUploadParameters
     preflight: VisionPreflightParameters
     tracking: VisionTrackingParameters
+    aggregation: VisionAggregationParameters
 
 
 class ResponseMeta(BaseModel):
@@ -3432,8 +3445,32 @@ def _vision_response_meta(
                 kandidat=config.auswahl_gate.gewaehlt,
                 kandidaten=[k.name for k in config.auswahl_gate.kandidaten],
             ),
+            aggregation=VisionAggregationParameters(
+                sprint_min_geschwindigkeit_m_s=(
+                    config.aggregation.sprint_min_geschwindigkeit_m_s
+                ),
+                pass_min_distanz_m=config.aggregation.pass_min_distanz_m,
+                schuss_min_geschwindigkeit_m_s=(
+                    config.aggregation.schuss_min_geschwindigkeit_m_s
+                ),
+            ),
         ),
     )
+
+
+# Ehrlicher Lebenszyklus-Zustand einer Analyse (AR-8). Als Alias, damit die
+# Ergebnisansicht (VisionErgebnisData) exakt dieselben Werte fuehrt.
+VisionZustand = Literal[
+    "preflight_laeuft",
+    "preflight_bestanden",
+    "preflight_warnung",
+    "preflight_bestaetigt",
+    "preflight_fehlgeschlagen",
+    "tracking_laeuft",
+    "tracking_fertig",
+    "tracking_fehlgeschlagen",
+    "tracking_abgebrochen",
+]
 
 
 class VisionAnalyseData(BaseModel):
@@ -3444,17 +3481,7 @@ class VisionAnalyseData(BaseModel):
     groesse_bytes: int
     dauer_s: float
     container_format: str
-    zustand: Literal[
-        "preflight_laeuft",
-        "preflight_bestanden",
-        "preflight_warnung",
-        "preflight_bestaetigt",
-        "preflight_fehlgeschlagen",
-        "tracking_laeuft",
-        "tracking_fertig",
-        "tracking_fehlgeschlagen",
-        "tracking_abgebrochen",
-    ]
+    zustand: VisionZustand
     preflight_job_id: str | None
     tracking_job_id: str | None
     # Der Befund kommt woertlich aus befund.json (Kriterien mit gemessenem
@@ -3480,6 +3507,142 @@ class VisionAnalysenListData(BaseModel):
 
 class VisionAnalysenListResponse(BaseModel):
     data: VisionAnalysenListData
+    meta: ResponseMeta
+
+
+# --- Ergebnisansicht (Story 8.4): drei data|absence-Slots -------------------
+#
+# Ein Endpoint spiegelt das 8.3-Artefakt-Layout: Track-Kennzahlen, Team-
+# Ballbesitz/Ereignisse und Positionen liegen getrennt und tragen je eigene
+# Absenz-Moeglichkeit. Alle Zahlen kommen unveraendert aus den Artefakten,
+# ``null`` heisst unbekannt (AR-11). Tracks bleiben anonym (AR-5).
+
+
+class VisionTrackKennzahl(BaseModel):
+    """Kennzahlen eines anonymen Tracks aus metrics/track_kennzahlen.parquet.
+
+    ``track_id`` ist lauf-lokal und anonym (AR-5), nie eine player_id. null in
+    den Geschwindigkeiten heisst nicht ableitbar (zu wenige Positionen), nie 0.
+    """
+
+    track_id: int
+    klasse: str
+    team: str | None
+    positionen: int
+    distanz_m: float | None
+    geschwindigkeit_schnitt_m_s: float | None
+    geschwindigkeit_spitze_m_s: float | None
+    sprints: int | None
+    verworfene_schritte: int | None
+    abdeckung: float | None
+
+
+class VisionKennzahlenData(BaseModel):
+    tracks: list[VisionTrackKennzahl]
+
+
+class VisionKennzahlenSlot(BaseModel):
+    """Kennzahlen-Slot (Absence-Vertrag): genau eines von data/absence."""
+
+    data: VisionKennzahlenData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "VisionKennzahlenSlot":
+        if (self.data is None) == (self.absence is None):
+            raise ValueError("VisionKennzahlenSlot braucht genau eines von data/absence.")
+        return self
+
+
+class VisionTeamZeile(BaseModel):
+    """Team-Aggregate aus metrics/team_kennzahlen.json. null heisst unbekannt
+    (kein erkannter Ball), nie 0. ``team`` ist eine generische Bezeichnung
+    (Team A / Team B), nie ein Vereinsname (AR-5)."""
+
+    team: str
+    ballbesitz_anteil: float | None
+    ballbesitz_frames: int | None
+    paesse: int | None
+    schuesse: int | None
+
+
+class VisionTeamData(BaseModel):
+    """Team-Ballbesitz und -Ereignisse plus die Ball-Abdeckung (AC-2).
+
+    ``ball_abdeckung_anteil`` ist der einzige Qualitaets-Ausweis dieser Story
+    (Story 8.5 traegt den Rest). ``hinweis`` ist der deutsche Absenz-Text aus
+    8.3, wenn nie ein Ball erkannt wurde.
+    """
+
+    frames_verarbeitet: int | None
+    frames_mit_ball: int | None
+    frames_mit_ballbesitz: int | None
+    ball_abdeckung_anteil: float | None
+    schuesse_ohne_team: int | None
+    teams: list[VisionTeamZeile]
+    hinweis: str | None
+
+
+class VisionTeamSlot(BaseModel):
+    """Team-Slot (Absence-Vertrag): genau eines von data/absence."""
+
+    data: VisionTeamData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "VisionTeamSlot":
+        if (self.data is None) == (self.absence is None):
+            raise ValueError("VisionTeamSlot braucht genau eines von data/absence.")
+        return self
+
+
+class VisionPosition(BaseModel):
+    """Eine Positions-Zeile aus calibration/positionen.parquet, kanonischer
+    Pitch-Frame 105 x 68 m, Ursprung unten links (AR-14). ``klasse`` ist
+    ``spieler`` oder ``ball``; die App projiziert nur, sie rechnet nichts um."""
+
+    frame: int
+    zeit_s: float | None
+    track_id: int
+    klasse: str
+    team: str | None
+    x_m: float | None
+    y_m: float | None
+    angriffsrichtung: str | None
+
+
+class VisionPositionenData(BaseModel):
+    positionen: list[VisionPosition]
+
+
+class VisionPositionenSlot(BaseModel):
+    """Positionen-Slot (Absence-Vertrag): genau eines von data/absence."""
+
+    data: VisionPositionenData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "VisionPositionenSlot":
+        if (self.data is None) == (self.absence is None):
+            raise ValueError("VisionPositionenSlot braucht genau eines von data/absence.")
+        return self
+
+
+class VisionErgebnisData(BaseModel):
+    """Die drei Ergebnis-Panels plus der ehrliche Lauf-Zustand.
+
+    Bei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die
+    Detail-Seite zeigt dann den Lauf-Status statt der Panels.
+    """
+
+    zustand: VisionZustand
+    kennzahlen: VisionKennzahlenSlot
+    team: VisionTeamSlot
+    positionen: VisionPositionenSlot
+
+
+class VisionErgebnisResponse(BaseModel):
+    data: VisionErgebnisData
     meta: ResponseMeta
 
 
@@ -4257,6 +4420,206 @@ def get_vision_analyse(analyse_id: str) -> VisionAnalyseResponse:
         store.close()
     return VisionAnalyseResponse(
         data=_analyse_data(analyse, phase=phase, fortschritt=fortschritt),
+        meta=_vision_response_meta(state, config),
+    )
+
+
+# --- Ergebnisansicht lesen (Story 8.4) --------------------------------------
+#
+# Spaltenvertraege der 8.3-Parquet-Artefakte, hier gespiegelt: die API darf
+# das Pipeline-Modul nicht importieren (AD-6), die Spaltennamen sind Teil des
+# Artefakt-Kontrakts aus Story 8.3.
+_TRACK_KENNZAHLEN_SPALTEN = (
+    "track_id",
+    "klasse",
+    "team",
+    "positionen",
+    "distanz_m",
+    "geschwindigkeit_schnitt_m_s",
+    "geschwindigkeit_spitze_m_s",
+    "sprints",
+    "verworfene_schritte",
+    "abdeckung",
+)
+_POSITIONEN_SPALTEN = (
+    "frame",
+    "zeit_s",
+    "track_id",
+    "klasse",
+    "team",
+    "x_m",
+    "y_m",
+    "angriffsrichtung",
+)
+
+_ERGEBNIS_NICHT_FERTIG_TEXT = (
+    "Der Voll-Lauf ist noch nicht abgeschlossen. Kennzahlen, Ballbesitz und "
+    "Positionen liegen erst nach einem fertigen Lauf vor."
+)
+_KENNZAHLEN_QUELLE_KAPUTT = (
+    "Die Track-Kennzahlen sind nicht lesbar: die Datei fehlt oder ist beschädigt."
+)
+_TEAM_QUELLE_KAPUTT = (
+    "Die Team-Kennzahlen sind nicht lesbar: die Datei fehlt oder ist beschädigt."
+)
+_POSITIONEN_QUELLE_KAPUTT = (
+    "Die Positionsdaten sind nicht lesbar: die Datei fehlt oder ist beschädigt."
+)
+
+
+def _lies_parquet(pfad: Path, spalten: tuple[str, ...]) -> list[dict[str, Any]] | None:
+    """Die genannten Spalten eines Parquet-Artefakts als Zeilen-Dicts.
+
+    None (statt Wurf) bei fehlender, unlesbarer oder schema-fremder Datei — der
+    Aufrufer macht daraus eine typisierte Absenz (AR-7), nie einen 500er.
+    Frische In-Memory-Verbindung je Aufruf, weil FastAPI die Endpoints im
+    Threadpool faehrt und die duckdb-Default-Verbindung nicht geteilt wird.
+    """
+    con = duckdb.connect()
+    try:
+        rel = con.read_parquet(str(pfad))
+        if not set(spalten).issubset(set(rel.columns)):
+            return None
+        zeilen = rel.project(", ".join(spalten)).fetchall()
+    except (duckdb.Error, OSError, ValueError):
+        return None
+    finally:
+        con.close()
+    return [dict(zip(spalten, zeile)) for zeile in zeilen]
+
+
+def _lies_track_kennzahlen(verzeichnis: Path) -> VisionKennzahlenSlot:
+    pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TRACK_KENNZAHLEN_FILENAME
+    zeilen = _lies_parquet(pfad, _TRACK_KENNZAHLEN_SPALTEN)
+    if zeilen is None:
+        return VisionKennzahlenSlot(
+            absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
+        )
+    try:
+        tracks = [VisionTrackKennzahl(**zeile) for zeile in zeilen]
+    except ValidationError:
+        return VisionKennzahlenSlot(
+            absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
+        )
+    return VisionKennzahlenSlot(data=VisionKennzahlenData(tracks=tracks))
+
+
+def _lies_team_kennzahlen(verzeichnis: Path) -> VisionTeamSlot:
+    pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TEAM_KENNZAHLEN_FILENAME
+    try:
+        roh = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return VisionTeamSlot(
+            absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
+        )
+    if not isinstance(roh, dict):
+        return VisionTeamSlot(
+            absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
+        )
+    try:
+        teams = [
+            VisionTeamZeile(
+                team=str(zeile["team"]),
+                ballbesitz_anteil=zeile.get("ballbesitz_anteil"),
+                ballbesitz_frames=zeile.get("ballbesitz_frames"),
+                paesse=zeile.get("paesse"),
+                schuesse=zeile.get("schuesse"),
+            )
+            for zeile in roh.get("teams", [])
+        ]
+        data = VisionTeamData(
+            frames_verarbeitet=roh.get("frames_verarbeitet"),
+            frames_mit_ball=roh.get("frames_mit_ball"),
+            frames_mit_ballbesitz=roh.get("frames_mit_ballbesitz"),
+            ball_abdeckung_anteil=roh.get("ball_abdeckung_anteil"),
+            schuesse_ohne_team=roh.get("schuesse_ohne_team"),
+            teams=teams,
+            hinweis=roh.get("hinweis"),
+        )
+    except (ValidationError, KeyError, TypeError):
+        return VisionTeamSlot(
+            absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
+        )
+    return VisionTeamSlot(data=data)
+
+
+def _lies_positionen(verzeichnis: Path) -> VisionPositionenSlot:
+    pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.POSITIONEN_FILENAME
+    zeilen = _lies_parquet(pfad, _POSITIONEN_SPALTEN)
+    if zeilen is None:
+        return VisionPositionenSlot(
+            absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+        )
+    try:
+        positionen = [VisionPosition(**zeile) for zeile in zeilen]
+    except ValidationError:
+        return VisionPositionenSlot(
+            absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+        )
+    return VisionPositionenSlot(data=VisionPositionenData(positionen=positionen))
+
+
+def _ergebnis_data(data_dir, analyse: CvAnalyse) -> VisionErgebnisData:
+    """Baut die drei Ergebnis-Slots. Kein 500er: jede fehlende/kaputte Quelle
+    wird zur typisierten Absenz (AR-7). Vor ``tracking_fertig`` liegt kein
+    Artefakt vor, alle Slots tragen ``not_covered``."""
+    if analyse.zustand != CV_TRACKING_FERTIG:
+        absence = Absence(code="not_covered", erklaerung=_ERGEBNIS_NICHT_FERTIG_TEXT)
+        return VisionErgebnisData(
+            zustand=analyse.zustand,
+            kennzahlen=VisionKennzahlenSlot(absence=absence),
+            team=VisionTeamSlot(absence=absence),
+            positionen=VisionPositionenSlot(absence=absence),
+        )
+    try:
+        verzeichnis = core_vision.analyse_dir(data_dir, analyse.analyse_id)
+    except core_vision.VisionConfigError:
+        # ID-Guard: der Store-Eintrag existiert, aber der Pfad ist unbrauchbar.
+        # Alle drei Panels als source_failed statt 500.
+        return VisionErgebnisData(
+            zustand=analyse.zustand,
+            kennzahlen=VisionKennzahlenSlot(
+                absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
+            ),
+            team=VisionTeamSlot(
+                absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
+            ),
+            positionen=VisionPositionenSlot(
+                absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+            ),
+        )
+    return VisionErgebnisData(
+        zustand=analyse.zustand,
+        kennzahlen=_lies_track_kennzahlen(verzeichnis),
+        team=_lies_team_kennzahlen(verzeichnis),
+        positionen=_lies_positionen(verzeichnis),
+    )
+
+
+@app.get(
+    "/api/vision/analyses/{analyse_id}/ergebnis",
+    response_model=VisionErgebnisResponse,
+    summary="Ergebnisse einer abgeschlossenen Video-Analyse (Kennzahlen, Team, Positionen)",
+    responses=_PROBLEM_RESPONSES,
+)
+def get_vision_analyse_ergebnis(analyse_id: str) -> VisionErgebnisResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        analyse, _phase, _fortschritt = _ziehe_zustand_nach(
+            store, data_dir, jobs_config, analyse
+        )
+    except UserStoreError as exc:
+        raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
+    finally:
+        store.close()
+    return VisionErgebnisResponse(
+        data=_ergebnis_data(data_dir, analyse),
         meta=_vision_response_meta(state, config),
     )
 

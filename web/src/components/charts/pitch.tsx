@@ -78,12 +78,26 @@ function minuteText(m: PitchMinute): string {
   return m.minuteAdded !== null ? `${m.minute}+${m.minuteAdded}` : `${m.minute}`;
 }
 
+// Kanonische Feldmaße (AR-14): 105 x 68 m, Ursprung unten links.
+export const PITCH_LAENGE_M = 105;
+export const PITCH_BREITE_M = 68;
+
 // D3-Scales: Meter -> Prozent der Spielfeld-Fläche. Die y-Achse ist
 // invertiert (Snapshot-Ursprung unten links, CSS-Ursprung oben links).
 // clamp: Werte außerhalb des kanonischen Bereichs (egal welcher Aufrufer)
 // bleiben auf der Fläche statt aus der Grafik zu laufen.
-const xScale = scaleLinear([0, 105], [0, 100]).clamp(true);
-const yScale = scaleLinear([0, 68], [100, 0]).clamp(true);
+const xScale = scaleLinear([0, PITCH_LAENGE_M], [0, 100]).clamp(true);
+const yScale = scaleLinear([0, PITCH_BREITE_M], [100, 0]).clamp(true);
+
+// Projektion Meter -> Prozent für Marker-Positionierung. Replay und Heatmap
+// nutzen ausschließlich diese Wrapper, damit d3 auf die Chart-Schicht
+// beschränkt bleibt (Konvention chart-basis.tsx). left = x, top = y.
+export function pitchLeftProzent(xMeter: number): number {
+  return xScale(xMeter);
+}
+export function pitchTopProzent(yMeter: number): number {
+  return yScale(yMeter);
+}
 
 function spielerAnzeigeName(spieler: PitchSpieler): string {
   if (spieler.name) {
@@ -298,6 +312,33 @@ function Spielfeldlinien() {
   );
 }
 
+/**
+ * Wiederverwendbare Spielfeld-Fläche (Story 8.4): die aspect-Box in
+ * pitch-Token plus die Spielfeldlinien, ohne Marker oder ChartRahmen. Replay
+ * und Heatmap legen ihre eigenen Marker bzw. ihr Canvas als ``children`` in
+ * absolut positionierten Kindern darüber und projizieren über
+ * ``pitchLeftProzent``/``pitchTopProzent``. ``Pitch`` baut selbst darauf auf.
+ */
+export function PitchFlaeche({
+  children,
+  className,
+}: {
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative aspect-[105/68] w-full overflow-visible rounded-md bg-pitch",
+        className
+      )}
+    >
+      <Spielfeldlinien />
+      {children}
+    </div>
+  );
+}
+
 /** Restreihe: Startelf-Spieler ohne ableitbare Koordinate stehen unter dem
  * Feld statt an erfundener Position (NULL heißt unbekannt). */
 function Restreihe({
@@ -411,8 +452,7 @@ export function Pitch({
             früheren >1000px auf breiten Viewports. Unter 1024px greift w-full,
             das Feld bleibt einspaltig. Das Skeleton trägt denselben Deckel in
             derselben Geometrie (kein Layout-Sprung). */}
-        <div className="relative mx-auto aspect-[105/68] w-full max-w-[64rem] overflow-visible rounded-md bg-pitch">
-          <Spielfeldlinien />
+        <PitchFlaeche className="mx-auto max-w-[64rem]">
           {platziert(startelfHeim).map((spieler, index) => (
             <SpielerMarker
               key={spieler.playerId ?? `heim-${index}`}
@@ -439,7 +479,7 @@ export function Pitch({
               }}
             />
           ))}
-        </div>
+        </PitchFlaeche>
         <Restreihe spieler={rest(startelfHeim)} heim teamName={heimName} />
         <Restreihe
           spieler={rest(startelfAuswaerts)}

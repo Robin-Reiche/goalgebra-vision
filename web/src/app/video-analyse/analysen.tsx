@@ -1,12 +1,13 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Fortschritt } from "@/components/fortschritt";
 import { Skeleton } from "@/components/skeleton";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -243,6 +244,16 @@ function AnalyseZeile({
           ) : null}
         </div>
         <div className="flex items-center gap-s2">
+          {/* Einstieg in die Ergebnisansicht (Story 8.4): nur bei fertigem
+              Voll-Lauf, tastaturfokussierbar als Link statt Button. */}
+          {analyse.zustand === "tracking_fertig" ? (
+            <Link
+              href={`/video-analyse/${analyse.analyse_id}`}
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              Ergebnisse öffnen
+            </Link>
+          ) : null}
           {analyse.zustand === "preflight_warnung" ? (
             <Button
               size="sm"

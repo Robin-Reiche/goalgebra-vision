@@ -2842,6 +2842,30 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VisionAggregationParameters": {
+        "description": "Justierbare Schwellen der Kennzahlen-Aggregation (Story 8.3B, AR-13).\n\nDie Ergebnisansicht erklaert damit die Sprint-Schwelle und die Pass-/\nSchuss-Heuristik, ohne ein Zahlenliteral im Frontend zu tragen (UX-DR15).",
+        "properties": {
+          "pass_min_distanz_m": {
+            "title": "Pass Min Distanz M",
+            "type": "number"
+          },
+          "schuss_min_geschwindigkeit_m_s": {
+            "title": "Schuss Min Geschwindigkeit M S",
+            "type": "number"
+          },
+          "sprint_min_geschwindigkeit_m_s": {
+            "title": "Sprint Min Geschwindigkeit M S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sprint_min_geschwindigkeit_m_s",
+          "pass_min_distanz_m",
+          "schuss_min_geschwindigkeit_m_s"
+        ],
+        "title": "VisionAggregationParameters",
+        "type": "object"
+      },
       "VisionAnalyseData": {
         "description": "Eine Analyse-Zeile: Datei-Metadaten, ehrlicher Zustand, Befund, Grund.",
         "properties": {
@@ -3023,8 +3047,107 @@
         "title": "VisionAnalysenListResponse",
         "type": "object"
       },
+      "VisionErgebnisData": {
+        "description": "Die drei Ergebnis-Panels plus der ehrliche Lauf-Zustand.\n\nBei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die\nDetail-Seite zeigt dann den Lauf-Status statt der Panels.",
+        "properties": {
+          "kennzahlen": {
+            "$ref": "#/components/schemas/VisionKennzahlenSlot"
+          },
+          "positionen": {
+            "$ref": "#/components/schemas/VisionPositionenSlot"
+          },
+          "team": {
+            "$ref": "#/components/schemas/VisionTeamSlot"
+          },
+          "zustand": {
+            "enum": [
+              "preflight_laeuft",
+              "preflight_bestanden",
+              "preflight_warnung",
+              "preflight_bestaetigt",
+              "preflight_fehlgeschlagen",
+              "tracking_laeuft",
+              "tracking_fertig",
+              "tracking_fehlgeschlagen",
+              "tracking_abgebrochen"
+            ],
+            "title": "Zustand",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zustand",
+          "kennzahlen",
+          "team",
+          "positionen"
+        ],
+        "title": "VisionErgebnisData",
+        "type": "object"
+      },
+      "VisionErgebnisResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisionErgebnisData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VisionErgebnisResponse",
+        "type": "object"
+      },
+      "VisionKennzahlenData": {
+        "properties": {
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/VisionTrackKennzahl"
+            },
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tracks"
+        ],
+        "title": "VisionKennzahlenData",
+        "type": "object"
+      },
+      "VisionKennzahlenSlot": {
+        "description": "Kennzahlen-Slot (Absence-Vertrag): genau eines von data/absence.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionKennzahlenData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionKennzahlenSlot",
+        "type": "object"
+      },
       "VisionParameters": {
         "properties": {
+          "aggregation": {
+            "$ref": "#/components/schemas/VisionAggregationParameters"
+          },
           "preflight": {
             "$ref": "#/components/schemas/VisionPreflightParameters"
           },
@@ -3038,9 +3161,137 @@
         "required": [
           "upload",
           "preflight",
-          "tracking"
+          "tracking",
+          "aggregation"
         ],
         "title": "VisionParameters",
+        "type": "object"
+      },
+      "VisionPosition": {
+        "description": "Eine Positions-Zeile aus calibration/positionen.parquet, kanonischer\nPitch-Frame 105 x 68 m, Ursprung unten links (AR-14). ``klasse`` ist\n``spieler`` oder ``ball``; die App projiziert nur, sie rechnet nichts um.",
+        "properties": {
+          "angriffsrichtung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angriffsrichtung"
+          },
+          "frame": {
+            "title": "Frame",
+            "type": "integer"
+          },
+          "klasse": {
+            "title": "Klasse",
+            "type": "string"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "integer"
+          },
+          "x_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X M"
+          },
+          "y_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y M"
+          },
+          "zeit_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zeit S"
+          }
+        },
+        "required": [
+          "frame",
+          "zeit_s",
+          "track_id",
+          "klasse",
+          "team",
+          "x_m",
+          "y_m",
+          "angriffsrichtung"
+        ],
+        "title": "VisionPosition",
+        "type": "object"
+      },
+      "VisionPositionenData": {
+        "properties": {
+          "positionen": {
+            "items": {
+              "$ref": "#/components/schemas/VisionPosition"
+            },
+            "title": "Positionen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "positionen"
+        ],
+        "title": "VisionPositionenData",
+        "type": "object"
+      },
+      "VisionPositionenSlot": {
+        "description": "Positionen-Slot (Absence-Vertrag): genau eines von data/absence.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionPositionenData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionPositionenSlot",
         "type": "object"
       },
       "VisionPreflightParameters": {
@@ -3075,6 +3326,292 @@
           "homographie_reprojektionsfehler_max_meter"
         ],
         "title": "VisionPreflightParameters",
+        "type": "object"
+      },
+      "VisionTeamData": {
+        "description": "Team-Ballbesitz und -Ereignisse plus die Ball-Abdeckung (AC-2).\n\n``ball_abdeckung_anteil`` ist der einzige Qualitaets-Ausweis dieser Story\n(Story 8.5 traegt den Rest). ``hinweis`` ist der deutsche Absenz-Text aus\n8.3, wenn nie ein Ball erkannt wurde.",
+        "properties": {
+          "ball_abdeckung_anteil": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ball Abdeckung Anteil"
+          },
+          "frames_mit_ball": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frames Mit Ball"
+          },
+          "frames_mit_ballbesitz": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frames Mit Ballbesitz"
+          },
+          "frames_verarbeitet": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frames Verarbeitet"
+          },
+          "hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hinweis"
+          },
+          "schuesse_ohne_team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schuesse Ohne Team"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/VisionTeamZeile"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "frames_verarbeitet",
+          "frames_mit_ball",
+          "frames_mit_ballbesitz",
+          "ball_abdeckung_anteil",
+          "schuesse_ohne_team",
+          "teams",
+          "hinweis"
+        ],
+        "title": "VisionTeamData",
+        "type": "object"
+      },
+      "VisionTeamSlot": {
+        "description": "Team-Slot (Absence-Vertrag): genau eines von data/absence.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionTeamData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionTeamSlot",
+        "type": "object"
+      },
+      "VisionTeamZeile": {
+        "description": "Team-Aggregate aus metrics/team_kennzahlen.json. null heisst unbekannt\n(kein erkannter Ball), nie 0. ``team`` ist eine generische Bezeichnung\n(Team A / Team B), nie ein Vereinsname (AR-5).",
+        "properties": {
+          "ballbesitz_anteil": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ballbesitz Anteil"
+          },
+          "ballbesitz_frames": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ballbesitz Frames"
+          },
+          "paesse": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paesse"
+          },
+          "schuesse": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schuesse"
+          },
+          "team": {
+            "title": "Team",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team",
+          "ballbesitz_anteil",
+          "ballbesitz_frames",
+          "paesse",
+          "schuesse"
+        ],
+        "title": "VisionTeamZeile",
+        "type": "object"
+      },
+      "VisionTrackKennzahl": {
+        "description": "Kennzahlen eines anonymen Tracks aus metrics/track_kennzahlen.parquet.\n\n``track_id`` ist lauf-lokal und anonym (AR-5), nie eine player_id. null in\nden Geschwindigkeiten heisst nicht ableitbar (zu wenige Positionen), nie 0.",
+        "properties": {
+          "abdeckung": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abdeckung"
+          },
+          "distanz_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distanz M"
+          },
+          "geschwindigkeit_schnitt_m_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschwindigkeit Schnitt M S"
+          },
+          "geschwindigkeit_spitze_m_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschwindigkeit Spitze M S"
+          },
+          "klasse": {
+            "title": "Klasse",
+            "type": "string"
+          },
+          "positionen": {
+            "title": "Positionen",
+            "type": "integer"
+          },
+          "sprints": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprints"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "integer"
+          },
+          "verworfene_schritte": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verworfene Schritte"
+          }
+        },
+        "required": [
+          "track_id",
+          "klasse",
+          "team",
+          "positionen",
+          "distanz_m",
+          "geschwindigkeit_schnitt_m_s",
+          "geschwindigkeit_spitze_m_s",
+          "sprints",
+          "verworfene_schritte",
+          "abdeckung"
+        ],
+        "title": "VisionTrackKennzahl",
         "type": "object"
       },
       "VisionTrackingParameters": {
@@ -4616,6 +5153,92 @@
           }
         },
         "summary": "Warnung des Eignungs-Checks bestätigen (startet keinen Lauf)"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/ergebnis": {
+      "get": {
+        "operationId": "get_vision_analyse_ergebnis_api_vision_analyses__analyse_id__ergebnis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionErgebnisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Ergebnisse einer abgeschlossenen Video-Analyse (Kennzahlen, Team, Positionen)"
       }
     },
     "/api/vision/analyses/{analyse_id}/preflight": {

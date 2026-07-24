@@ -12,6 +12,8 @@ import json
 import os
 import shutil
 import types
+
+import duckdb
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1354,3 +1356,260 @@ def test_abbruch_auf_gerade_beendeten_lauf_ist_409(
     assert antwort.status_code == 409
     assert "beendet" in antwort.json()["detail"]
     assert not (core_jobs.job_dir(isolated_data_dir, job_id) / core_jobs.CANCEL_FILENAME).exists()
+
+
+# --- Story 8.4: Ergebnisansicht (Kennzahlen, Team, Positionen) --------------
+#
+# Die Ergebnis-Artefakte muessen echtes Parquet sein: die Platzhalter-Bytes
+# aus _schreibe_ergebnis reichen fuer den echten duckdb-Parser nicht.
+
+# Typisierte Spalten der zwei gelesenen Parquet-Artefakte (8.3-Schema).
+_TRACK_KENNZAHLEN_DDL = (
+    "track_id BIGINT, klasse VARCHAR, team VARCHAR, positionen BIGINT, "
+    "distanz_m DOUBLE, geschwindigkeit_schnitt_m_s DOUBLE, "
+    "geschwindigkeit_spitze_m_s DOUBLE, sprints BIGINT, "
+    "verworfene_schritte BIGINT, abdeckung DOUBLE"
+)
+_POSITIONEN_DDL = (
+    "frame BIGINT, zeit_s DOUBLE, track_id BIGINT, klasse VARCHAR, "
+    "team VARCHAR, x_m DOUBLE, y_m DOUBLE, angriffsrichtung VARCHAR"
+)
+
+# track_id 2 traegt null-Geschwindigkeiten (zu wenige Positionen, AR-11).
+# Team-Spalte traegt die realen Cluster-Ids "a"/"b" wie die Pipeline sie schreibt
+# (tracking.py), nicht Anzeige-Labels. Track 1 Schnittgeschwindigkeit 6.3 bewusst
+# ungleich der Sprint-Schwelle 5.5, damit Schwelle und Messwert im Test nicht kollidieren.
+_TRACK_ZEILEN = [
+    (1, "spieler", "a", 520, 1234.5, 6.3, 9.1, 12, 3, 0.42),
+    (2, "spieler", "b", 480, 1100.0, None, None, 0, 1, 0.40),
+    (3, "ball", None, 90, None, None, None, None, 0, 0.08),
+]
+# Frame 1 traegt keinen Ball (ball-loser Zeitraum, AR-11).
+_POSITIONEN_ZEILEN = [
+    (0, 0.0, 1, "spieler", "a", 10.0, 30.0, "rechts"),
+    (0, 0.0, 2, "spieler", "b", 90.0, 40.0, "links"),
+    (0, 0.0, 3, "ball", None, 52.0, 34.0, None),
+    (1, 0.04, 1, "spieler", "a", 12.0, 31.0, "rechts"),
+]
+_TEAM_JSON = {
+    "frames_verarbeitet": 1000,
+    "frames_mit_ball": 400,
+    "frames_mit_ballbesitz": 350,
+    "ball_abdeckung_anteil": 0.4,
+    "schuesse_ohne_team": 1,
+    "teams": [
+        {
+            "team": "a",
+            "ballbesitz_anteil": 0.55,
+            "ballbesitz_frames": 193,
+            "paesse": 8,
+            "schuesse": 2,
+        },
+        {
+            "team": "b",
+            "ballbesitz_anteil": 0.45,
+            "ballbesitz_frames": 157,
+            "paesse": 6,
+            "schuesse": 1,
+        },
+    ],
+    "hinweis": None,
+}
+
+
+def _parquet_schreiben(pfad, ddl, zeilen):
+    con = duckdb.connect()
+    try:
+        con.execute(f"CREATE TABLE t ({ddl})")
+        spalten = ddl.count(",") + 1
+        con.executemany(
+            f"INSERT INTO t VALUES ({', '.join(['?'] * spalten)})", zeilen
+        )
+        con.execute("COPY t TO ? (FORMAT PARQUET)", [str(pfad)])
+    finally:
+        con.close()
+
+
+def _schreibe_echte_ergebnisse(data_dir, analyse_id, *, ohne=(), kaputt=(), team_json=None):
+    """Echte Ergebnis-Artefakte eines Voll-Laufs: reale Parquet mit den
+    8.3-Spalten plus valide JSON. ``ohne`` entfernt ein Artefakt (Datei weg,
+    Store-Zeile bleibt), ``kaputt`` schreibt ungueltige Bytes."""
+    verzeichnis = vision.analyse_dir(data_dir, analyse_id)
+    for unterordner in (
+        vision.TRACKS_DIRNAME,
+        vision.CALIBRATION_DIRNAME,
+        vision.METRICS_DIRNAME,
+        vision.QUALITY_DIRNAME,
+    ):
+        (verzeichnis / unterordner).mkdir(parents=True, exist_ok=True)
+    team = _TEAM_JSON if team_json is None else team_json
+    plan = {
+        # tracks/guete liest der Endpoint nie, nur die Existenz zaehlt fuer
+        # tracking_fertig — Platzhalter genuegt.
+        "tracks": (vision.TRACKS_DIRNAME, vision.TRACKS_FILENAME, "platzhalter"),
+        "positionen": (vision.CALIBRATION_DIRNAME, vision.POSITIONEN_FILENAME, "positionen"),
+        "track_kennzahlen": (
+            vision.METRICS_DIRNAME,
+            vision.TRACK_KENNZAHLEN_FILENAME,
+            "track_kennzahlen",
+        ),
+        "team_kennzahlen": (vision.METRICS_DIRNAME, vision.TEAM_KENNZAHLEN_FILENAME, "team"),
+        "guete": (vision.QUALITY_DIRNAME, vision.GUETE_FILENAME, "platzhalter_json"),
+    }
+    for schluessel, (unterordner, datei, art) in plan.items():
+        pfad = verzeichnis / unterordner / datei
+        if schluessel in kaputt:
+            pfad.write_bytes(b"kaputt: kein gueltiges Artefakt\n")
+            continue
+        if schluessel in ohne:
+            if pfad.exists():
+                pfad.unlink()
+            continue
+        if art == "positionen":
+            _parquet_schreiben(pfad, _POSITIONEN_DDL, _POSITIONEN_ZEILEN)
+        elif art == "track_kennzahlen":
+            _parquet_schreiben(pfad, _TRACK_KENNZAHLEN_DDL, _TRACK_ZEILEN)
+        elif art == "team":
+            pfad.write_text(json.dumps(team), encoding="utf-8")
+        elif art == "platzhalter_json":
+            pfad.write_text(json.dumps({"track_abdeckung_gesamt": 0.3}), encoding="utf-8")
+        else:
+            pfad.write_bytes(b"PAR1")
+    (verzeichnis / vision.MANIFEST_FILENAME).write_text(
+        json.dumps({"schema_version": 1, "analyse_id": analyse_id}), encoding="utf-8"
+    )
+
+
+def _echt_fertig(data_dir, *, team_json=None) -> str:
+    """Analyse ueber einen Voll-Lauf mit echten Artefakten nach tracking_fertig."""
+    analyse_id = _bestandene_analyse(data_dir)
+    assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
+    job_id = _zeile(data_dir, analyse_id).tracking_job_id
+    _schreibe_jobstatus(data_dir, job_id, "cv-tracking", state="succeeded", message="fertig")
+    _schreibe_echte_ergebnisse(data_dir, analyse_id, team_json=team_json)
+    zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
+    assert zustand == "tracking_fertig"
+    return analyse_id
+
+
+def test_ergebnis_fertige_analyse_liefert_drei_data_slots(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["zustand"] == "tracking_fertig"
+    for panel in ("kennzahlen", "team", "positionen"):
+        assert daten[panel]["data"] is not None, panel
+        assert daten[panel]["absence"] is None, panel
+
+    tracks = daten["kennzahlen"]["data"]["tracks"]
+    assert len(tracks) == 3
+    erster = next(t for t in tracks if t["track_id"] == 1)
+    assert erster["distanz_m"] == 1234.5
+    assert erster["geschwindigkeit_spitze_m_s"] == 9.1
+    assert erster["sprints"] == 12
+
+    team = daten["team"]["data"]
+    assert team["ball_abdeckung_anteil"] == 0.4
+    assert team["teams"][0]["team"] == "a"
+    assert team["teams"][0]["paesse"] == 8
+
+    assert len(daten["positionen"]["data"]["positionen"]) == 4
+
+
+@pytest.mark.parametrize(
+    "modus,schluessel,panel",
+    [
+        ("ohne", "track_kennzahlen", "kennzahlen"),
+        ("kaputt", "track_kennzahlen", "kennzahlen"),
+        ("ohne", "team_kennzahlen", "team"),
+        ("kaputt", "team_kennzahlen", "team"),
+        ("ohne", "positionen", "positionen"),
+        ("kaputt", "positionen", "positionen"),
+    ],
+)
+def test_ergebnis_einzelnes_artefakt_ist_absence_ohne_500(
+    isolated_data_dir, kein_ffprobe_bedarf, modus, schluessel, panel
+):
+    """Fehlende/kaputte Einzeldatei bei fertigem Lauf: nur das betroffene Panel
+    ist source_failed, die uebrigen bleiben data, nie ein 500er (AR-7)."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    # Datei nachtraeglich entfernen/zerstoeren: die Zeile bleibt tracking_fertig.
+    _schreibe_echte_ergebnisse(isolated_data_dir, analyse_id, **{modus: (schluessel,)})
+    antwort = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["zustand"] == "tracking_fertig"
+    betroffen = daten[panel]
+    assert betroffen["data"] is None
+    assert betroffen["absence"]["code"] == "source_failed"
+    assert betroffen["absence"]["erklaerung"].strip()
+    for uebrig in {"kennzahlen", "team", "positionen"} - {panel}:
+        assert daten[uebrig]["data"] is not None, uebrig
+        assert daten[uebrig]["absence"] is None, uebrig
+
+
+def test_ergebnis_nicht_fertiger_lauf_ist_not_covered(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _bestandene_analyse(isolated_data_dir)  # zustand preflight_bestanden
+    antwort = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["zustand"] == "preflight_bestanden"
+    for panel in ("kennzahlen", "team", "positionen"):
+        assert daten[panel]["data"] is None, panel
+        assert daten[panel]["absence"]["code"] == "not_covered", panel
+        assert daten[panel]["absence"]["erklaerung"].strip()
+
+
+def test_ergebnis_unbekannte_analyse_ist_404_problem_json(isolated_data_dir):
+    antwort = client.get("/api/vision/analyses/20260719T221530Z_ffffff/ergebnis")
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert antwort.json()["detail"]
+
+
+def test_ergebnis_reicht_null_werte_durch_statt_null_zu_nullen(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """AR-11: null bleibt null, nie 0. Team ohne erkannten Ball plus Track ohne
+    ableitbare Geschwindigkeit."""
+    team_json = {
+        "frames_verarbeitet": 1000,
+        "frames_mit_ball": 0,
+        "frames_mit_ballbesitz": 0,
+        "ball_abdeckung_anteil": 0.0,
+        "schuesse_ohne_team": 0,
+        "teams": [
+            {
+                "team": "a",
+                "ballbesitz_anteil": None,
+                "ballbesitz_frames": 0,
+                "paesse": None,
+                "schuesse": None,
+            }
+        ],
+        "hinweis": "In keinem verarbeiteten Frame wurde ein Ball erkannt.",
+    }
+    analyse_id = _echt_fertig(isolated_data_dir, team_json=team_json)
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+
+    team = daten["team"]["data"]
+    assert team["hinweis"]
+    assert team["teams"][0]["ballbesitz_anteil"] is None
+    assert team["teams"][0]["paesse"] is None
+
+    tracks = {t["track_id"]: t for t in daten["kennzahlen"]["data"]["tracks"]}
+    assert tracks[2]["geschwindigkeit_schnitt_m_s"] is None
+    assert tracks[2]["geschwindigkeit_spitze_m_s"] is None
+
+
+def test_ergebnis_meta_traegt_die_sprint_schwelle(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    meta = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["meta"]
+    # 5.5 ist der eingefrorene Config-Default (vision.aggregation), hier nur als
+    # Schwelle geprueft — kein Track-Messwert traegt denselben Wert (siehe _TRACK_ZEILEN).
+    assert meta["parameters"]["aggregation"]["sprint_min_geschwindigkeit_m_s"] == 5.5

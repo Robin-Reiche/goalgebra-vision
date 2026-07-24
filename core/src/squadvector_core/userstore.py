@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Callable
 
 USERSTORE_FILENAME = "app.db"
-USERSTORE_VERSION = 4
+USERSTORE_VERSION = 5
 
 ACTION_BESTAETIGT = "bestaetigt"
 ACTION_ABGELEHNT = "abgelehnt"
@@ -235,6 +235,35 @@ def _migrate_to_4(con: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_to_5(con: sqlite3.Connection) -> None:
+    # Manuelle Team-Korrekturen (Story 8.5). Rein additiv wie _migrate_to_3:
+    # eine neue Tabelle plus Index, IF NOT EXISTS, kein Tabellen-Neubau. Die
+    # Korrektur bindet an (analyse_id, lauf_utc, track_id): ein Neu-Lauf vergibt
+    # ein neues lauf_utc und neue Track-IDs, die alte Korrektur ist dann beim
+    # Lesen nicht mehr anwendbar (AR-11). Kein Personenbezug: nur die anonyme,
+    # lauf-lokale track_id und das generische Ziel-Team (a/b). Die CHECK-Liste
+    # ist ein eingefrorenes Literal ('a','b'), nie aus einer Python-Konstante
+    # interpoliert — sonst aenderte eine kuenftige Team-Erweiterung diese Stufe
+    # rueckwirkend.
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cv_korrektur (
+            analyse_id    TEXT NOT NULL,
+            lauf_utc      TEXT NOT NULL,
+            track_id      INTEGER NOT NULL,
+            neues_team    TEXT NOT NULL CHECK (neues_team IN ('a', 'b')),
+            angelegt_utc  TEXT NOT NULL,
+            geaendert_utc TEXT NOT NULL,
+            PRIMARY KEY (analyse_id, lauf_utc, track_id)
+        )
+        """
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cv_korrektur_analyse "
+        "ON cv_korrektur (analyse_id)"
+    )
+
+
 # Migrationskette (AR-6): streng aufsteigend, jede Stufe genau einmal.
 # Neue Stufen werden hinten angehaengt, bestehende nie veraendert.
 _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
@@ -242,6 +271,7 @@ _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (2, _migrate_to_2),
     (3, _migrate_to_3),
     (4, _migrate_to_4),
+    (5, _migrate_to_5),
 ]
 
 
@@ -644,10 +674,131 @@ def set_cv_analyse_zustand(
 
 
 def delete_cv_analyse(con: sqlite3.Connection, analyse_id: str) -> bool:
-    """Loescht die Zeile (AC-7: Zeile zuerst, Dateien danach). True = geloescht."""
+    """Loescht die Zeile (AC-7: Zeile zuerst, Dateien danach). True = geloescht.
+
+    Loescht in derselben Transaktion die Team-Korrekturen der Analyse mit: die
+    Roh-Artefakte samt Track-IDs verschwinden, verwaiste cv_korrektur-Zeilen
+    haetten sonst keinen Bezug mehr und wuechsen unbegrenzt (Story 8.5)."""
     try:
         with con:
+            con.execute("DELETE FROM cv_korrektur WHERE analyse_id = ?", (analyse_id,))
             cursor = con.execute("DELETE FROM cv_analysen WHERE analyse_id = ?", (analyse_id,))
     except sqlite3.Error as exc:
         raise UserStoreError(f"Nutzer-Store: Analyse laesst sich nicht loeschen: {exc}") from exc
     return cursor.rowcount > 0
+
+
+# --- Manuelle Team-Korrekturen (Story 8.5) ----------------------------------
+#
+# Der einzige persistierte Zustand einer Korrektur (AR-6: nur die API schreibt).
+# Die Ergebnisansicht liest die Zeilen, partitioniert nach manifest.lauf_utc und
+# wendet die anwendbaren in-memory an — kein Roh-Artefakt wird veraendert.
+# Kein Personenbezug: nur die anonyme, lauf-lokale track_id und das generische
+# Ziel-Team (a/b), nie player_id, Trikotnummer oder Name (AR-5).
+
+# Ziel-Teams der Korrektur. NUR fuer die Python-Validierung: der SQL-CHECK in
+# _migrate_to_5 traegt das Literal ('a','b') eingefroren, es wird nie aus dieser
+# Konstante interpoliert.
+CV_KORREKTUR_TEAMS = ("a", "b")
+
+
+@dataclass(frozen=True)
+class CvKorrektur:
+    """Eine Zeile aus ``cv_korrektur``: die neue Team-Zuordnung eines Tracks."""
+
+    analyse_id: str
+    lauf_utc: str
+    track_id: int
+    neues_team: str
+    angelegt_utc: str
+    geaendert_utc: str
+
+
+_KORREKTUR_COLUMNS = "analyse_id, lauf_utc, track_id, neues_team, angelegt_utc, geaendert_utc"
+
+
+def _row_to_cv_korrektur(row: tuple) -> CvKorrektur:
+    return CvKorrektur(
+        analyse_id=row[0],
+        lauf_utc=row[1],
+        track_id=int(row[2]),
+        neues_team=row[3],
+        angelegt_utc=row[4],
+        geaendert_utc=row[5],
+    )
+
+
+def setze_cv_korrektur(
+    con: sqlite3.Connection,
+    *,
+    analyse_id: str,
+    lauf_utc: str,
+    track_id: int,
+    neues_team: str,
+) -> CvKorrektur:
+    """Upsert einer Team-Korrektur unter (analyse_id, lauf_utc, track_id).
+
+    Ein zweites Setzen desselben Tracks ueberschreibt ``neues_team`` und
+    aktualisiert ``geaendert_utc``, ``angelegt_utc`` bleibt der erste Stempel.
+    """
+    if neues_team not in CV_KORREKTUR_TEAMS:
+        raise UserStoreError(
+            f"Unbekanntes Team '{neues_team}'. Erlaubt: {', '.join(CV_KORREKTUR_TEAMS)}."
+        )
+    if not str(analyse_id).strip() or not str(lauf_utc).strip():
+        raise UserStoreError("Eine Korrektur braucht eine Analyse-ID und ein lauf_utc.")
+    jetzt = utc_now_iso()
+    try:
+        with con:
+            con.execute(
+                f"INSERT INTO cv_korrektur ({_KORREKTUR_COLUMNS}) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (analyse_id, lauf_utc, track_id) DO UPDATE SET "
+                "neues_team = excluded.neues_team, geaendert_utc = excluded.geaendert_utc",
+                (analyse_id, lauf_utc, int(track_id), neues_team, jetzt, jetzt),
+            )
+            row = con.execute(
+                f"SELECT {_KORREKTUR_COLUMNS} FROM cv_korrektur "
+                "WHERE analyse_id = ? AND lauf_utc = ? AND track_id = ?",
+                (analyse_id, lauf_utc, int(track_id)),
+            ).fetchone()
+    except sqlite3.Error as exc:
+        raise UserStoreError(
+            f"Nutzer-Store: Team-Korrektur laesst sich nicht speichern: {exc}"
+        ) from exc
+    return _row_to_cv_korrektur(row)
+
+
+def loesche_cv_korrektur(
+    con: sqlite3.Connection,
+    *,
+    analyse_id: str,
+    lauf_utc: str,
+    track_id: int,
+) -> bool:
+    """Loescht die Korrektur eines Tracks (Zuruecksetzen). True = geloescht."""
+    try:
+        with con:
+            cursor = con.execute(
+                "DELETE FROM cv_korrektur "
+                "WHERE analyse_id = ? AND lauf_utc = ? AND track_id = ?",
+                (analyse_id, lauf_utc, int(track_id)),
+            )
+    except sqlite3.Error as exc:
+        raise UserStoreError(
+            f"Nutzer-Store: Team-Korrektur laesst sich nicht loeschen: {exc}"
+        ) from exc
+    return cursor.rowcount > 0
+
+
+def lies_cv_korrekturen(con: sqlite3.Connection, analyse_id: str) -> list[CvKorrektur]:
+    """Alle Korrekturen einer Analyse ueber alle Laeufe (jedes lauf_utc)."""
+    try:
+        rows = con.execute(
+            f"SELECT {_KORREKTUR_COLUMNS} FROM cv_korrektur WHERE analyse_id = ? "
+            "ORDER BY lauf_utc, track_id",
+            (analyse_id,),
+        ).fetchall()
+    except sqlite3.Error as exc:
+        raise UserStoreError(f"Nutzer-Store ist nicht lesbar: {exc}") from exc
+    return [_row_to_cv_korrektur(row) for row in rows]

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchApi } from "./use-data";
 import type { components } from "./types.gen";
@@ -23,6 +23,10 @@ export type VisionTeamData = components["schemas"]["VisionTeamData"];
 export type VisionTeamZeile = components["schemas"]["VisionTeamZeile"];
 export type VisionPosition = components["schemas"]["VisionPosition"];
 export type Absence = components["schemas"]["Absence"];
+// Story 8.5: Qualitäts-Kennzeichnung und Degradations-Schwellen.
+export type VisionGueteData = components["schemas"]["VisionGueteData"];
+export type VisionQualitaetParameters =
+  components["schemas"]["VisionQualitaetParameters"];
 
 /** Ein Kriterium aus befund.json: gemessener Wert plus Schwelle plus
  * deutscher Erklärtext. Das Backend liefert den Satz, das Frontend
@@ -183,4 +187,64 @@ export async function deleteAnalyse(analyseId: string): Promise<void> {
   if (!res.ok) {
     await problemFehler(res, "Das Löschen");
   }
+}
+
+/** Team eines Tracks manuell korrigieren (Story 8.5). `team === null` setzt die
+ * Korrektur zurück. Antwortet mit der frisch in-memory re-aggregierten
+ * Ergebnisansicht (Roh-Artefakte bleiben unangetastet, AR-7). */
+export async function korrigiereTeam(
+  analyseId: string,
+  trackId: number,
+  team: "a" | "b" | null
+): Promise<VisionErgebnisResponse> {
+  const res = await fetch(`/api/vision/analyses/${analyseId}/korrektur`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ track_id: trackId, team }),
+  });
+  if (!res.ok) {
+    return problemFehler(res, "Die Team-Korrektur");
+  }
+  return (await res.json().catch(() => {
+    throw new Error("Antwort der API nicht lesbar");
+  })) as VisionErgebnisResponse;
+}
+
+/** Mutation für die Team-Korrektur (Muster pruef-queue): await-invalidate der
+ * Ergebnis-Query plus aria-live-Ansage über `announce`, keine optimistic
+ * updates — die korrigierten Werte kommen aus dem Refetch. `announce` trägt die
+ * Ansage im aufrufenden Component (dort lebt die Live-Region). */
+export function useTeamKorrektur(
+  analyseId: string,
+  announce: (text: string) => void
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ trackId, team }: { trackId: number; team: "a" | "b" | null }) =>
+      korrigiereTeam(analyseId, trackId, team),
+    onSuccess: async (_daten, { team }) => {
+      // Invalidierung abwarten, bevor die Ansage fällt: die Panels zeigen erst
+      // die re-aggregierten Werte, dann meldet die Live-Region den Erfolg.
+      await queryClient.invalidateQueries({
+        queryKey: [...VISION_QUERY_KEY, "ergebnis", analyseId],
+      });
+      announce(
+        team === null
+          ? "Team-Korrektur zurückgesetzt. Ballbesitz und Heatmaps aktualisiert."
+          : `Team auf ${team === "a" ? "Team A" : "Team B"} geändert. ` +
+              "Ballbesitz und Heatmaps aktualisiert."
+      );
+    },
+    onError: (error, { team }) => {
+      const nachricht =
+        error instanceof TypeError
+          ? "API nicht erreichbar"
+          : error.message || "Unbekannter Fehler";
+      announce(
+        team === null
+          ? `Zurücksetzen nicht gespeichert: ${nachricht}`
+          : `Team-Korrektur nicht gespeichert: ${nachricht}`
+      );
+    },
+  });
 }

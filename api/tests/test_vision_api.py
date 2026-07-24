@@ -1384,12 +1384,17 @@ _TRACK_ZEILEN = [
     (2, "spieler", "b", 480, 1100.0, None, None, 0, 1, 0.40),
     (3, "ball", None, 90, None, None, None, None, 0, 0.08),
 ]
-# Frame 1 traegt keinen Ball (ball-loser Zeitraum, AR-11).
+# Possession-tragend (Story 8.5): der Ball liegt in Frame 0 nur 0,4 m vor
+# Spieler-Track 1 (Team a, ballbesitz_max_abstand_m=3,0), Track 2 (Team b) ist
+# weit weg. Team a haelt damit den einzigen Besitz-Frame. Eine Korrektur von
+# Track 1 nach Team b kippt den Ballbesitz vollstaendig auf Team b — der
+# deterministische Beleg der In-Memory-Re-Aggregation. Frame 1 traegt keinen
+# Ball (ball-loser Zeitraum, AR-11).
 _POSITIONEN_ZEILEN = [
-    (0, 0.0, 1, "spieler", "a", 10.0, 30.0, "rechts"),
-    (0, 0.0, 2, "spieler", "b", 90.0, 40.0, "links"),
-    (0, 0.0, 3, "ball", None, 52.0, 34.0, None),
-    (1, 0.04, 1, "spieler", "a", 12.0, 31.0, "rechts"),
+    (0, 0.0, 1, "spieler", "a", 20.0, 34.0, "rechts"),
+    (0, 0.0, 2, "spieler", "b", 85.0, 34.0, "links"),
+    (0, 0.0, 3, "ball", None, 20.4, 34.0, None),
+    (1, 0.04, 1, "spieler", "a", 20.3, 34.0, "rechts"),
 ]
 _TEAM_JSON = {
     "frames_verarbeitet": 1000,
@@ -1430,10 +1435,21 @@ def _parquet_schreiben(pfad, ddl, zeilen):
         con.close()
 
 
-def _schreibe_echte_ergebnisse(data_dir, analyse_id, *, ohne=(), kaputt=(), team_json=None):
+# Standard-Guete: Track-Abdeckung unter der Schwelle (0,85), Reprojektionsfehler
+# unter der Grenze (2,0). Einzelne Tests setzen eigene Werte via guete=.
+_GUETE_JSON = {"track_abdeckung_gesamt": 0.3, "reprojektionsfehler_meter": 1.0}
+# Lauf-Zeitstempel, an den eine Korrektur bindet (manifest.lauf_utc, Story 8.5).
+_LAUF_UTC = "2026-07-24T12:00:00+00:00"
+
+
+def _schreibe_echte_ergebnisse(
+    data_dir, analyse_id, *, ohne=(), kaputt=(), team_json=None, guete=None, lauf_utc=_LAUF_UTC
+):
     """Echte Ergebnis-Artefakte eines Voll-Laufs: reale Parquet mit den
     8.3-Spalten plus valide JSON. ``ohne`` entfernt ein Artefakt (Datei weg,
-    Store-Zeile bleibt), ``kaputt`` schreibt ungueltige Bytes."""
+    Store-Zeile bleibt), ``kaputt`` schreibt ungueltige Bytes. ``guete`` setzt
+    die Werte in quality/guete.json, ``lauf_utc`` den Lauf-Zeitstempel in
+    Manifest und tracks/lauf.json (Bindung der Korrektur, Story 8.5)."""
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
     for unterordner in (
         vision.TRACKS_DIRNAME,
@@ -1443,6 +1459,7 @@ def _schreibe_echte_ergebnisse(data_dir, analyse_id, *, ohne=(), kaputt=(), team
     ):
         (verzeichnis / unterordner).mkdir(parents=True, exist_ok=True)
     team = _TEAM_JSON if team_json is None else team_json
+    guete_werte = _GUETE_JSON if guete is None else guete
     plan = {
         # tracks/guete liest der Endpoint nie, nur die Existenz zaehlt fuer
         # tracking_fertig — Platzhalter genuegt.
@@ -1454,7 +1471,7 @@ def _schreibe_echte_ergebnisse(data_dir, analyse_id, *, ohne=(), kaputt=(), team
             "track_kennzahlen",
         ),
         "team_kennzahlen": (vision.METRICS_DIRNAME, vision.TEAM_KENNZAHLEN_FILENAME, "team"),
-        "guete": (vision.QUALITY_DIRNAME, vision.GUETE_FILENAME, "platzhalter_json"),
+        "guete": (vision.QUALITY_DIRNAME, vision.GUETE_FILENAME, "guete_json"),
     }
     for schluessel, (unterordner, datei, art) in plan.items():
         pfad = verzeichnis / unterordner / datei
@@ -1471,22 +1488,32 @@ def _schreibe_echte_ergebnisse(data_dir, analyse_id, *, ohne=(), kaputt=(), team
             _parquet_schreiben(pfad, _TRACK_KENNZAHLEN_DDL, _TRACK_ZEILEN)
         elif art == "team":
             pfad.write_text(json.dumps(team), encoding="utf-8")
-        elif art == "platzhalter_json":
-            pfad.write_text(json.dumps({"track_abdeckung_gesamt": 0.3}), encoding="utf-8")
+        elif art == "guete_json":
+            pfad.write_text(json.dumps(guete_werte), encoding="utf-8")
         else:
             pfad.write_bytes(b"PAR1")
+    # tracks/lauf.json traegt frames_verarbeitet (Basis der Re-Aggregation) und
+    # das lauf_utc; das Manifest bindet die Korrektur an denselben Zeitstempel.
+    (verzeichnis / vision.TRACKS_DIRNAME / vision.LAUF_FILENAME).write_text(
+        json.dumps({"lauf_utc": lauf_utc, "frames_verarbeitet": 4}), encoding="utf-8"
+    )
     (verzeichnis / vision.MANIFEST_FILENAME).write_text(
-        json.dumps({"schema_version": 1, "analyse_id": analyse_id}), encoding="utf-8"
+        json.dumps(
+            {"schema_version": 1, "analyse_id": analyse_id, "lauf_utc": lauf_utc}
+        ),
+        encoding="utf-8",
     )
 
 
-def _echt_fertig(data_dir, *, team_json=None) -> str:
+def _echt_fertig(data_dir, *, team_json=None, guete=None, lauf_utc=_LAUF_UTC) -> str:
     """Analyse ueber einen Voll-Lauf mit echten Artefakten nach tracking_fertig."""
     analyse_id = _bestandene_analyse(data_dir)
     assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
     job_id = _zeile(data_dir, analyse_id).tracking_job_id
     _schreibe_jobstatus(data_dir, job_id, "cv-tracking", state="succeeded", message="fertig")
-    _schreibe_echte_ergebnisse(data_dir, analyse_id, team_json=team_json)
+    _schreibe_echte_ergebnisse(
+        data_dir, analyse_id, team_json=team_json, guete=guete, lauf_utc=lauf_utc
+    )
     zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
     assert zustand == "tracking_fertig"
     return analyse_id
@@ -1613,3 +1640,325 @@ def test_ergebnis_meta_traegt_die_sprint_schwelle(isolated_data_dir, kein_ffprob
     # 5.5 ist der eingefrorene Config-Default (vision.aggregation), hier nur als
     # Schwelle geprueft — kein Track-Messwert traegt denselben Wert (siehe _TRACK_ZEILEN).
     assert meta["parameters"]["aggregation"]["sprint_min_geschwindigkeit_m_s"] == 5.5
+
+
+# --- Story 8.5: Qualitaets-Kennzeichnung und manuelle Team-Korrektur ---------
+
+
+def test_guete_slot_data_mit_degradations_flags(isolated_data_dir, kein_ffprobe_bedarf):
+    """Track-Abdeckung unter track_abdeckung_min (0,85) und Reprojektionsfehler
+    ueber reprojektionsfehler_max_meter (2,0): beide Flags degradiert."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={"track_abdeckung_gesamt": 0.3, "reprojektionsfehler_meter": 3.5},
+    )
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    guete = daten["guete"]["data"]
+    assert guete["track_abdeckung_gesamt"] == 0.3
+    assert guete["reprojektionsfehler_meter"] == 3.5
+    assert guete["track_abdeckung_degradiert"] is True
+    assert guete["kalibrierung_degradiert"] is True
+
+
+def test_guete_ueber_schwelle_nicht_degradiert(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={"track_abdeckung_gesamt": 0.95, "reprojektionsfehler_meter": 1.0},
+    )
+    guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
+    assert guete["track_abdeckung_degradiert"] is False
+    assert guete["kalibrierung_degradiert"] is False
+
+
+def test_guete_null_werte_sind_nie_degradiert(isolated_data_dir, kein_ffprobe_bedarf):
+    """null heisst unbekannt, nie schlecht (AR-11): keine Degradation."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={"track_abdeckung_gesamt": None, "reprojektionsfehler_meter": None},
+    )
+    guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
+    assert guete["track_abdeckung_gesamt"] is None
+    assert guete["track_abdeckung_degradiert"] is False
+    assert guete["kalibrierung_degradiert"] is False
+
+
+def test_guete_nichtfinite_werte_sind_null_ohne_500(isolated_data_dir, kein_ffprobe_bedarf):
+    """NaN/Infinity in guete.json (json.loads akzeptiert die Tokens) wird zu null,
+    nie degradiert, nie ein ungueltiges JSON-Token in der Response (kein 500)."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={
+            "track_abdeckung_gesamt": float("nan"),
+            "reprojektionsfehler_meter": float("inf"),
+        },
+    )
+    antwort = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
+    assert antwort.status_code == 200
+    guete = antwort.json()["data"]["guete"]["data"]
+    assert guete["track_abdeckung_gesamt"] is None
+    assert guete["reprojektionsfehler_meter"] is None
+    assert guete["track_abdeckung_degradiert"] is False
+    assert guete["kalibrierung_degradiert"] is False
+
+
+def test_guete_fehlt_ist_source_failed_ohne_500(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    (verzeichnis / vision.QUALITY_DIRNAME / vision.GUETE_FILENAME).unlink()
+    antwort = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["guete"]["data"] is None
+    assert daten["guete"]["absence"]["code"] == "source_failed"
+    # Uebrige Slots bleiben data (kein 500, keine Kettenreaktion).
+    assert daten["kennzahlen"]["data"] is not None
+    assert daten["positionen"]["data"] is not None
+
+
+def test_track_abdeckung_degradiert_je_zeile(isolated_data_dir, kein_ffprobe_bedarf):
+    """Track 1 (abdeckung 0,42) und Track 2 (0,40) liegen unter 0,85 -> degradiert."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    tracks = {
+        t["track_id"]: t
+        for t in client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+            "kennzahlen"
+        ]["data"]["tracks"]
+    }
+    assert tracks[1]["abdeckung_degradiert"] is True
+    assert tracks[2]["abdeckung_degradiert"] is True
+
+
+def test_meta_parameters_qualitaet_gefuellt(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    q = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["meta"]["parameters"][
+        "qualitaet"
+    ]
+    assert q["track_abdeckung_min"] == 0.85
+    assert q["reprojektionsfehler_max_meter"] == 2.0
+
+
+def test_korrektur_kippt_ballbesitz_und_korrigiert_label(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    vor = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    assert vor["manuelle_korrektur"] is False
+    track1_vor = next(t for t in vor["kennzahlen"]["data"]["tracks"] if t["track_id"] == 1)
+    assert track1_vor["team"] == "a"
+
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    assert antwort.status_code == 200
+    nach = antwort.json()["data"]
+    assert nach["manuelle_korrektur"] is True
+    assert nach["veraltete_korrekturen"] == 0
+
+    # Ballbesitz kippt: der ballfuehrende Track gehoert jetzt zu Team b.
+    teams = {z["team"]: z for z in nach["team"]["data"]["teams"]}
+    assert teams["b"]["ballbesitz_anteil"] == 1.0
+
+    # Team-Label des Tracks korrigiert, Spielermetriken unveraendert.
+    track1_nach = next(t for t in nach["kennzahlen"]["data"]["tracks"] if t["track_id"] == 1)
+    assert track1_nach["team"] == "b"
+    assert track1_nach["manuell_korrigiert"] is True
+    assert track1_vor["manuell_korrigiert"] is False
+    assert track1_nach["distanz_m"] == track1_vor["distanz_m"] == 1234.5
+    assert track1_nach["geschwindigkeit_spitze_m_s"] == 9.1
+
+    # Positionen-Slot: Team-Spalte des Tracks ueberlagert.
+    pos1 = [p for p in nach["positionen"]["data"]["positionen"] if p["track_id"] == 1]
+    assert pos1 and all(p["team"] == "b" for p in pos1)
+
+
+def test_korrektur_zuruecksetzen_revertiert(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": None}
+    )
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["manuelle_korrektur"] is False
+    track1 = next(t for t in daten["kennzahlen"]["data"]["tracks"] if t["track_id"] == 1)
+    assert track1["team"] == "a"
+    # Roh-Team-Kennzahlen (aus team_kennzahlen.json), nicht neu gerechnet.
+    teams = {z["team"]: z for z in daten["team"]["data"]["teams"]}
+    assert teams["a"]["ballbesitz_anteil"] == 0.55
+
+
+def test_korrektur_auf_nicht_fertigem_lauf_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _bestandene_analyse(isolated_data_dir)  # preflight_bestanden
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    assert antwort.status_code == 409
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+
+
+def test_korrektur_unbekannter_track_ist_422(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 999, "team": "b"}
+    )
+    assert antwort.status_code == 422
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+
+
+def test_veralteter_lauf_wendet_korrektur_nicht_an(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    # Neu-Lauf simulieren: das Manifest traegt ein neues lauf_utc, die alte
+    # Korrektur ist nicht mehr anwendbar (AR-11).
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    manifest_pfad = verzeichnis / vision.MANIFEST_FILENAME
+    manifest = json.loads(manifest_pfad.read_text(encoding="utf-8"))
+    manifest["lauf_utc"] = "2099-01-01T00:00:00+00:00"
+    manifest_pfad.write_text(json.dumps(manifest), encoding="utf-8")
+
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    assert daten["manuelle_korrektur"] is False
+    assert daten["veraltete_korrekturen"] >= 1
+    track1 = next(t for t in daten["kennzahlen"]["data"]["tracks"] if t["track_id"] == 1)
+    assert track1["team"] == "a"  # Roh-Zuordnung, nicht angewandt
+
+
+def test_korrektur_ueberlebt_neue_store_verbindung(isolated_data_dir, kein_ffprobe_bedarf):
+    from squadvector_core.userstore import lies_cv_korrekturen
+
+    analyse_id = _echt_fertig(isolated_data_dir)
+    client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    con = connect_for_api(isolated_data_dir)
+    try:
+        rows = lies_cv_korrekturen(con, analyse_id)
+    finally:
+        con.close()
+    assert len(rows) == 1
+    assert rows[0].neues_team == "b"
+    # Der Endpoint wendet sie ueber die frische Verbindung weiterhin an.
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    assert daten["manuelle_korrektur"] is True
+
+
+def test_korrektur_laesst_roh_artefakte_unveraendert(isolated_data_dir, kein_ffprobe_bedarf):
+    """AR-7/NFR-4: die Korrektur lebt nur in app.db, kein Roh-Artefakt aendert
+    sich (SHA-256 vor und nach vergleichen)."""
+    import hashlib
+
+    analyse_id = _echt_fertig(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    dateien = [
+        verzeichnis / vision.CALIBRATION_DIRNAME / vision.POSITIONEN_FILENAME,
+        verzeichnis / vision.METRICS_DIRNAME / vision.TRACK_KENNZAHLEN_FILENAME,
+        verzeichnis / vision.METRICS_DIRNAME / vision.TEAM_KENNZAHLEN_FILENAME,
+        verzeichnis / vision.QUALITY_DIRNAME / vision.GUETE_FILENAME,
+    ]
+    vorher = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dateien}
+    client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
+    nachher = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dateien}
+    assert vorher == nachher
+
+
+def test_korrektur_und_response_ohne_personenbezug(isolated_data_dir, kein_ffprobe_bedarf):
+    """AR-5: weder Store-Zeile noch Response tragen player_id, Trikotnummer oder Name."""
+    from squadvector_core.userstore import lies_cv_korrekturen
+
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    text = antwort.text.lower()
+    for verboten in ("player_id", "trikot", "spielername", "nachname"):
+        assert verboten not in text
+    con = connect_for_api(isolated_data_dir)
+    try:
+        rows = lies_cv_korrekturen(con, analyse_id)
+        spalten = {
+            r[1]
+            for r in con.execute("PRAGMA table_info(cv_korrektur)").fetchall()
+        }
+    finally:
+        con.close()
+    assert spalten == {
+        "analyse_id",
+        "lauf_utc",
+        "track_id",
+        "neues_team",
+        "angelegt_utc",
+        "geaendert_utc",
+    }
+    assert rows[0].neues_team in ("a", "b")
+
+
+def test_korrektur_ball_track_ist_422(isolated_data_dir, kein_ffprobe_bedarf):
+    """Der Ball-Track (klasse=ball, track_id 3) hat kein Team und ist nicht
+    korrigierbar; eine Korrektur darauf wuerde nur eine Schein-Kennzeichnung
+    erzeugen (Story 8.5)."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 3, "team": "b"}
+    )
+    assert antwort.status_code == 422
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+
+
+def test_korrektur_leeres_manifest_ist_409(isolated_data_dir, kein_ffprobe_bedarf):
+    """Ein leeres Manifest ({}) traegt kein lauf_utc: die Korrektur laesst sich
+    nicht an den Lauf binden -> 409, nie ein 500er."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    (verzeichnis / vision.MANIFEST_FILENAME).write_text("{}", encoding="utf-8")
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    assert antwort.status_code == 409
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+
+
+def test_korrektur_recompute_deckt_sich_mit_kern_aggregation(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Determinismus (AR-7): die On-Demand-Re-Aggregation im Endpoint liefert
+    dieselben Team-Kennzahlen wie ein direkter Aufruf der puren Kern-Aggregation
+    auf denselben Positionen. Track 1 wird auf sein eigenes Team 'a' korrigiert
+    (Label-No-op), sodass der Vergleich die Plumbing-Kette prueft (Parquet-Lesen,
+    Override, team_kennzahlen) statt eine Vertauschung zu maskieren. Verglichen
+    werden die frames-unabhaengigen Team-Felder (Ballbesitz, Paesse, Schuesse)."""
+    import numpy as np
+    import polars as pl
+
+    from squadvector_api.main import _vision_config
+    from squadvector_core import vision_aggregation
+
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "a"}
+    )
+    assert antwort.status_code == 200
+    endpoint_teams = {
+        z["team"]: z for z in antwort.json()["data"]["team"]["data"]["teams"]
+    }
+
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    df = pl.read_parquet(
+        verzeichnis / vision.CALIBRATION_DIRNAME / vision.POSITIONEN_FILENAME
+    )
+    # frames_verarbeitet beeinflusst nur ball_abdeckung, nicht die verglichenen
+    # Felder; 1000 spiegelt team_kennzahlen.json (die Endpoint-Quelle).
+    ref = vision_aggregation.team_kennzahlen(df, _vision_config(), 1000, np, pl)
+    ref_teams = {z["team"]: z for z in ref["teams"]}
+
+    assert set(endpoint_teams) == set(ref_teams)
+    for team, z in ref_teams.items():
+        assert endpoint_teams[team]["ballbesitz_anteil"] == z["ballbesitz_anteil"]
+        assert endpoint_teams[team]["paesse"] == z["paesse"]
+        assert endpoint_teams[team]["schuesse"] == z["schuesse"]

@@ -6,6 +6,12 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     # Config-Loader (jobs-Sektion aus configs/domain.yaml, AR-13)
     "pyyaml>=6.0",
+    # Reine Kennzahlen-Aggregation (vision_aggregation, Story 8.3B/8.5): np/pl
+    # sind injizierte Parameter, aber api ruft die Funktionen zur Lesezeit fuer
+    # die On-Demand-Re-Aggregation einer Team-Korrektur. Versionen wie pipeline,
+    # kein cv2/torch (AD-6, serving-lean).
+    "polars>=1.42,<1.43",
+    "numpy>=1.26,<3",
 ]
 
 [dependency-groups]

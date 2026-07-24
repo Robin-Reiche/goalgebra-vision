@@ -11,6 +11,11 @@ dependencies = [
     "python-multipart>=0.0.20",
     "squadvector-core",
     "uvicorn>=0.35",
+    # On-Demand-Re-Aggregation einer Team-Korrektur (Story 8.5) laeuft synchron
+    # im Serving ueber squadvector_core.vision_aggregation. Reine numpy/polars-
+    # Wheels, kein cv2/torch (AD-6, serving-lean). Versionen wie pipeline.
+    "polars>=1.42,<1.43",
+    "numpy>=1.26,<3",
 ]
 
 [dependency-groups]

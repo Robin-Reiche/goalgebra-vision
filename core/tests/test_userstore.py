@@ -425,6 +425,26 @@ def test_delete_cv_analyse_removes_exactly_one_row(data_dir):
         con.close()
 
 
+def test_delete_cv_analyse_loescht_korrekturen_mit(data_dir):
+    """Story 8.5: die Roh-Artefakte samt Track-IDs verschwinden beim Loeschen der
+    Analyse, die cv_korrektur-Zeilen duerfen nicht verwaist zurueckbleiben."""
+    con = connect_for_api(data_dir)
+    try:
+        _insert(con)
+        userstore.setze_cv_korrektur(
+            con,
+            analyse_id="20260719T221530Z_a3f9c1",
+            lauf_utc="2026-07-24T12:00:00+00:00",
+            track_id=1,
+            neues_team="b",
+        )
+        assert len(userstore.lies_cv_korrekturen(con, "20260719T221530Z_a3f9c1")) == 1
+        assert userstore.delete_cv_analyse(con, "20260719T221530Z_a3f9c1") is True
+        assert userstore.lies_cv_korrekturen(con, "20260719T221530Z_a3f9c1") == []
+    finally:
+        con.close()
+
+
 def test_cv_analyse_rejects_unknown_zustand(data_dir):
     con = connect_for_api(data_dir)
     try:
@@ -601,5 +621,123 @@ def test_tracking_neustart_raeumt_den_alten_grund_weg(data_dir):
         assert neu.grund is None
         assert neu.tracking_job_id == "t2"
         assert neu.befund_json == '{"geeignet": true}'
+    finally:
+        con.close()
+
+
+# --- Story 8.5: manuelle Team-Korrekturen -----------------------------------
+
+
+def _v4_store(data_dir):
+    """Eine bestehende v4-Datei mit CV-Zeile, ohne cv_korrektur (Stand vor 8.5).
+
+    Der Weg ueber connect_for_api plus Ruecksetzen ist einfacher als ein
+    handgeschriebenes DDL: das cv_analysen-Schema aendert sich zwischen v4 und
+    v5 nicht, nur die additive cv_korrektur-Tabelle kommt hinzu.
+    """
+    con = connect_for_api(data_dir)
+    _insert(con)
+    con.execute("DROP TABLE cv_korrektur")
+    con.execute("PRAGMA user_version = 4")
+    con.close()
+
+
+def test_migration_v4_to_v5_keeps_existing_rows(data_dir):
+    """Die additive Migration legt cv_korrektur an, ohne cv_analysen zu ruehren."""
+    _v4_store(data_dir)
+    con = connect_for_api(data_dir)
+    try:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == USERSTORE_VERSION
+        analysen = userstore.list_cv_analysen(con)
+        assert [a.analyse_id for a in analysen] == ["20260719T221530Z_a3f9c1"]
+        assert analysen[0].zustand == userstore.CV_PREFLIGHT_LAEUFT
+        # cv_korrektur existiert jetzt und ist leer.
+        assert userstore.lies_cv_korrekturen(con, "20260719T221530Z_a3f9c1") == []
+    finally:
+        con.close()
+
+
+def test_migration_5_check_bleibt_eingefroren():
+    """Der CHECK ('a','b') ist ein eingefrorenes Literal: ein fremdes Team bricht."""
+    con = sqlite3.connect(":memory:")
+    try:
+        userstore._migrate_to_5(con)
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute(
+                "INSERT INTO cv_korrektur VALUES ('a1', 'lauf', 5, 'c', 't', 't')"
+            )
+    finally:
+        con.close()
+
+
+def test_cv_korrektur_round_trip(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        gesetzt = userstore.setze_cv_korrektur(
+            con,
+            analyse_id="20260719T221530Z_a3f9c1",
+            lauf_utc="2026-07-24T00:00:00+00:00",
+            track_id=7,
+            neues_team="b",
+        )
+        assert gesetzt.neues_team == "b"
+        assert gesetzt.track_id == 7
+        gelesen = userstore.lies_cv_korrekturen(con, "20260719T221530Z_a3f9c1")
+        assert len(gelesen) == 1
+        assert gelesen[0].neues_team == "b"
+        # Eine andere Analyse sieht die Korrektur nicht.
+        assert userstore.lies_cv_korrekturen(con, "20260719T221530Z_bbbbbb") == []
+        geloescht = userstore.loesche_cv_korrektur(
+            con,
+            analyse_id="20260719T221530Z_a3f9c1",
+            lauf_utc="2026-07-24T00:00:00+00:00",
+            track_id=7,
+        )
+        assert geloescht is True
+        assert userstore.lies_cv_korrekturen(con, "20260719T221530Z_a3f9c1") == []
+        # Erneutes Loeschen meldet False (keine Zeile getroffen).
+        assert (
+            userstore.loesche_cv_korrektur(
+                con,
+                analyse_id="20260719T221530Z_a3f9c1",
+                lauf_utc="2026-07-24T00:00:00+00:00",
+                track_id=7,
+            )
+            is False
+        )
+    finally:
+        con.close()
+
+
+def test_cv_korrektur_upsert_ueberschreibt_team(data_dir):
+    """Ein zweites Setzen desselben Tracks aendert neues_team und geaendert_utc,
+    der angelegt_utc-Stempel bleibt der erste, es entsteht keine zweite Zeile."""
+    con = connect_for_api(data_dir)
+    try:
+        erst = userstore.setze_cv_korrektur(
+            con, analyse_id="20260719T221530Z_a3f9c1", lauf_utc="L", track_id=3, neues_team="a"
+        )
+        zweit = userstore.setze_cv_korrektur(
+            con, analyse_id="20260719T221530Z_a3f9c1", lauf_utc="L", track_id=3, neues_team="b"
+        )
+        assert zweit.neues_team == "b"
+        assert zweit.angelegt_utc == erst.angelegt_utc
+        assert zweit.geaendert_utc >= erst.geaendert_utc
+        assert len(userstore.lies_cv_korrekturen(con, "20260719T221530Z_a3f9c1")) == 1
+    finally:
+        con.close()
+
+
+def test_cv_korrektur_lehnt_fremdes_team_ab(data_dir):
+    con = connect_for_api(data_dir)
+    try:
+        with pytest.raises(UserStoreError, match="Unbekanntes Team"):
+            userstore.setze_cv_korrektur(
+                con,
+                analyse_id="20260719T221530Z_a3f9c1",
+                lauf_utc="L",
+                track_id=1,
+                neues_team="c",
+            )
     finally:
         con.close()

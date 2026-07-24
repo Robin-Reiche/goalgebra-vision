@@ -3048,16 +3048,29 @@
         "type": "object"
       },
       "VisionErgebnisData": {
-        "description": "Die drei Ergebnis-Panels plus der ehrliche Lauf-Zustand.\n\nBei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die\nDetail-Seite zeigt dann den Lauf-Status statt der Panels.",
+        "description": "Die drei Ergebnis-Panels plus Qualitaets-Kennzeichnung und Korrektur-Stand.\n\nBei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die\nDetail-Seite zeigt dann den Lauf-Status statt der Panels.\n\n``manuelle_korrektur`` ist true, wenn mindestens eine Team-Korrektur des\naktuellen Laufs angewandt wurde. ``veraltete_korrekturen`` zaehlt die\ngespeicherten Korrekturen eines fruehen Laufs (anderes ``lauf_utc``), die\nnach einem Neu-Lauf nicht mehr anwendbar sind (AR-11) — sie werden nur\nvermerkt, nie angewandt.",
         "properties": {
+          "guete": {
+            "$ref": "#/components/schemas/VisionGueteSlot"
+          },
           "kennzahlen": {
             "$ref": "#/components/schemas/VisionKennzahlenSlot"
+          },
+          "manuelle_korrektur": {
+            "default": false,
+            "title": "Manuelle Korrektur",
+            "type": "boolean"
           },
           "positionen": {
             "$ref": "#/components/schemas/VisionPositionenSlot"
           },
           "team": {
             "$ref": "#/components/schemas/VisionTeamSlot"
+          },
+          "veraltete_korrekturen": {
+            "default": 0,
+            "title": "Veraltete Korrekturen",
+            "type": "integer"
           },
           "zustand": {
             "enum": [
@@ -3079,7 +3092,8 @@
           "zustand",
           "kennzahlen",
           "team",
-          "positionen"
+          "positionen",
+          "guete"
         ],
         "title": "VisionErgebnisData",
         "type": "object"
@@ -3098,6 +3112,76 @@
           "meta"
         ],
         "title": "VisionErgebnisResponse",
+        "type": "object"
+      },
+      "VisionGueteData": {
+        "description": "Qualitaets-Kennzeichnung des Laufs aus quality/guete.json, bewertet gegen\nconfig.qualitaet (Story 8.5). Die Roh-Messwerte plus die im Backend\ngefaellte Degradations-Entscheidung; das Frontend rendert nur.\n\n``null`` heisst unbekannt (AR-11): ein nicht gemessener Wert wird nie mit 0\naufgefuellt und nie als degradiert markiert. guete ist team-unabhaengig und\ndamit orthogonal zu einer Team-Korrektur.",
+        "properties": {
+          "kalibrierung_degradiert": {
+            "title": "Kalibrierung Degradiert",
+            "type": "boolean"
+          },
+          "reprojektionsfehler_meter": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reprojektionsfehler Meter"
+          },
+          "track_abdeckung_degradiert": {
+            "title": "Track Abdeckung Degradiert",
+            "type": "boolean"
+          },
+          "track_abdeckung_gesamt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Abdeckung Gesamt"
+          }
+        },
+        "required": [
+          "track_abdeckung_gesamt",
+          "reprojektionsfehler_meter",
+          "track_abdeckung_degradiert",
+          "kalibrierung_degradiert"
+        ],
+        "title": "VisionGueteData",
+        "type": "object"
+      },
+      "VisionGueteSlot": {
+        "description": "Guete-Slot (Absence-Vertrag): genau eines von data/absence. Fehlt oder\nkaputt ist ``source_failed`` — die uebrigen Slots bleiben davon unberuehrt\n(kein 500).",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionGueteData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionGueteSlot",
         "type": "object"
       },
       "VisionKennzahlenData": {
@@ -3143,6 +3227,35 @@
         "title": "VisionKennzahlenSlot",
         "type": "object"
       },
+      "VisionKorrekturRequest": {
+        "description": "Manuelle Team-Korrektur eines anonymen Tracks (Story 8.5). ``team=null``\nsetzt die Korrektur zurueck (loescht die Zeile). Kein Personenbezug: nur die\nlauf-lokale ``track_id`` und das generische Ziel-Team (a/b), nie player_id,\nTrikotnummer oder Name (AR-5).",
+        "properties": {
+          "team": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "track_id"
+        ],
+        "title": "VisionKorrekturRequest",
+        "type": "object"
+      },
       "VisionParameters": {
         "properties": {
           "aggregation": {
@@ -3150,6 +3263,9 @@
           },
           "preflight": {
             "$ref": "#/components/schemas/VisionPreflightParameters"
+          },
+          "qualitaet": {
+            "$ref": "#/components/schemas/VisionQualitaetParameters"
           },
           "tracking": {
             "$ref": "#/components/schemas/VisionTrackingParameters"
@@ -3162,7 +3278,8 @@
           "upload",
           "preflight",
           "tracking",
-          "aggregation"
+          "aggregation",
+          "qualitaet"
         ],
         "title": "VisionParameters",
         "type": "object"
@@ -3326,6 +3443,25 @@
           "homographie_reprojektionsfehler_max_meter"
         ],
         "title": "VisionPreflightParameters",
+        "type": "object"
+      },
+      "VisionQualitaetParameters": {
+        "description": "Degradations-Schwellen aus configs/domain.yaml (Story 8.5, AR-13).\n\nDie Ergebnisansicht erklaert damit „Eingeschränkt belastbar\" (Track-\nAbdeckung und Reprojektionsfehler), ohne ein Zahlenliteral im Frontend zu\ntragen. Die fachliche Degradations-Entscheidung faellt im Backend, das\nFrontend rendert nur (die Flags kommen aus dem guete-Slot).",
+        "properties": {
+          "reprojektionsfehler_max_meter": {
+            "title": "Reprojektionsfehler Max Meter",
+            "type": "number"
+          },
+          "track_abdeckung_min": {
+            "title": "Track Abdeckung Min",
+            "type": "number"
+          }
+        },
+        "required": [
+          "reprojektionsfehler_max_meter",
+          "track_abdeckung_min"
+        ],
+        "title": "VisionQualitaetParameters",
         "type": "object"
       },
       "VisionTeamData": {
@@ -3520,6 +3656,11 @@
             ],
             "title": "Abdeckung"
           },
+          "abdeckung_degradiert": {
+            "default": false,
+            "title": "Abdeckung Degradiert",
+            "type": "boolean"
+          },
           "distanz_m": {
             "anyOf": [
               {
@@ -3556,6 +3697,11 @@
           "klasse": {
             "title": "Klasse",
             "type": "string"
+          },
+          "manuell_korrigiert": {
+            "default": false,
+            "title": "Manuell Korrigiert",
+            "type": "boolean"
           },
           "positionen": {
             "title": "Positionen",
@@ -5239,6 +5385,102 @@
           }
         },
         "summary": "Ergebnisse einer abgeschlossenen Video-Analyse (Kennzahlen, Team, Positionen)"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/korrektur": {
+      "post": {
+        "operationId": "post_vision_analyse_korrektur_api_vision_analyses__analyse_id__korrektur_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisionKorrekturRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionErgebnisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Team-Zuordnung eines Tracks manuell korrigieren oder zurücksetzen"
       }
     },
     "/api/vision/analyses/{analyse_id}/preflight": {

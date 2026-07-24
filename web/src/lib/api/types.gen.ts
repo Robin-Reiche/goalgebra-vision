@@ -295,6 +295,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/analyses/{analyse_id}/korrektur": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Team-Zuordnung eines Tracks manuell korrigieren oder zurücksetzen */
+        post: operations["post_vision_analyse_korrektur_api_vision_analyses__analyse_id__korrektur_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vision/analyses/{analyse_id}/preflight": {
         parameters: {
             query?: never;
@@ -1368,15 +1385,32 @@ export interface components {
         };
         /**
          * VisionErgebnisData
-         * @description Die drei Ergebnis-Panels plus der ehrliche Lauf-Zustand.
+         * @description Die drei Ergebnis-Panels plus Qualitaets-Kennzeichnung und Korrektur-Stand.
          *
          *     Bei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die
          *     Detail-Seite zeigt dann den Lauf-Status statt der Panels.
+         *
+         *     ``manuelle_korrektur`` ist true, wenn mindestens eine Team-Korrektur des
+         *     aktuellen Laufs angewandt wurde. ``veraltete_korrekturen`` zaehlt die
+         *     gespeicherten Korrekturen eines fruehen Laufs (anderes ``lauf_utc``), die
+         *     nach einem Neu-Lauf nicht mehr anwendbar sind (AR-11) — sie werden nur
+         *     vermerkt, nie angewandt.
          */
         VisionErgebnisData: {
+            guete: components["schemas"]["VisionGueteSlot"];
             kennzahlen: components["schemas"]["VisionKennzahlenSlot"];
+            /**
+             * Manuelle Korrektur
+             * @default false
+             */
+            manuelle_korrektur: boolean;
             positionen: components["schemas"]["VisionPositionenSlot"];
             team: components["schemas"]["VisionTeamSlot"];
+            /**
+             * Veraltete Korrekturen
+             * @default 0
+             */
+            veraltete_korrekturen: number;
             /**
              * Zustand
              * @enum {string}
@@ -1387,6 +1421,36 @@ export interface components {
         VisionErgebnisResponse: {
             data: components["schemas"]["VisionErgebnisData"];
             meta: components["schemas"]["ResponseMeta"];
+        };
+        /**
+         * VisionGueteData
+         * @description Qualitaets-Kennzeichnung des Laufs aus quality/guete.json, bewertet gegen
+         *     config.qualitaet (Story 8.5). Die Roh-Messwerte plus die im Backend
+         *     gefaellte Degradations-Entscheidung; das Frontend rendert nur.
+         *
+         *     ``null`` heisst unbekannt (AR-11): ein nicht gemessener Wert wird nie mit 0
+         *     aufgefuellt und nie als degradiert markiert. guete ist team-unabhaengig und
+         *     damit orthogonal zu einer Team-Korrektur.
+         */
+        VisionGueteData: {
+            /** Kalibrierung Degradiert */
+            kalibrierung_degradiert: boolean;
+            /** Reprojektionsfehler Meter */
+            reprojektionsfehler_meter: number | null;
+            /** Track Abdeckung Degradiert */
+            track_abdeckung_degradiert: boolean;
+            /** Track Abdeckung Gesamt */
+            track_abdeckung_gesamt: number | null;
+        };
+        /**
+         * VisionGueteSlot
+         * @description Guete-Slot (Absence-Vertrag): genau eines von data/absence. Fehlt oder
+         *     kaputt ist ``source_failed`` — die uebrigen Slots bleiben davon unberuehrt
+         *     (kein 500).
+         */
+        VisionGueteSlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["VisionGueteData"] | null;
         };
         /** VisionKennzahlenData */
         VisionKennzahlenData: {
@@ -1401,10 +1465,24 @@ export interface components {
             absence?: components["schemas"]["Absence"] | null;
             data?: components["schemas"]["VisionKennzahlenData"] | null;
         };
+        /**
+         * VisionKorrekturRequest
+         * @description Manuelle Team-Korrektur eines anonymen Tracks (Story 8.5). ``team=null``
+         *     setzt die Korrektur zurueck (loescht die Zeile). Kein Personenbezug: nur die
+         *     lauf-lokale ``track_id`` und das generische Ziel-Team (a/b), nie player_id,
+         *     Trikotnummer oder Name (AR-5).
+         */
+        VisionKorrekturRequest: {
+            /** Team */
+            team?: ("a" | "b") | null;
+            /** Track Id */
+            track_id: number;
+        };
         /** VisionParameters */
         VisionParameters: {
             aggregation: components["schemas"]["VisionAggregationParameters"];
             preflight: components["schemas"]["VisionPreflightParameters"];
+            qualitaet: components["schemas"]["VisionQualitaetParameters"];
             tracking: components["schemas"]["VisionTrackingParameters"];
             upload: components["schemas"]["VisionUploadParameters"];
         };
@@ -1460,6 +1538,21 @@ export interface components {
             min_frames_mit_feldlinien: number;
             /** Stichproben Frames */
             stichproben_frames: number;
+        };
+        /**
+         * VisionQualitaetParameters
+         * @description Degradations-Schwellen aus configs/domain.yaml (Story 8.5, AR-13).
+         *
+         *     Die Ergebnisansicht erklaert damit „Eingeschränkt belastbar" (Track-
+         *     Abdeckung und Reprojektionsfehler), ohne ein Zahlenliteral im Frontend zu
+         *     tragen. Die fachliche Degradations-Entscheidung faellt im Backend, das
+         *     Frontend rendert nur (die Flags kommen aus dem guete-Slot).
+         */
+        VisionQualitaetParameters: {
+            /** Reprojektionsfehler Max Meter */
+            reprojektionsfehler_max_meter: number;
+            /** Track Abdeckung Min */
+            track_abdeckung_min: number;
         };
         /**
          * VisionTeamData
@@ -1521,6 +1614,11 @@ export interface components {
         VisionTrackKennzahl: {
             /** Abdeckung */
             abdeckung: number | null;
+            /**
+             * Abdeckung Degradiert
+             * @default false
+             */
+            abdeckung_degradiert: boolean;
             /** Distanz M */
             distanz_m: number | null;
             /** Geschwindigkeit Schnitt M S */
@@ -1529,6 +1627,11 @@ export interface components {
             geschwindigkeit_spitze_m_s: number | null;
             /** Klasse */
             klasse: string;
+            /**
+             * Manuell Korrigiert
+             * @default false
+             */
+            manuell_korrigiert: boolean;
             /** Positionen */
             positionen: number;
             /** Sprints */
@@ -2518,6 +2621,64 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionErgebnisResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    post_vision_analyse_korrektur_api_vision_analyses__analyse_id__korrektur_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisionKorrekturRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

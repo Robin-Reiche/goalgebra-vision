@@ -63,15 +63,19 @@ from squadvector_core.userstore import (
     CV_TRACKING_FERTIG,
     CV_TRACKING_LAEUFT,
     CvAnalyse,
+    CvKorrektur,
     UserStoreError,
     connect_for_api,
     delete_cv_analyse,
     get_cv_analyse,
     insert_cv_analyse,
     insert_decision,
+    lies_cv_korrekturen,
     list_cv_analysen,
+    loesche_cv_korrektur,
     read_latest_decisions,
     set_cv_analyse_zustand,
+    setze_cv_korrektur,
 )
 
 log = logging.getLogger("squadvector.api")
@@ -163,11 +167,25 @@ class VisionAggregationParameters(BaseModel):
     schuss_min_geschwindigkeit_m_s: float
 
 
+class VisionQualitaetParameters(BaseModel):
+    """Degradations-Schwellen aus configs/domain.yaml (Story 8.5, AR-13).
+
+    Die Ergebnisansicht erklaert damit „Eingeschränkt belastbar" (Track-
+    Abdeckung und Reprojektionsfehler), ohne ein Zahlenliteral im Frontend zu
+    tragen. Die fachliche Degradations-Entscheidung faellt im Backend, das
+    Frontend rendert nur (die Flags kommen aus dem guete-Slot).
+    """
+
+    reprojektionsfehler_max_meter: float
+    track_abdeckung_min: float
+
+
 class VisionParameters(BaseModel):
     upload: VisionUploadParameters
     preflight: VisionPreflightParameters
     tracking: VisionTrackingParameters
     aggregation: VisionAggregationParameters
+    qualitaet: VisionQualitaetParameters
 
 
 class ResponseMeta(BaseModel):
@@ -3454,6 +3472,12 @@ def _vision_response_meta(
                     config.aggregation.schuss_min_geschwindigkeit_m_s
                 ),
             ),
+            qualitaet=VisionQualitaetParameters(
+                reprojektionsfehler_max_meter=(
+                    config.qualitaet.reprojektionsfehler_max_meter
+                ),
+                track_abdeckung_min=config.qualitaet.track_abdeckung_min,
+            ),
         ),
     )
 
@@ -3535,6 +3559,15 @@ class VisionTrackKennzahl(BaseModel):
     sprints: int | None
     verworfene_schritte: int | None
     abdeckung: float | None
+    # Story 8.5: Track-Abdeckung dieser Zeile unter der Degradations-Schwelle
+    # (config.qualitaet.track_abdeckung_min). Die Entscheidung faellt im Backend,
+    # das Frontend haengt daran nur den Tag „Eingeschränkt belastbar". null-
+    # Abdeckung ist nie degradiert (unbekannt, nicht schlecht, AR-11).
+    abdeckung_degradiert: bool = False
+    # Story 8.5: das Team dieses Tracks wurde manuell korrigiert (aktueller Lauf).
+    # Treibt den Tag „Manuell korrigiert" der betroffenen Zeile, reload-fest, weil
+    # es aus der angewandten cv_korrektur-Zeile stammt, nicht aus UI-Zustand.
+    manuell_korrigiert: bool = False
 
 
 class VisionKennzahlenData(BaseModel):
@@ -3628,17 +3661,57 @@ class VisionPositionenSlot(BaseModel):
         return self
 
 
+class VisionGueteData(BaseModel):
+    """Qualitaets-Kennzeichnung des Laufs aus quality/guete.json, bewertet gegen
+    config.qualitaet (Story 8.5). Die Roh-Messwerte plus die im Backend
+    gefaellte Degradations-Entscheidung; das Frontend rendert nur.
+
+    ``null`` heisst unbekannt (AR-11): ein nicht gemessener Wert wird nie mit 0
+    aufgefuellt und nie als degradiert markiert. guete ist team-unabhaengig und
+    damit orthogonal zu einer Team-Korrektur.
+    """
+
+    track_abdeckung_gesamt: float | None
+    reprojektionsfehler_meter: float | None
+    track_abdeckung_degradiert: bool
+    kalibrierung_degradiert: bool
+
+
+class VisionGueteSlot(BaseModel):
+    """Guete-Slot (Absence-Vertrag): genau eines von data/absence. Fehlt oder
+    kaputt ist ``source_failed`` — die uebrigen Slots bleiben davon unberuehrt
+    (kein 500)."""
+
+    data: VisionGueteData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "VisionGueteSlot":
+        if (self.data is None) == (self.absence is None):
+            raise ValueError("VisionGueteSlot braucht genau eines von data/absence.")
+        return self
+
+
 class VisionErgebnisData(BaseModel):
-    """Die drei Ergebnis-Panels plus der ehrliche Lauf-Zustand.
+    """Die drei Ergebnis-Panels plus Qualitaets-Kennzeichnung und Korrektur-Stand.
 
     Bei ``zustand != tracking_fertig`` tragen alle Slots ``not_covered``; die
     Detail-Seite zeigt dann den Lauf-Status statt der Panels.
+
+    ``manuelle_korrektur`` ist true, wenn mindestens eine Team-Korrektur des
+    aktuellen Laufs angewandt wurde. ``veraltete_korrekturen`` zaehlt die
+    gespeicherten Korrekturen eines fruehen Laufs (anderes ``lauf_utc``), die
+    nach einem Neu-Lauf nicht mehr anwendbar sind (AR-11) — sie werden nur
+    vermerkt, nie angewandt.
     """
 
     zustand: VisionZustand
     kennzahlen: VisionKennzahlenSlot
     team: VisionTeamSlot
     positionen: VisionPositionenSlot
+    guete: VisionGueteSlot
+    manuelle_korrektur: bool = False
+    veraltete_korrekturen: int = 0
 
 
 class VisionErgebnisResponse(BaseModel):
@@ -4465,6 +4538,9 @@ _TEAM_QUELLE_KAPUTT = (
 _POSITIONEN_QUELLE_KAPUTT = (
     "Die Positionsdaten sind nicht lesbar: die Datei fehlt oder ist beschädigt."
 )
+_GUETE_QUELLE_KAPUTT = (
+    "Die Qualitäts-Kennzeichnung ist nicht lesbar: die Datei fehlt oder ist beschädigt."
+)
 
 
 def _lies_parquet(pfad: Path, spalten: tuple[str, ...]) -> list[dict[str, Any]] | None:
@@ -4488,7 +4564,18 @@ def _lies_parquet(pfad: Path, spalten: tuple[str, ...]) -> list[dict[str, Any]] 
     return [dict(zip(spalten, zeile)) for zeile in zeilen]
 
 
-def _lies_track_kennzahlen(verzeichnis: Path) -> VisionKennzahlenSlot:
+def _track_degradiert(abdeckung: Any, config: core_vision.VisionConfig) -> bool:
+    """Track-Abdeckung dieser Zeile unter der Schwelle? null ist nie degradiert."""
+    return (
+        isinstance(abdeckung, (int, float))
+        and not isinstance(abdeckung, bool)
+        and abdeckung < config.qualitaet.track_abdeckung_min
+    )
+
+
+def _lies_track_kennzahlen(
+    verzeichnis: Path, config: core_vision.VisionConfig
+) -> VisionKennzahlenSlot:
     pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TRACK_KENNZAHLEN_FILENAME
     zeilen = _lies_parquet(pfad, _TRACK_KENNZAHLEN_SPALTEN)
     if zeilen is None:
@@ -4496,7 +4583,13 @@ def _lies_track_kennzahlen(verzeichnis: Path) -> VisionKennzahlenSlot:
             absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
         )
     try:
-        tracks = [VisionTrackKennzahl(**zeile) for zeile in zeilen]
+        tracks = [
+            VisionTrackKennzahl(
+                **zeile,
+                abdeckung_degradiert=_track_degradiert(zeile.get("abdeckung"), config),
+            )
+            for zeile in zeilen
+        ]
     except ValidationError:
         return VisionKennzahlenSlot(
             absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
@@ -4504,14 +4597,9 @@ def _lies_track_kennzahlen(verzeichnis: Path) -> VisionKennzahlenSlot:
     return VisionKennzahlenSlot(data=VisionKennzahlenData(tracks=tracks))
 
 
-def _lies_team_kennzahlen(verzeichnis: Path) -> VisionTeamSlot:
-    pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TEAM_KENNZAHLEN_FILENAME
-    try:
-        roh = json.loads(pfad.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return VisionTeamSlot(
-            absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
-        )
+def _team_slot_aus_roh(roh: Any) -> VisionTeamSlot:
+    """Baut den Team-Slot aus dem team_kennzahlen-Dict — dieselbe Form, ob aus
+    team_kennzahlen.json gelesen oder bei einer Korrektur neu gerechnet."""
     if not isinstance(roh, dict):
         return VisionTeamSlot(
             absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
@@ -4543,6 +4631,17 @@ def _lies_team_kennzahlen(verzeichnis: Path) -> VisionTeamSlot:
     return VisionTeamSlot(data=data)
 
 
+def _lies_team_kennzahlen(verzeichnis: Path) -> VisionTeamSlot:
+    pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TEAM_KENNZAHLEN_FILENAME
+    try:
+        roh = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return VisionTeamSlot(
+            absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
+        )
+    return _team_slot_aus_roh(roh)
+
+
 def _lies_positionen(verzeichnis: Path) -> VisionPositionenSlot:
     pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.POSITIONEN_FILENAME
     zeilen = _lies_parquet(pfad, _POSITIONEN_SPALTEN)
@@ -4559,9 +4658,227 @@ def _lies_positionen(verzeichnis: Path) -> VisionPositionenSlot:
     return VisionPositionenSlot(data=VisionPositionenData(positionen=positionen))
 
 
-def _ergebnis_data(data_dir, analyse: CvAnalyse) -> VisionErgebnisData:
-    """Baut die drei Ergebnis-Slots. Kein 500er: jede fehlende/kaputte Quelle
-    wird zur typisierten Absenz (AR-7). Vor ``tracking_fertig`` liegt kein
+def _lies_guete(verzeichnis: Path, config: core_vision.VisionConfig) -> VisionGueteSlot:
+    """quality/guete.json gegen config.qualitaet bewerten (Story 8.5).
+
+    Die Degradations-Entscheidung faellt hier im Backend: Track-Abdeckung unter
+    ``track_abdeckung_min`` bzw. Reprojektionsfehler ueber
+    ``reprojektionsfehler_max_meter``. Fehlt oder kaputt → ``source_failed``,
+    die uebrigen Slots bleiben ``data`` (kein 500). null-Messwerte sind nie
+    degradiert (unbekannt, nicht schlecht, AR-11)."""
+    pfad = verzeichnis / core_vision.QUALITY_DIRNAME / core_vision.GUETE_FILENAME
+    try:
+        roh = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return VisionGueteSlot(
+            absence=Absence(code="source_failed", erklaerung=_GUETE_QUELLE_KAPUTT)
+        )
+    if not isinstance(roh, dict):
+        return VisionGueteSlot(
+            absence=Absence(code="source_failed", erklaerung=_GUETE_QUELLE_KAPUTT)
+        )
+    abdeckung = _als_zahl_oder_none(roh.get("track_abdeckung_gesamt"))
+    reproj = _als_zahl_oder_none(roh.get("reprojektionsfehler_meter"))
+    return VisionGueteSlot(
+        data=VisionGueteData(
+            track_abdeckung_gesamt=abdeckung,
+            reprojektionsfehler_meter=reproj,
+            track_abdeckung_degradiert=(
+                abdeckung is not None and abdeckung < config.qualitaet.track_abdeckung_min
+            ),
+            kalibrierung_degradiert=(
+                reproj is not None
+                and reproj > config.qualitaet.reprojektionsfehler_max_meter
+            ),
+        )
+    )
+
+
+def _als_zahl_oder_none(wert: Any) -> float | None:
+    # NaN/Infinity (json.loads akzeptiert diese Tokens) sind kein bekannter
+    # Messwert: als null behandeln. Sonst leckt ein ungueltiges JSON-Token in die
+    # Response und der Client-JSON-Parser bricht, und die Degradations-Schwelle
+    # vergliche gegen NaN (immer False).
+    if isinstance(wert, (int, float)) and not isinstance(wert, bool) and math.isfinite(wert):
+        return float(wert)
+    return None
+
+
+def _lies_lauf_utc(verzeichnis: Path) -> str | None:
+    """``manifest.lauf_utc`` des aktuellen Laufs; None bei fehlendem/leerem
+    Manifest. Die Korrektur bindet daran: ein Neu-Lauf vergibt ein neues
+    lauf_utc und macht Alt-Korrekturen unanwendbar (AR-11)."""
+    try:
+        roh = json.loads(
+            (verzeichnis / core_vision.MANIFEST_FILENAME).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    wert = roh.get("lauf_utc") if isinstance(roh, dict) else None
+    return wert if isinstance(wert, str) and wert.strip() else None
+
+
+def _lies_frames_verarbeitet(verzeichnis: Path) -> int:
+    """``frames_verarbeitet`` des Laufs — Basis der Re-Aggregation.
+
+    Primaer aus metrics/team_kennzahlen.json (autoritativ, team-unabhaengig, fuer
+    einen fertigen Lauf garantiert vorhanden), Fallback tracks/lauf.json. So
+    bleibt ``ball_abdeckung_anteil`` unter einer Team-Korrektur unveraendert,
+    statt bei fehlender lauf.json still auf 0/null zu kippen. Ein float-Wert
+    (z. B. 4.0) zaehlt ebenso, fehlt der Wert ueberall, ist er 0."""
+    for pfad in (
+        verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TEAM_KENNZAHLEN_FILENAME,
+        verzeichnis / core_vision.TRACKS_DIRNAME / core_vision.LAUF_FILENAME,
+    ):
+        try:
+            roh = json.loads(pfad.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        wert = roh.get("frames_verarbeitet") if isinstance(roh, dict) else None
+        if isinstance(wert, (int, float)) and not isinstance(wert, bool) and math.isfinite(wert):
+            return int(wert)
+    return 0
+
+
+def _track_ids_im_lauf(verzeichnis: Path) -> set[int] | None:
+    """Korrigierbare Track-IDs aus track_kennzahlen.parquet; None bei unlesbarer
+    Datei. Nur Spieler-Tracks: der Ball-Track hat kein Team, eine Korrektur
+    darauf ist sinnlos und wuerde nur eine Schein-Kennzeichnung erzeugen
+    (Story 8.5)."""
+    pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TRACK_KENNZAHLEN_FILENAME
+    zeilen = _lies_parquet(pfad, ("track_id", "klasse"))
+    if zeilen is None:
+        return None
+    ids: set[int] = set()
+    for z in zeilen:
+        tid = z.get("track_id")
+        # Ein Spieler-Track mit null/nicht-numerischer track_id (kaputtes Artefakt)
+        # darf keinen int(None)-500 werfen: der Endpoint verspricht 409/422 (AR-7).
+        if (
+            z.get("klasse") == "spieler"
+            and isinstance(tid, (int, float))
+            and not isinstance(tid, bool)
+            and math.isfinite(tid)
+        ):
+            ids.add(int(tid))
+    return ids
+
+
+def _wende_team_korrektur_an(
+    verzeichnis: Path,
+    config: core_vision.VisionConfig,
+    override: dict[int, str],
+    kennzahlen: VisionKennzahlenSlot,
+    team: VisionTeamSlot,
+    positionen: VisionPositionenSlot,
+) -> tuple[VisionKennzahlenSlot, VisionTeamSlot, VisionPositionenSlot, bool]:
+    """In-memory-Re-Aggregation einer Team-Korrektur (Story 8.5, AR-7).
+
+    Die Team-Spalte im Track-Slot und in den Positionen wird per
+    ``{track_id -> team}``-Map ueberlagert, ``team_kennzahlen`` aus den
+    ueberlagerten Positionen neu gerechnet. Kein Roh-Artefakt wird geschrieben.
+    Spieler-Metriken (Distanz/Geschwindigkeit/Sprints) haengen nur an x/y/t und
+    bleiben bit-identisch. Rueckgabe zusaetzlich, ob tatsaechlich etwas
+    ueberlagert wurde (``manuelle_korrektur``).
+
+    ``manuelle_korrektur`` folgt allein der Team-Neu-Aggregation: nur wenn
+    ``team_kennzahlen`` tatsaechlich neu gerechnet wurde, trifft der
+    TeamPanel-Vermerk auf korrigierte Zahlen. Das Label je Track traegt seinen
+    eigenen ``manuell_korrigiert``-Flag, unabhaengig davon. So entsteht kein
+    Vermerk auf unveraenderten Roh-Zahlen, falls die Positionen mal unlesbar
+    sind (kennzahlen intakt, Re-Aggregation faellt aus)."""
+    if kennzahlen.data is not None:
+        neue_tracks = [
+            t.model_copy(update={"team": override[t.track_id], "manuell_korrigiert": True})
+            if t.track_id in override
+            else t
+            for t in kennzahlen.data.tracks
+        ]
+        kennzahlen = VisionKennzahlenSlot(data=VisionKennzahlenData(tracks=neue_tracks))
+
+    if positionen.data is not None:
+        # Nur die Team-Spalte wird ueberlagert. ``angriffsrichtung`` ist
+        # team-abgeleitet und bleibt lauf-original; sie treibt heute keine
+        # Kennzahl und keinen Team-Heatmap-/Replay-Consumer (die keyen auf team).
+        neue_pos = [
+            p.model_copy(update={"team": override[p.track_id]})
+            if p.track_id in override
+            else p
+            for p in positionen.data.positionen
+        ]
+        positionen = VisionPositionenSlot(data=VisionPositionenData(positionen=neue_pos))
+
+    neu = _rechne_team_kennzahlen_neu(verzeichnis, config, override)
+    manuelle = neu is not None
+    if manuelle:
+        team = neu
+    return kennzahlen, team, positionen, manuelle
+
+
+def _rechne_team_kennzahlen_neu(
+    verzeichnis: Path, config: core_vision.VisionConfig, override: dict[int, str]
+) -> VisionTeamSlot | None:
+    """``team_kennzahlen`` aus den in-memory ueberlagerten Positionen (Story 8.5).
+
+    Liest calibration/positionen.parquet frisch mit polars, ueberlagert die
+    Team-Spalte per Map und ruft die pure Aggregation aus
+    ``squadvector_core.vision_aggregation``. None bei unlesbaren Positionen —
+    der Aufrufer behaelt dann den Roh-Team-Slot."""
+    import numpy as np
+    import polars as pl
+
+    from squadvector_core import vision_aggregation
+
+    pos_pfad = (
+        verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.POSITIONEN_FILENAME
+    )
+    try:
+        df = pl.read_parquet(pos_pfad)
+    except Exception:  # noqa: BLE001 — unlesbare/kaputte Positionen sind Absenz, kein 500
+        log.warning("Positionen fuer Team-Re-Aggregation unlesbar", exc_info=True)
+        return None
+    frames_verarbeitet = _lies_frames_verarbeitet(verzeichnis)
+    # Der Join/Coalesce und die Aggregation im selben Guard: fehlen die Spalten
+    # track_id/team (Schema-Drift), wirft polars — das ist Absenz, kein 500 (AR-7).
+    try:
+        if override:
+            # Trägt keine der korrigierten Track-IDs in den Positionen (leere oder
+            # desynchronisierte Positionen bei intakter track_kennzahlen), wäre die
+            # Re-Aggregation ein reiner Roh-Recompute: sie würde den Vermerk
+            # „Manuell korrigiert" über unveränderten Zahlen erzeugen. Dann nichts
+            # anwenden, Roh-Team behalten.
+            if "track_id" not in df.columns or df.filter(
+                pl.col("track_id").is_in(list(override.keys()))
+            ).is_empty():
+                return None
+            ov = pl.DataFrame(
+                {
+                    "track_id": list(override.keys()),
+                    "_neues_team": list(override.values()),
+                },
+                schema={"track_id": pl.Int64, "_neues_team": pl.Utf8},
+            )
+            df = (
+                df.join(ov, on="track_id", how="left")
+                .with_columns(pl.coalesce(["_neues_team", "team"]).alias("team"))
+                .drop("_neues_team")
+            )
+        roh = vision_aggregation.team_kennzahlen(df, config, frames_verarbeitet, np, pl)
+    except Exception:  # noqa: BLE001 — schema-fremde/kaputte Positionen sind Absenz, kein 500
+        log.warning("Team-Re-Aggregation fehlgeschlagen", exc_info=True)
+        return None
+    return _team_slot_aus_roh(roh)
+
+
+def _ergebnis_data(
+    data_dir,
+    analyse: CvAnalyse,
+    config: core_vision.VisionConfig,
+    korrekturen: list[CvKorrektur],
+) -> VisionErgebnisData:
+    """Baut die Ergebnis-Slots plus Qualitaets-Kennzeichnung und wendet
+    anwendbare Team-Korrekturen in-memory an. Kein 500er: jede fehlende/kaputte
+    Quelle wird zur typisierten Absenz (AR-7). Vor ``tracking_fertig`` liegt kein
     Artefakt vor, alle Slots tragen ``not_covered``."""
     if analyse.zustand != CV_TRACKING_FERTIG:
         absence = Absence(code="not_covered", erklaerung=_ERGEBNIS_NICHT_FERTIG_TEXT)
@@ -4570,12 +4887,13 @@ def _ergebnis_data(data_dir, analyse: CvAnalyse) -> VisionErgebnisData:
             kennzahlen=VisionKennzahlenSlot(absence=absence),
             team=VisionTeamSlot(absence=absence),
             positionen=VisionPositionenSlot(absence=absence),
+            guete=VisionGueteSlot(absence=absence),
         )
     try:
         verzeichnis = core_vision.analyse_dir(data_dir, analyse.analyse_id)
     except core_vision.VisionConfigError:
         # ID-Guard: der Store-Eintrag existiert, aber der Pfad ist unbrauchbar.
-        # Alle drei Panels als source_failed statt 500.
+        # Alle Panels als source_failed statt 500.
         return VisionErgebnisData(
             zustand=analyse.zustand,
             kennzahlen=VisionKennzahlenSlot(
@@ -4587,12 +4905,42 @@ def _ergebnis_data(data_dir, analyse: CvAnalyse) -> VisionErgebnisData:
             positionen=VisionPositionenSlot(
                 absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
             ),
+            guete=VisionGueteSlot(
+                absence=Absence(code="source_failed", erklaerung=_GUETE_QUELLE_KAPUTT)
+            ),
+        )
+    kennzahlen = _lies_track_kennzahlen(verzeichnis, config)
+    team = _lies_team_kennzahlen(verzeichnis)
+    positionen = _lies_positionen(verzeichnis)
+    guete = _lies_guete(verzeichnis, config)
+
+    # Korrekturen nach manifest.lauf_utc partitionieren: nur die des aktuellen
+    # Laufs sind anwendbar, Alt-Korrekturen werden nur vermerkt (AR-11). Ist das
+    # Manifest transient unlesbar (lauf_utc None), lassen sich Korrekturen nicht
+    # zuordnen: dann nichts anwenden UND nichts als "aus einem frueheren Lauf"
+    # vermerken (falsche Ursache), die Werte kommen beim naechsten Lesen zurueck.
+    lauf_utc = _lies_lauf_utc(verzeichnis)
+    anwendbar = {
+        k.track_id: k.neues_team
+        for k in korrekturen
+        if lauf_utc is not None and k.lauf_utc == lauf_utc
+    }
+    veraltet = sum(
+        1 for k in korrekturen if lauf_utc is not None and k.lauf_utc != lauf_utc
+    )
+    manuelle = False
+    if anwendbar:
+        kennzahlen, team, positionen, manuelle = _wende_team_korrektur_an(
+            verzeichnis, config, anwendbar, kennzahlen, team, positionen
         )
     return VisionErgebnisData(
         zustand=analyse.zustand,
-        kennzahlen=_lies_track_kennzahlen(verzeichnis),
-        team=_lies_team_kennzahlen(verzeichnis),
-        positionen=_lies_positionen(verzeichnis),
+        kennzahlen=kennzahlen,
+        team=team,
+        positionen=positionen,
+        guete=guete,
+        manuelle_korrektur=manuelle,
+        veraltete_korrekturen=veraltet,
     )
 
 
@@ -4614,12 +4962,116 @@ def get_vision_analyse_ergebnis(analyse_id: str) -> VisionErgebnisResponse:
         analyse, _phase, _fortschritt = _ziehe_zustand_nach(
             store, data_dir, jobs_config, analyse
         )
+        # Korrekturen unter der offenen Verbindung lesen, bevor sie schliesst.
+        korrekturen = lies_cv_korrekturen(store, analyse_id)
     except UserStoreError as exc:
         raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
     finally:
         store.close()
     return VisionErgebnisResponse(
-        data=_ergebnis_data(data_dir, analyse),
+        data=_ergebnis_data(data_dir, analyse, config, korrekturen),
+        meta=_vision_response_meta(state, config),
+    )
+
+
+class VisionKorrekturRequest(BaseModel):
+    """Manuelle Team-Korrektur eines anonymen Tracks (Story 8.5). ``team=null``
+    setzt die Korrektur zurueck (loescht die Zeile). Kein Personenbezug: nur die
+    lauf-lokale ``track_id`` und das generische Ziel-Team (a/b), nie player_id,
+    Trikotnummer oder Name (AR-5)."""
+
+    track_id: int
+    team: Literal["a", "b"] | None = None
+
+
+_KORREKTUR_NICHT_FERTIG_DETAIL = (
+    "Eine Team-Korrektur ist erst nach einem abgeschlossenen Voll-Lauf möglich. "
+    "Diese Analyse steht auf '{zustand}'."
+)
+
+
+@app.post(
+    "/api/vision/analyses/{analyse_id}/korrektur",
+    response_model=VisionErgebnisResponse,
+    summary="Team-Zuordnung eines Tracks manuell korrigieren oder zurücksetzen",
+    responses=_PROBLEM_RESPONSES,
+)
+def post_vision_analyse_korrektur(
+    analyse_id: str, anfrage: VisionKorrekturRequest
+) -> VisionErgebnisResponse:
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        analyse, _phase, _fortschritt = _ziehe_zustand_nach(
+            store, data_dir, jobs_config, analyse
+        )
+        if analyse.zustand != CV_TRACKING_FERTIG:
+            raise HTTPException(
+                status_code=409,
+                detail=_KORREKTUR_NICHT_FERTIG_DETAIL.format(zustand=analyse.zustand),
+            )
+        try:
+            verzeichnis = core_vision.analyse_dir(data_dir, analyse_id)
+        except core_vision.VisionConfigError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        # Die Korrektur bindet an manifest.lauf_utc. Ein leeres Manifest ({})
+        # traegt kein lauf_utc: der Lauf hat kein Ergebnis hinterlegt (409).
+        lauf_utc = _lies_lauf_utc(verzeichnis)
+        if lauf_utc is None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Der Lauf hat kein lesbares Manifest mit Lauf-Zeitstempel "
+                    "hinterlegt; eine Team-Korrektur lässt sich nicht binden. "
+                    "Bitte den Voll-Lauf neu starten."
+                ),
+            )
+        track_ids = _track_ids_im_lauf(verzeichnis)
+        if track_ids is None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Die Track-Kennzahlen dieses Laufs sind nicht lesbar; die "
+                    "Track-Zuordnung lässt sich nicht prüfen. Bitte den Voll-Lauf "
+                    "neu starten."
+                ),
+            )
+        if anfrage.track_id not in track_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Track {anfrage.track_id} ist in diesem Lauf kein korrigierbarer "
+                    "Spieler-Track. Nur ein Spieler-Track dieses Laufs ist korrigierbar."
+                ),
+            )
+        try:
+            if anfrage.team is None:
+                loesche_cv_korrektur(
+                    store,
+                    analyse_id=analyse_id,
+                    lauf_utc=lauf_utc,
+                    track_id=anfrage.track_id,
+                )
+            else:
+                setze_cv_korrektur(
+                    store,
+                    analyse_id=analyse_id,
+                    lauf_utc=lauf_utc,
+                    track_id=anfrage.track_id,
+                    neues_team=anfrage.team,
+                )
+            korrekturen = lies_cv_korrekturen(store, analyse_id)
+        except UserStoreError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        store.close()
+    return VisionErgebnisResponse(
+        data=_ergebnis_data(data_dir, analyse, config, korrekturen),
         meta=_vision_response_meta(state, config),
     )
 

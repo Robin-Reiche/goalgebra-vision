@@ -1,0 +1,195 @@
+{
+  "schema_version": 2,
+  "lauf_utc": "2026-07-25T15:17:24.984717+00:00",
+  "segment": {
+    "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+    "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+    "minuten": 10.0,
+    "frames": 15000,
+    "fps": 25.0,
+    "dauer_s": 600.0,
+    "video_aufloesung": "3840x1906",
+    "gsr_aufloesung": "3840x1906",
+    "angleichung": "identisch (3840x1906), keine Angleichung noetig",
+    "skalierung": {
+      "x": 1.0,
+      "y": 1.0
+    },
+    "matching": "fusspunkt-distanz",
+    "fusspunkt_radius_px": 48,
+    "feld_filter": {
+      "art": "pitch-polygon aus GSR-Seitenlinien",
+      "gt_roh": 329978,
+      "gt_im_feld": 317865
+    },
+    "kachelung": {
+      "spalten": 4,
+      "zeilen": 2,
+      "ueberlappung_px": 128
+    }
+  },
+  "hardware": {
+    "cpu": "12th Gen Intel(R) Core(TM) i9-12950HX",
+    "kerne": 16,
+    "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
+    "geraet": "cuda"
+  },
+  "schwellen": {
+    "detection_precision": 0.6,
+    "detection_recall": 0.55
+  },
+  "berichtete_kennzahlen": {
+    "track_abdeckung": 0.9,
+    "id_wechsel_pro_spieler_10min": 1.5
+  },
+  "gewaehlt": "b",
+  "kandidaten": [
+    {
+      "name": "a",
+      "detector": "PekingU/rtdetr_v2_r50vd",
+      "detector_klasse": "RTDetrV2ForObjectDetection",
+      "tracker": "bytetrack",
+      "versionen": {
+        "python": "3.11.15",
+        "torch": "2.13.0+cu130",
+        "transformers": "5.14.1",
+        "trackers": "2.5.0.post0",
+        "opencv": "4.13.0",
+        "numpy": "2.4.6"
+      },
+      "lizenzen": {
+        "detector_code": "Apache-2.0",
+        "detector_gewichte": "Apache-2.0",
+        "tracker_code": "Apache-2.0",
+        "tracker_gewichte": "keine (trainingsfrei)",
+        "auf_allowlist": true
+      },
+      "laufzeit_s": 5464.046644743,
+      "spieler": {
+        "precision": 0.6821036733444666,
+        "recall": 0.6450505717836188,
+        "treffer": 205039,
+        "falsch_positiv": 95559,
+        "verpasst": 112826,
+        "track_abdeckung": 0.09019803917554285,
+        "id_wechsel_pro_spieler_10min": 357.04347826086956,
+        "gt_tracks": 23,
+        "id_wechsel_gesamt": 8212
+      },
+      "ball": {
+        "precision": 0.0,
+        "recall": null,
+        "treffer": 0,
+        "falsch_positiv": 1828,
+        "verpasst": 0,
+        "track_abdeckung": null,
+        "id_wechsel_pro_spieler_10min": null,
+        "gt_tracks": 0,
+        "id_wechsel_gesamt": 0
+      },
+      "pruefung": {
+        "detection_precision": {
+          "wert": 0.6821036733444666,
+          "schwelle": 0.6,
+          "richtung": ">=",
+          "bestanden": true
+        },
+        "detection_recall": {
+          "wert": 0.6450505717836188,
+          "schwelle": 0.55,
+          "richtung": ">=",
+          "bestanden": true
+        }
+      },
+      "berichtet": {
+        "track_abdeckung": {
+          "wert": 0.09019803917554285,
+          "referenz": 0.9,
+          "richtung": ">="
+        },
+        "id_wechsel_pro_spieler_10min": {
+          "wert": 357.04347826086956,
+          "referenz": 1.5,
+          "richtung": "<="
+        }
+      },
+      "bestanden": true
+    },
+    {
+      "name": "b",
+      "detector": "ustc-community/dfine-medium-coco",
+      "detector_klasse": "DFineForObjectDetection",
+      "tracker": "ocsort",
+      "versionen": {
+        "python": "3.11.15",
+        "torch": "2.13.0+cu130",
+        "transformers": "5.14.1",
+        "trackers": "2.5.0.post0",
+        "opencv": "4.13.0",
+        "numpy": "2.4.6"
+      },
+      "lizenzen": {
+        "detector_code": "Apache-2.0",
+        "detector_gewichte": "Apache-2.0",
+        "tracker_code": "Apache-2.0",
+        "tracker_gewichte": "keine (trainingsfrei)",
+        "auf_allowlist": true
+      },
+      "laufzeit_s": 3654.5411502159986,
+      "spieler": {
+        "precision": 0.693407052642751,
+        "recall": 0.6577163261132871,
+        "treffer": 209065,
+        "falsch_positiv": 92439,
+        "verpasst": 108800,
+        "track_abdeckung": 0.07609723192804801,
+        "id_wechsel_pro_spieler_10min": 273.5652173913044,
+        "gt_tracks": 23,
+        "id_wechsel_gesamt": 6292
+      },
+      "ball": {
+        "precision": 0.0,
+        "recall": null,
+        "treffer": 0,
+        "falsch_positiv": 4486,
+        "verpasst": 0,
+        "track_abdeckung": null,
+        "id_wechsel_pro_spieler_10min": null,
+        "gt_tracks": 0,
+        "id_wechsel_gesamt": 0
+      },
+      "pruefung": {
+        "detection_precision": {
+          "wert": 0.693407052642751,
+          "schwelle": 0.6,
+          "richtung": ">=",
+          "bestanden": true
+        },
+        "detection_recall": {
+          "wert": 0.6577163261132871,
+          "schwelle": 0.55,
+          "richtung": ">=",
+          "bestanden": true
+        }
+      },
+      "berichtet": {
+        "track_abdeckung": {
+          "wert": 0.07609723192804801,
+          "referenz": 0.9,
+          "richtung": ">="
+        },
+        "id_wechsel_pro_spieler_10min": {
+          "wert": 273.5652173913044,
+          "referenz": 1.5,
+          "richtung": "<="
+        }
+      },
+      "bestanden": true
+    }
+  ],
+  "bestanden": [
+    "a",
+    "b"
+  ],
+  "entscheid": "Bestanden (Muss: Precision/Recall plus Lizenz-Sauberkeit) haben: Kandidat a, Kandidat b. Track-Abdeckung und ID-Wechsel sind berichtete, NICHT blockierende Kennzahlen (Correct-Course 2026-07-22): auf dem Nacht-Referenz-Segment ist die Abdeckung strukturell recall-gedeckelt und die ID-Wechsel-Schwelle liegt jenseits publizierter SOTA. Ihr Referenzwert dient nur der Einordnung; ob eine Ergebniszeile als \"eingeschraenkt belastbar\" gilt (8.3B, SM-V2), entscheidet zur Laufzeit vision.qualitaet.track_abdeckung_min, nicht dieser Bericht. Gewaehlter Stack (configs/domain.yaml): Kandidat b."
+}

@@ -609,8 +609,26 @@ vision:
     # gemessener Recall ohne Kachelung ~0.09, mit 3x2-Kachelung ~0.45
     # (spec-8-2, Debug Log 2026-07-21). Kostet ~4.7x Laufzeit; gilt fuer
     # Tracking-Job UND Auswahl-Gate, damit das Gate misst, was der Job faehrt.
+    #
+    # 3x2 -> 4x2 am 2026-07-25, belegt durch einen vollen Gate-Lauf ueber
+    # dieselben 15.000 Frames desselben Referenz-Segments
+    # (auswahl-gate-cv-modelle-kachel-4x2.md gegen den kanonischen Lauf vom
+    # 2026-07-21). Kandidat b: Recall 0.609 -> 0.658 bei Precision 0.689 ->
+    # 0.693, also 15.404 zusaetzlich gefundene Spieler. Kandidat a zeigt
+    # dasselbe Bild, Recall 0.596 -> 0.645 bei unveraenderter Precision.
+    # Der Grund ist die Verzerrung: eine 3x2-Kachel des 4096x1080-Materials
+    # hat Seitenverhaeltnis 2.23 und wird auf den quadratischen 640er-Eingang
+    # gequetscht, eine 4x2-Kachel liegt bei 1.01. Mehr Kacheln sind nicht
+    # automatisch besser, 4x3 hob den Recall weiter auf 0.693, senkte die
+    # Precision aber auf 0.659 (mehr Doppel-Detektionen in den Ueberlappungen,
+    # als die NMS zusammenfuehrt).
+    #
+    # Preis: die ID-Wechsel je Spieler und 10 Minuten steigen von 212.6 auf
+    # 273.6. Mehr Detektionen heissen mehr Tracks und damit mehr Wechsel. Das
+    # ist eine berichtete, nicht blockierende Kennzahl (Correct-Course
+    # 2026-07-22), der Tracker laeuft damit aber unruhiger.
     kachelung:
-      spalten: 3
+      spalten: 4
       zeilen: 2
       ueberlappung_px: 128
   qualitaet:

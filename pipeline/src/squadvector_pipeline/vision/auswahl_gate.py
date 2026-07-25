@@ -479,8 +479,16 @@ def berichtete_werte(kennzahlen: dict, gate) -> dict:
     """Track-Abdeckung und ID-Wechsel als berichtete, NICHT blockierende Kennzahlen.
 
     Sie tragen ihren Referenzwert (die frueher blockierende Schwelle) zur
-    Einordnung, aber kein ``bestanden`` — sie speisen die "eingeschraenkt
-    belastbar"-Degradation (8.3B, SM-V2), nicht den Gate-Entscheid.
+    Einordnung, aber kein ``bestanden`` — sie gehen nicht in den Gate-Entscheid
+    ein.
+
+    Der Referenzwert wird NUR berichtet, er ist mit nichts verdrahtet: die
+    "eingeschraenkt belastbar"-Degradation (8.3B, SM-V2) entscheidet zur
+    Laufzeit unabhaengig ueber ``vision.qualitaet.track_abdeckung_min`` (0,85)
+    je Track-Zeile, nicht ueber den Gate-Referenzwert (0,90) dieses
+    Segment-Laufs. Die beiden Zahlen sind bewusst verschieden: hier steht die
+    frueher geforderte Gate-Schwelle als historischer Massstab, dort die
+    Serving-Schwelle, ab der eine einzelne Zeile als eingeschraenkt gilt.
     """
     return {
         "track_abdeckung": {
@@ -494,6 +502,19 @@ def berichtete_werte(kennzahlen: dict, gate) -> dict:
             "richtung": "<=",
         },
     }
+
+
+def besteht_muss(pruefung: dict, lizenzen: dict) -> bool:
+    """Der vollstaendige Muss-Entscheid eines Kandidaten (Correct-Course 2026-07-22).
+
+    Zwei Bedingungen, beide notwendig: jede Muss-Kennzahl aus
+    ``pruefe_schwellen`` besteht UND die Lizenzen liegen auf der Allowlist.
+    Ein Kandidat mit guter Detektion, aber unbelegter oder abgelehnter Lizenz
+    faellt durch — die harte Randbedingung "kein AGPL" steht ueber der Messung.
+    """
+    return all(p["bestanden"] for p in pruefung.values()) and bool(
+        lizenzen["auf_allowlist"]
+    )
 
 
 # --- Lauf -------------------------------------------------------------------
@@ -751,7 +772,8 @@ def _zahl_oder_strich(wert, stellen: int = 3) -> str:
 
 def _markdown(bericht: dict) -> str:
     zeilen = [
-        "# Auswahl-Gate CV-Modelle (Story 8.2, T-9)",
+        "# Auswahl-Gate CV-Modelle (Story 8.2, T-9, "
+        "Vertrag neu verankert im Correct-Course 2026-07-22)",
         "",
         f"Erzeugt: {bericht['lauf_utc']} · "
         f"`squadvector-pipeline cv-auswahl-gate`",
@@ -1037,10 +1059,12 @@ def run_auswahl_gate(
             lizenzen = _lizenzen(data_dir, kandidat)
             # Muss (blockierend): Precision/Recall UND Lizenz-Sauberkeit
             # (Correct-Course 2026-07-22). Abdeckung/ID-Wechsel sind berichtet.
-            bestanden_kandidat = (
-                all(p["bestanden"] for p in pruefung.values())
-                and bool(lizenzen["auf_allowlist"])
-            )
+            # Fail-closed: `_lizenzen` setzt auf_allowlist=False auch dann, wenn
+            # eine Lizenz gar nicht ermittelbar war (fehlende Paket-Metadaten,
+            # leerer Model-Card-Eintrag). "Unbekannt" faellt hier also hart wie
+            # "abgelehnt" durch. Das ist gewollt — ein Gewicht ohne belegbare
+            # Lizenz darf die harte Randbedingung "kein AGPL" nicht passieren.
+            bestanden_kandidat = besteht_muss(pruefung, lizenzen)
             eintraege.append(
                 {
                     "name": kandidat.name,
@@ -1078,19 +1102,26 @@ def run_auswahl_gate(
             "blockierende Kennzahlen (Correct-Course 2026-07-22): auf dem "
             "Nacht-Referenz-Segment ist die Abdeckung strukturell recall-"
             "gedeckelt und die ID-Wechsel-Schwelle liegt jenseits publizierter "
-            "SOTA. Sie speisen die \"eingeschraenkt belastbar\"-Degradation "
-            "(8.3B, SM-V2)." + gewaehlt_hinweis
+            "SOTA. Ihr Referenzwert dient nur der Einordnung; ob eine "
+            "Ergebniszeile als \"eingeschraenkt belastbar\" gilt (8.3B, SM-V2), "
+            "entscheidet zur Laufzeit vision.qualitaet.track_abdeckung_min, "
+            "nicht dieser Bericht." + gewaehlt_hinweis
             if bestanden
             else (
                 "**Kein Kandidat erfuellt den Muss-Boden (Precision/Recall) "
-                "oder die Lizenz-Pruefung.** Die Story wird damit nicht still "
+                "und die Lizenz-Pruefung zugleich.** Die Story wird damit nicht still "
                 "fortgesetzt (Gate-Text epics.md:2167): der Worst-Case-"
                 "Detektions-Boden wird NICHT weiter abgesenkt. Gemessen wurde "
                 "mit Kachelung (P-1) und der Fusspunkt-Messung (2026-07-21)."
             )
         )
         bericht = {
-            "schema_version": 1,
+            # 2 seit dem Correct-Course 2026-07-22: `schwellen` traegt nur noch
+            # Precision/Recall, Abdeckung und ID-Wechsel sind nach
+            # `berichtete_kennzahlen` gewandert und je Kandidat kam `berichtet`
+            # dazu. Ein v1-Leser, der schwellen.track_abdeckung erwartet, muss
+            # das an der Version erkennen koennen statt am KeyError.
+            "schema_version": 2,
             "lauf_utc": utc_now_iso(),
             "segment": {
                 "video": str(video),

@@ -5179,6 +5179,15 @@ def _kandidat_fuer_lauf(config: core_vision.VisionConfig, gewuenscht: str | None
     Ohne Angabe UND ohne Eintrag unter vision.auswahl_gate.gewaehlt gibt es
     keinen stillen Fallback auf den ersten Kandidaten — die Modellwahl waere
     dann nicht nachvollziehbar, und genau das fordert AR-21.
+
+    Geprueft wird nur, DASS ein Kandidat entschieden ist, nicht ob er das
+    Auswahl-Gate bestanden hat: `gewaehlt` wird bewusst NICHT gegen die
+    `bestanden`-Liste des letzten Gate-Berichts gegengeprueft. Der Eintrag ist
+    per AD-6/AR-21 die menschliche Entscheidung, sie steht in versionierter
+    Config und geht damit ueber Review. Ein von Hand auf einen durchgefallenen
+    Kandidaten gesetztes `gewaehlt` startet also Voll-Laeufe. Das ist der Preis
+    dafuer, dass ein ausdruecklicher Vergleichslauf moeglich bleibt, ohne den
+    Start an ein Berichts-Artefakt zu koppeln, das fehlen oder veralten kann.
     """
     if gewuenscht is not None:
         try:

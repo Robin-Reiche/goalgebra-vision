@@ -170,6 +170,27 @@ def test_berichtete_kennzahl_blockiert_nicht(bauer, kennzahl):
     assert kennzahl in gate.berichtete_werte(kennzahlen, GATE)
 
 
+@pytest.mark.parametrize(
+    ("bauer", "auf_allowlist", "erwartet"),
+    [
+        (_pred_perfekt, True, True),
+        (_pred_perfekt, False, False),
+        (_pred_verpasst, True, False),
+        (_pred_verpasst, False, False),
+    ],
+)
+def test_muss_boden_verlangt_kennzahlen_und_lizenz(bauer, auf_allowlist, erwartet):
+    """Beide Muss-Bedingungen sind notwendig (Correct-Course 2026-07-22).
+
+    Vor allem der zweite Fall: gute Detektion, aber Lizenz nicht auf der
+    Allowlist, muss durchfallen. Sonst waere die harte Randbedingung
+    "kein AGPL" allein von der Messung ueberstimmbar.
+    """
+    gt = _gt()
+    pruefung = gate.pruefe_schwellen(_kennzahlen(bauer(gt), gt), GATE)
+    assert gate.besteht_muss(pruefung, {"auf_allowlist": auf_allowlist}) is erwartet
+
+
 def test_nicht_bestimmte_kennzahl_besteht_nicht():
     """null heisst unbekannt, nicht gut: ein leerer Lauf darf nie durchgehen."""
     pruefung = gate.pruefe_schwellen(_kennzahlen({}, {}), GATE)

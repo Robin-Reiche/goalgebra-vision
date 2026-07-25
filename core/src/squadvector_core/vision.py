@@ -158,6 +158,10 @@ class TrackingConfig:
     team_max_abstand_lab: float
     rasen_pruef_radius_px: int
     kachelung: KachelungConfig
+    # Rechen-Praezision des Detektors, "fp32" oder "fp16". Gilt fuer den
+    # Tracking-Job UND das Auswahl-Gate, damit das Gate misst, was der Job
+    # faehrt (dieselbe Begruendung wie bei der Kachelung).
+    praezision: str
 
 
 @dataclass(frozen=True)
@@ -375,6 +379,12 @@ def _load_tracking(vision: dict) -> TrackingConfig:
             f"configs/domain.yaml: {parent}.detektion_min_konfidenz ist ein "
             "Score zwischen 0 und 1, keine Prozentzahl."
         )
+    praezision = _text(tracking, "praezision", parent).lower()
+    if praezision not in ("fp32", "fp16"):
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.praezision ist '{praezision}'. "
+            "Erlaubt sind 'fp32' und 'fp16'."
+        )
     kachelung_parent = f"{parent}.kachelung"
     kachelung = _section(tracking, "kachelung", kachelung_parent)
     return TrackingConfig(
@@ -390,6 +400,7 @@ def _load_tracking(vision: dict) -> TrackingConfig:
             zeilen=_ganzzahl(kachelung, "zeilen", kachelung_parent),
             ueberlappung_px=_ganzzahl(kachelung, "ueberlappung_px", kachelung_parent, minimum=0),
         ),
+        praezision=praezision,
     )
 
 

@@ -37,7 +37,9 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -223,6 +225,7 @@ class _Detektor:
         min_konfidenz: float,
         id2klasse: dict,
         geraet: str = "cpu",
+        halb: bool = False,
     ) -> None:
         self._modell = modell
         self._prozessor = prozessor
@@ -230,18 +233,32 @@ class _Detektor:
         self._min_konfidenz = min_konfidenz
         self._id2klasse = id2klasse
         self._geraet = geraet
+        self._halb = halb
 
-    def detektiere(self, frames: list) -> list[list[tuple]]:
-        """Je Frame eine Liste ``(x1, y1, x2, y2, score, klasse)``."""
+    def vorbereiten(self, frames: list):
+        """Der CPU-Anteil: BGR nach RGB, Skalieren, Normalisieren.
+
+        Getrennt von ``detektiere_vorbereitet``, damit der Tracking-Job ihn
+        in einen Vorlauf-Thread legen kann: gemessen kostet er 60 der 260 ms
+        je Frame und lief bisher zwangslaeufig waehrend die GPU wartete
+        (Messung 2026-07-25). Beruehrt bewusst kein CUDA — ein Tensor auf
+        dem Geraet gehoert dem rechnenden Thread.
+        """
         # cv2 liefert BGR, die Prozessoren erwarten RGB. copy(), weil der
         # negative Stride sonst bis in torch.from_numpy durchschlaegt.
         rgb = [frame[:, :, ::-1].copy() for frame in frames]
-        eingabe = self._prozessor(images=rgb, return_tensors="pt").to(self._geraet)
+        eingabe = self._prozessor(images=rgb, return_tensors="pt")
+        return eingabe, [[f.shape[0], f.shape[1]] for f in frames]
+
+    def detektiere_vorbereitet(self, vorbereitet) -> list[list[tuple]]:
+        """Der GPU-Anteil zu ``vorbereiten``: je Bild eine Boxenliste."""
+        eingabe, masse = vorbereitet
+        eingabe = eingabe.to(self._geraet)
+        if self._halb:
+            eingabe["pixel_values"] = eingabe["pixel_values"].half()
         with self._torch.inference_mode():
             ausgabe = self._modell(**eingabe)
-        groessen = self._torch.tensor(
-            [[f.shape[0], f.shape[1]] for f in frames], device=self._geraet
-        )
+        groessen = self._torch.tensor(masse, device=self._geraet)
         ergebnisse = self._prozessor.post_process_object_detection(
             ausgabe, threshold=self._min_konfidenz, target_sizes=groessen
         )
@@ -258,6 +275,10 @@ class _Detektor:
                     boxen.append((*box, float(score), klasse))
             gefunden.append(boxen)
         return gefunden
+
+    def detektiere(self, frames: list) -> list[list[tuple]]:
+        """Je Frame eine Liste ``(x1, y1, x2, y2, score, klasse)``."""
+        return self.detektiere_vorbereitet(self.vorbereiten(frames))
 
 
 def _nms_kacheln(boxen: list[tuple], iou_max: float = 0.6) -> list[tuple]:
@@ -295,37 +316,71 @@ class _KachelDetektor:
         self._basis = basis
         self._kachelung = kachelung
         self._np = np
+        # Ein Basis-Detektor ohne Zweiteilung ist zulaessig: die Kachelung
+        # braucht von ihm nur Boxen je Bild. Einmal aufgeloest statt je Frame.
+        self._basis_vorbereiten = getattr(basis, "vorbereiten", None)
 
-    def detektiere(self, frames: list) -> list[list[tuple]]:
+    def _schneiden(self, frame):
         spalten = self._kachelung.spalten
         zeilen = self._kachelung.zeilen
         rand = self._kachelung.ueberlappung_px
-        gefunden = []
+        hoehe, breite = frame.shape[:2]
+        kacheln, versaetze = [], []
+        for zeile in range(zeilen):
+            for spalte in range(spalten):
+                x1 = max(0, spalte * breite // spalten - (rand if spalte else 0))
+                x2 = min(
+                    breite,
+                    (spalte + 1) * breite // spalten
+                    + (rand if spalte < spalten - 1 else 0),
+                )
+                y1 = max(0, zeile * hoehe // zeilen - (rand if zeile else 0))
+                y2 = min(
+                    hoehe,
+                    (zeile + 1) * hoehe // zeilen
+                    + (rand if zeile < zeilen - 1 else 0),
+                )
+                kacheln.append(self._np.ascontiguousarray(frame[y1:y2, x1:x2]))
+                versaetze.append((x1, y1))
+        return kacheln, versaetze
+
+    def vorbereiten(self, frames: list):
+        """Schneiden und Vorverarbeiten je Frame, ohne GPU (siehe _Detektor).
+
+        Die Kacheln eines Frames bleiben ihr eigener Basis-Aufruf: gemessen
+        sind groessere Buendel auf der 8-GB-Karte langsamer, nicht schneller
+        (Kachel-Batch 48 auf 0.68x, Messung 2026-07-25).
+        """
+        vorbereitet = []
         for frame in frames:
-            hoehe, breite = frame.shape[:2]
-            kacheln, versaetze = [], []
-            for zeile in range(zeilen):
-                for spalte in range(spalten):
-                    x1 = max(0, spalte * breite // spalten - (rand if spalte else 0))
-                    x2 = min(
-                        breite,
-                        (spalte + 1) * breite // spalten
-                        + (rand if spalte < spalten - 1 else 0),
-                    )
-                    y1 = max(0, zeile * hoehe // zeilen - (rand if zeile else 0))
-                    y2 = min(
-                        hoehe,
-                        (zeile + 1) * hoehe // zeilen
-                        + (rand if zeile < zeilen - 1 else 0),
-                    )
-                    kacheln.append(self._np.ascontiguousarray(frame[y1:y2, x1:x2]))
-                    versaetze.append((x1, y1))
+            kacheln, versaetze = self._schneiden(frame)
+            vorbereitet.append(
+                (
+                    self._basis_vorbereiten(kacheln)
+                    if self._basis_vorbereiten
+                    else kacheln,
+                    versaetze,
+                )
+            )
+        return vorbereitet
+
+    def detektiere_vorbereitet(self, vorbereitet) -> list[list[tuple]]:
+        gefunden = []
+        for basis_vorbereitet, versaetze in vorbereitet:
+            kachel_ergebnisse = (
+                self._basis.detektiere_vorbereitet(basis_vorbereitet)
+                if self._basis_vorbereiten
+                else self._basis.detektiere(basis_vorbereitet)
+            )
             boxen = []
-            for (vx, vy), kachel_boxen in zip(versaetze, self._basis.detektiere(kacheln)):
+            for (vx, vy), kachel_boxen in zip(versaetze, kachel_ergebnisse):
                 for x1, y1, x2, y2, score, klasse in kachel_boxen:
                     boxen.append((x1 + vx, y1 + vy, x2 + vx, y2 + vy, score, klasse))
             gefunden.append(_nms_kacheln(boxen))
         return gefunden
+
+    def detektiere(self, frames: list) -> list[list[tuple]]:
+        return self.detektiere_vorbereitet(self.vorbereiten(frames))
 
 
 def _resolve_geraet(torch) -> str:
@@ -349,12 +404,16 @@ def _lade_detektor(
     *,
     kachelung=None,
     np=None,
+    praezision: str = "fp32",
 ):
     """Laedt Prozessor und Modell AUSSCHLIESSLICH lokal (E-5, NFR-1).
 
     Mit ``kachelung`` (KachelungConfig) und ``np`` kommt der Detektor
     gekachelt zurueck (P-1); ohne beides roh — die Tests ersetzen diese
     Funktion komplett und bleiben von der Kachelung unberuehrt.
+
+    ``praezision='fp16'`` haelt die Gewichte in halber Genauigkeit. Nur auf
+    CUDA: auf der CPU ist fp16 emuliert und damit langsamer statt schneller.
     """
     pfad = modell_pfad(data_dir, kandidat.detector)
     if not (pfad / "config.json").is_file():
@@ -387,7 +446,12 @@ def _lade_detektor(
         )
     geraet = _resolve_geraet(torch)
     modell.to(geraet)
-    detektor = _Detektor(modell, prozessor, torch, min_konfidenz, id2klasse, geraet)
+    halb = praezision == "fp16" and geraet == "cuda"
+    if halb:
+        modell.half()
+    detektor = _Detektor(
+        modell, prozessor, torch, min_konfidenz, id2klasse, geraet, halb
+    )
     if kachelung is not None and np is not None:
         return _KachelDetektor(detektor, kachelung, np)
     return detektor
@@ -471,22 +535,68 @@ def _erkenne(
     verworfen = 0
     spieler = 0
     verarbeitete: list[int] = []
+    # Vorlauf-Thread: Dekodieren, Rasen-Maske, Lab und die CPU-Vorbereitung
+    # des Detektors laufen, waehrend die GPU am vorigen Frame rechnet.
+    # Gemessen 1.36x, ohne jeden Einfluss auf das Ergebnis (2026-07-25):
+    # von 260 ms je Frame sind 94 ms reine CPU-Arbeit, die bisher
+    # zwangslaeufig anfiel, waehrend die Karte wartete. Die Schlange bleibt
+    # kurz — ein Posten traegt Maske und Lab eines 4K-Frames, das sind rund
+    # 46 MB.
+    schlange: queue.Queue = queue.Queue(maxsize=2)
+    stopp = threading.Event()
+    vorlauf_fehler: list[BaseException] = []
+    vorbereiten = getattr(detektor, "vorbereiten", None)
+    gesamt = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
+    erwartet = max(1, -(-gesamt // tracking.frame_schritt)) if gesamt > 0 else 0
+    gelesen = 0
+
+    def vorlauf() -> None:
+        nonlocal gelesen
+        index = 0
+        try:
+            while not stopp.is_set():
+                ok, frame = capture.read()
+                if not ok or frame is None:
+                    break
+                gelesen = index + 1
+                if index % tracking.frame_schritt == 0:
+                    posten = (
+                        index,
+                        rasen_maske(frame, cv2),
+                        cv2.cvtColor(frame, cv2.COLOR_BGR2LAB),
+                        vorbereiten([frame]) if vorbereiten else frame,
+                    )
+                    # Der Roh-Frame wird ab hier nicht mehr gebraucht und
+                    # gehoert nicht in die Schlange: 12,6 MB je Stueck.
+                    while not stopp.is_set():
+                        try:
+                            schlange.put(posten, timeout=0.5)
+                            break
+                        except queue.Full:
+                            continue
+                index += 1
+        except BaseException as exc:  # noqa: BLE001 - im Konsumenten geworfen
+            vorlauf_fehler.append(exc)
+        finally:
+            schlange.put(None)
+
+    faden = threading.Thread(target=vorlauf, name="cv-vorlauf", daemon=True)
     try:
         with pq.ParquetWriter(ziel, schema) as schreiber:
-            gesamt = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-            fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
-            erwartet = max(1, -(-gesamt // tracking.frame_schritt)) if gesamt > 0 else 0
-            index = 0
-            batch: list[tuple[int, object]] = []
+            faden.start()
+            batch: list[tuple[int, object, object, object]] = []
 
             def batch_abarbeiten() -> None:
                 nonlocal verworfen, spieler
                 zeilen: list[dict] = []
-                for (nummer, frame), boxen in zip(
-                    batch, detektor.detektiere([f for _, f in batch])
-                ):
-                    maske = rasen_maske(frame, cv2)
-                    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+                if vorbereiten:
+                    alle_boxen = [
+                        detektor.detektiere_vorbereitet(v)[0] for *_, v in batch
+                    ]
+                else:
+                    alle_boxen = detektor.detektiere([f for *_, f in batch])
+                for (nummer, maske, lab, _), boxen in zip(batch, alle_boxen):
                     for x1, y1, x2, y2, score, klasse in boxen:
                         # Der Rasen-Filter gilt NUR noch fuer Spieler (E-7,
                         # Story 8.3). Der Fusspunkt eines fliegenden Balls liegt
@@ -523,29 +633,40 @@ def _erkenne(
                                 "lab_b": lab_b,
                             }
                         )
-                verarbeitete.extend(nummer for nummer, _ in batch)
+                verarbeitete.extend(nummer for nummer, *_ in batch)
                 if zeilen:
                     schreiber.write_table(pa.Table.from_pylist(zeilen, schema=schema))
 
             while True:
-                ok, frame = capture.read()
-                if not ok or frame is None:
+                posten = schlange.get()
+                if posten is None:
                     break
-                if index % tracking.frame_schritt == 0:
-                    batch.append((index, frame))
-                    if len(batch) >= tracking.batch_frames:
-                        batch_abarbeiten()
-                        batch = []
-                        if erwartet:
-                            runner.set_fortschritt(len(verarbeitete) / erwartet)
-                        runner.check_cancel("objekterkennung")
-                index += 1
+                batch.append(posten)
+                if len(batch) >= tracking.batch_frames:
+                    batch_abarbeiten()
+                    batch = []
+                    if erwartet:
+                        runner.set_fortschritt(len(verarbeitete) / erwartet)
+                    runner.check_cancel("objekterkennung")
             if batch:
                 batch_abarbeiten()
+            if vorlauf_fehler:
+                raise vorlauf_fehler[0]
     finally:
+        # Auch bei Abbruch und Fehler: den Vorlauf anhalten, die Schlange
+        # leeren damit er nicht auf put() haengt, dann erst das Video
+        # schliessen — er liest bis zuletzt daraus.
+        stopp.set()
+        while not schlange.empty():
+            try:
+                schlange.get_nowait()
+            except queue.Empty:
+                break
+        if faden.is_alive():
+            faden.join(timeout=10.0)
         capture.release()
 
-    if index == 0:
+    if gelesen == 0:
         raise VideoUnlesbar(
             f"Aus dem Video {video.name} ließ sich kein einziges Bild lesen. "
             "Der Voll-Lauf braucht eine unbeschädigte Datei."
@@ -960,22 +1081,35 @@ def run_tracking(
         )
         return 1
 
-    seed = vision_config.tracking.seed
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.use_deterministic_algorithms(True)
-    torch.backends.cudnn.benchmark = False
-    torch.backends.cudnn.deterministic = True
-    # Die RANSAC-Schritte der Kalibrierung (findHomography) und der
-    # Kamerakompensation (estimateAffinePartial2D) ziehen aus dem OpenCV-RNG.
-    # Ohne festen Seed waeren positionen.parquet und die Kennzahlen zwischen
-    # zwei Laeufen minimal verschieden (E-9, NFR-4).
-    cv2.setRNGSeed(seed)
-
     dauer: dict[str, float] = {}
 
     try:
+        # Das Seeding gehoert in den Try, nicht davor: eine abgebrochene
+        # Installation hinterlaesst site-packages/torch/ ohne __init__.py,
+        # Python macht daraus ein leeres Namespace-Paket. Der Import oben
+        # gelingt dann, erst der Attributzugriff wirft — als AttributeError,
+        # den der ImportError-Fang nicht sieht. Ausserhalb des Try starb der
+        # Prozess hier ohne Endzustand und die API konnte nur melden, dass die
+        # PID verschwunden ist ("verwaist"), statt den Grund zu nennen (AD-6).
+        seed = vision_config.tracking.seed
+        random.seed(seed)
+        np.random.seed(seed)
+        torch.manual_seed(seed)
+        torch.use_deterministic_algorithms(True)
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+        # TF32 auf Ampere und neuer: gemessen 1.30x bei bitgleichen Boxen
+        # (2026-07-25). Anders als cudnn.benchmark waehlt TF32 keinen
+        # Algorithmus zur Laufzeit aus, es rechnet nur die Matrixkerne mit
+        # kuerzerer Mantisse — der Determinismus-Vertrag (E-9) bleibt.
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        # Die RANSAC-Schritte der Kalibrierung (findHomography) und der
+        # Kamerakompensation (estimateAffinePartial2D) ziehen aus dem OpenCV-RNG.
+        # Ohne festen Seed waeren positionen.parquet und die Kennzahlen zwischen
+        # zwei Laeufen minimal verschieden (E-9, NFR-4).
+        cv2.setRNGSeed(seed)
+
         with pipeline_lock(data_dir, owner=f"job:{job_id}", domain=LOCK_DOMAIN_VISION):
             takt = time.monotonic()
             aktuelle = PHASEN[0]
@@ -997,6 +1131,7 @@ def run_tracking(
                 torch,
                 kachelung=vision_config.tracking.kachelung,
                 np=np,
+                praezision=vision_config.tracking.praezision,
             )
 
             video = _finde_video(verzeichnis)

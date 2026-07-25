@@ -84,9 +84,11 @@ def vision_config(**overrides) -> vision.VisionConfig:
             team_stichprobe_detektionen=2000,
             team_max_abstand_lab=30.0,
             rasen_pruef_radius_px=12,
-            # Kachelung greift nur im echten _lade_detektor; die Test-Fakes
-            # ersetzen ihn komplett, das Raster ist hier nur Pflichtfeld.
+            # Kachelung und Praezision greifen nur im echten _lade_detektor;
+            # die Test-Fakes ersetzen ihn komplett, beides ist hier nur
+            # Pflichtfeld.
             kachelung=vision.KachelungConfig(spalten=3, zeilen=2, ueberlappung_px=128),
+            praezision="fp16",
         ),
         # Story 8.3 haengt drei weitere Sektionen an; der Preflight liest auch
         # sie nicht, ohne sie liesse sich die Dataclass aber nicht bauen.

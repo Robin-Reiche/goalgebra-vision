@@ -37,6 +37,7 @@ vision:
     team_stichprobe_detektionen: 2000
     team_max_abstand_lab: 30.0
     rasen_pruef_radius_px: 12
+    praezision: fp16
     kachelung:
       spalten: 3
       zeilen: 2
@@ -228,6 +229,7 @@ def test_repo_domain_yaml_carries_vision_tracking():
         "team_stichprobe_detektionen",
         "team_max_abstand_lab",
         "rasen_pruef_radius_px",
+        "praezision",
         "kachelung",
     }
     assert set(data["vision"]["tracking"]["kachelung"]) == {

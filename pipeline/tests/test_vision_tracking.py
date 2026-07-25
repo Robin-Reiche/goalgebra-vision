@@ -14,6 +14,8 @@ das Auswahl-Gate gegen echtes Panorama-Material.
 import builtins
 import hashlib
 import json
+import sys
+from types import ModuleType
 
 import pytest
 
@@ -621,6 +623,49 @@ def test_gleicher_seed_liefert_byte_identische_tracks(tmp_path, monkeypatch):
     assert hashes[0] == hashes[1]
 
 
+class ZweiPhasenDetektor(FakeDetektor):
+    """FakeDetektor mit der Zweiteilung, die der echte Detektor anbietet.
+
+    Der Job legt ``vorbereiten`` in den Vorlauf-Thread und ruft
+    ``detektiere_vorbereitet`` im rechnenden Thread. Ohne einen Fake, der
+    beides kann, liefe die Test-Suite ausschliesslich ueber den einphasigen
+    Rueckfall und der schnelle Pfad bliebe ungeprueft.
+    """
+
+    def vorbereiten(self, frames):
+        return list(frames)
+
+    def detektiere_vorbereitet(self, vorbereitet):
+        return self.detektiere(vorbereitet)
+
+
+def test_vorlauf_thread_aendert_die_detektionen_nicht(tmp_path, monkeypatch):
+    """Der zweiphasige Pfad muss dieselbe Datei erzeugen wie der einphasige.
+
+    Der Vorlauf-Thread (Messung 2026-07-25, 1.36x) verschiebt Dekodieren,
+    Rasen-Maske, Lab und die CPU-Vorbereitung des Detektors aus dem
+    rechnenden Thread heraus. Am Ergebnis darf das nichts aendern, sonst
+    haengt die Erkennungsguete daran, ob der Detektor die Zweiteilung
+    anbietet.
+    """
+    hashes = []
+    for lauf, bauart in enumerate((FakeDetektor, ZweiPhasenDetektor)):
+        data_dir = tmp_path / f"data{lauf}"
+        analyse_id = _lege_analyse_an(data_dir)
+        monkeypatch.setattr(
+            tracking, "_lade_detektor", lambda *a, _b=bauart, **k: _b()
+        )
+        job_id = f"20260725T08000{lauf}Z_cccccc"
+        assert _lauf_starten(data_dir, analyse_id, job_id) == 0
+        pfad = (
+            vision.analyse_dir(data_dir, analyse_id)
+            / vision.TRACKS_DIRNAME
+            / vision.DETEKTIONEN_FILENAME
+        )
+        hashes.append(hashlib.sha256(pfad.read_bytes()).hexdigest())
+    assert hashes[0] == hashes[1]
+
+
 def test_heartbeat_steht_vor_den_schweren_importen(tmp_path, monkeypatch):
     """Regression: ``runner.start()`` muss VOR ``import cv2/torch`` stehen.
 
@@ -658,6 +703,29 @@ def test_heartbeat_steht_vor_den_schweren_importen(tmp_path, monkeypatch):
     status = _status(data_dir, job_id)
     assert status.state == STATE_FAILED
     assert "uv sync" in status.message
+
+
+def test_leeres_torch_endet_als_fehlschlag_statt_verwaist(tmp_path, monkeypatch):
+    """Regression: ein importierbares, aber leeres torch schreibt einen Endzustand.
+
+    Eine abgebrochene Installation hinterlaesst ``site-packages/torch/`` ohne
+    ``__init__.py``. Python macht daraus ein leeres Namespace-Paket: der Import
+    gelingt, erst ``torch.manual_seed`` wirft, und zwar AttributeError statt
+    ImportError. Stand das Seeding vor dem Try, starb der Prozess ohne
+    Endzustand und die API konnte nur "verwaist" melden (AD-6, real gesehen am
+    2026-07-25).
+    """
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260725T080000Z_bbccdd"
+    monkeypatch.setitem(sys.modules, "torch", ModuleType("torch"))
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 1
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    # Der Grund steht in der Zeile, nicht nur im job.log.
+    assert "AttributeError" in status.message
+    assert "manual_seed" in status.message
 
 
 def test_feld_akteur_filter_verwirft_fusspunkte_ausserhalb_des_rasens():

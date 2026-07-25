@@ -593,6 +593,13 @@ vision:
     seed: 20260720                  # Determinismus-Vertrag (E-9, NFR-4)
     batch_frames: 16                # Frame-Batch und zugleich Abbruch-Haltepunkt (E-10)
     frame_schritt: 1                # 1 = jeder Frame; >1 verduennt bewusst
+    # Rechen-Praezision des Detektors (Messung 2026-07-25). fp16 ist auf der
+    # A2000 1.61x schneller als fp32 und kostet keine Erkennungsguete: gegen
+    # die GSR-Ground-Truth mit der Gate-Metrik gemessen liegt fp16 bei
+    # Precision 0.511 / Recall 0.518 gegen fp32 0.508 / 0.513, also im
+    # Rauschen. Ohne CUDA-GPU ist der Wert wirkungslos, der Lauf rechnet dann
+    # ohnehin in fp32 auf der CPU. Gilt auch fuers Auswahl-Gate.
+    praezision: fp16
     detektion_min_konfidenz: 0.50
     team_stichprobe_detektionen: 2000   # Detektionen fuer den k-Means-Fit (E-6)
     team_max_abstand_lab: 30.0         # darueber ist das Team null, nicht der naechstbeste Cluster

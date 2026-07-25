@@ -660,6 +660,7 @@ def _laufe_kandidat(
         torch,
         kachelung=tracking.kachelung,
         np=np,
+        praezision=tracking.praezision,
     )
     zeilen, verarbeitet = _erkenne_segment(
         video, detektor, frames, polygon, cv2, np, tracking.batch_frames

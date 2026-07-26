@@ -106,7 +106,9 @@ def vision_config(**overrides) -> vision.VisionConfig:
         ),
         aggregation=vision.AggregationConfig(
             glaettung_fenster_frames=5,
+            glaettung_ordnung=2,
             max_geschwindigkeit_m_s=12.0,
+            max_beschleunigung_m_s2=8.0,
             sprint_min_geschwindigkeit_m_s=5.5,
             sprint_min_dauer_s=1.0,
             ballbesitz_max_abstand_m=3.0,

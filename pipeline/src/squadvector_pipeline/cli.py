@@ -13,8 +13,10 @@ hochgeladenen Videos als Job), ``cv-modelle-holen`` (Modell-Gewichte der
 Auswahl-Gate-Kandidaten einmalig nach data/models/ laden), ``cv-tracking``
 (Voll-Lauf: Objekterkennung, Team-Zuordnung, Spieler- und Ball-Tracking als
 Job), ``cv-auswahl-gate`` (beide Kandidaten ueber dasselbe annotierte
-Referenz-Segment messen und den versionierten Entscheid schreiben) und
-``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
+Referenz-Segment messen und den versionierten Entscheid schreiben),
+``cv-messbasis`` (Fragmentlaengen, Reprojektionsfehler nach Entfernung und
+Team-Trefferquote gegen dasselbe Segment messen) und ``jobs-cleanup`` (alte
+Job-Verzeichnisse raeumen).
 Meldungen deutsch, Code englisch.
 """
 
@@ -254,6 +256,39 @@ def build_parser() -> argparse.ArgumentParser:
         "--ausgabe",
         required=True,
         help="Ziel des Markdown-Berichts; die Rohzahlen gehen als .json daneben",
+    )
+
+    messbasis = sub.add_parser(
+        "cv-messbasis",
+        help=(
+            "Messbasis (Story 8.6): Fragmentlaengen, Reprojektionsfehler nach "
+            "Entfernung und Team-Trefferquote gegen das annotierte "
+            "Referenz-Segment messen (kein Job, kein Server)"
+        ),
+    )
+    messbasis.add_argument(
+        "--video",
+        required=True,
+        help="Video-Auszug des Referenzvideos (scripts/referenzvideo.py excerpt)",
+    )
+    messbasis.add_argument(
+        "--gsr",
+        required=True,
+        help="GSR-Ground-Truth desselben Auszugs (Boxen, Rolle und Team)",
+    )
+    messbasis.add_argument(
+        "--minuten",
+        type=float,
+        default=10.0,
+        help="Laenge des gemessenen Segments in Minuten (Default 10)",
+    )
+    messbasis.add_argument(
+        "--ausgabe",
+        required=True,
+        help=(
+            "Stamm der drei Befund-Artefakte; je Befund entstehen "
+            "<stamm>-<befund>.md und .json"
+        ),
     )
 
     cleanup = sub.add_parser(
@@ -864,6 +899,41 @@ def _cmd_cv_heuristik_gate(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_messbasis(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_auswahl_gate): die
+    # Messbasis zieht torch, transformers und trackers.
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.messbasis import run_messbasis
+
+    if args.minuten <= 0:
+        print(
+            f"--minuten muss groesser 0 sein, angegeben war {args.minuten:g}. "
+            "Ein Segment ohne Dauer misst einen Frame und der Bericht waere "
+            "wertlos.",
+            file=sys.stderr,
+        )
+        return 2
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_messbasis(
+        data_dir,
+        vision_config,
+        video=Path(args.video),
+        gsr=Path(args.gsr),
+        minuten=args.minuten,
+        ausgabe=Path(args.ausgabe),
+    )
+
+
 def _cmd_cv_modelle_holen(args: argparse.Namespace) -> int:
     # Schwere Importe strikt lokal: huggingface_hub zieht requests und
     # transformers-Nachbarn, das kostet jeden anderen CLI-Aufruf Zeit.
@@ -992,6 +1062,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_cv_auswahl_gate(args)
     if args.command == "cv-heuristik-gate":
         return _cmd_cv_heuristik_gate(args)
+    if args.command == "cv-messbasis":
+        return _cmd_cv_messbasis(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

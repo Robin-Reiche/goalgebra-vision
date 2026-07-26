@@ -59,8 +59,10 @@ vision:
     kompensation_max_punkte: 400
     drift_toleranz_px: 2.0
   aggregation:
-    glaettung_fenster_frames: 5
+    glaettung_fenster_frames: 9
+    glaettung_ordnung: 2
     max_geschwindigkeit_m_s: 12.0
+    max_beschleunigung_m_s2: 8.0
     sprint_min_geschwindigkeit_m_s: 5.5
     sprint_min_dauer_s: 1.0
     ballbesitz_max_abstand_m: 3.0
@@ -329,7 +331,9 @@ _KALIBRIERUNG_SCHLUESSEL = (
 )
 _AGGREGATION_SCHLUESSEL = (
     "glaettung_fenster_frames",
+    "glaettung_ordnung",
     "max_geschwindigkeit_m_s",
+    "max_beschleunigung_m_s2",
     "sprint_min_geschwindigkeit_m_s",
     "sprint_min_dauer_s",
     "ballbesitz_max_abstand_m",
@@ -360,7 +364,9 @@ def test_load_vision_config_reads_kalibrierung_aggregation_und_guete(tmp_path, m
     assert config.kalibrierung.segment_ueberlappung_anteil == 0.15
     assert config.kalibrierung.min_korrespondenzen == 8
     assert config.kalibrierung.drift_toleranz_px == 2.0
-    assert config.aggregation.glaettung_fenster_frames == 5
+    assert config.aggregation.glaettung_fenster_frames == 9
+    assert config.aggregation.glaettung_ordnung == 2
+    assert config.aggregation.max_beschleunigung_m_s2 == 8.0
     assert config.aggregation.sprint_min_geschwindigkeit_m_s == 5.5
     assert config.aggregation.tor_halbbreite_m == 3.66
     assert config.aggregation.heuristik_toleranz_s == 2.0
@@ -406,6 +412,11 @@ def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sekti
         (
             lambda v: v["aggregation"].update(glaettung_fenster_frames=4),
             "glaettung_fenster_frames",
+        ),
+        # Ordnung >= Fenster hat im Fenster keine eindeutige Loesung (8.6).
+        (
+            lambda v: v["aggregation"].update(glaettung_ordnung=9),
+            "glaettung_ordnung",
         ),
     ],
 )

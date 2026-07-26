@@ -1,0 +1,260 @@
+{
+  "lauf_utc": "2026-07-26T12:31:36.320731+00:00",
+  "segment": {
+    "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+    "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+    "minuten": 10.0,
+    "frames": 15000,
+    "fps": 25.0,
+    "dauer_s": 600.0,
+    "video_aufloesung": "3840x1906",
+    "gsr_aufloesung": "3840x1906",
+    "angleichung": "identisch (3840x1906), keine Angleichung noetig",
+    "skalierung": {
+      "x": 1.0,
+      "y": 1.0
+    },
+    "gt_instanzen_roh": 329978,
+    "gt_instanzen_im_feld": 317865
+  },
+  "hardware": {
+    "cpu": "12th Gen Intel(R) Core(TM) i9-12950HX",
+    "kerne": 16,
+    "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
+    "geraet": "cuda"
+  },
+  "parameter": {
+    "tracking": {
+      "seed": 20260720,
+      "batch_frames": 16,
+      "frame_schritt": 1,
+      "detektion_min_konfidenz": 0.5,
+      "team_stichprobe_detektionen": 2000,
+      "team_max_abstand_lab": 30.0,
+      "rasen_pruef_radius_px": 12,
+      "kachelung": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128
+      },
+      "praezision": "fp16"
+    },
+    "kalibrierung": {
+      "stichproben_frames": 24,
+      "min_linien_je_frame": 6,
+      "ransac_toleranz_px": 8.0,
+      "segmente": 3,
+      "segment_ueberlappung_anteil": 0.15,
+      "min_korrespondenzen": 8,
+      "min_korrespondenzen_je_segment": 6,
+      "kompensation_intervall_frames": 25,
+      "kompensation_max_punkte": 400,
+      "drift_toleranz_px": 2.0
+    },
+    "aggregation": {
+      "glaettung_fenster_frames": 9,
+      "glaettung_ordnung": 2,
+      "max_geschwindigkeit_m_s": 12.0,
+      "max_beschleunigung_m_s2": 8.0,
+      "sprint_min_geschwindigkeit_m_s": 5.5,
+      "sprint_min_dauer_s": 1.0,
+      "ballbesitz_max_abstand_m": 3.0,
+      "pass_min_distanz_m": 5.0,
+      "pass_max_dauer_s": 4.0,
+      "schuss_min_geschwindigkeit_m_s": 12.0,
+      "schuss_max_dauer_s": 2.5,
+      "tor_halbbreite_m": 3.66,
+      "heuristik_toleranz_s": 2.0
+    },
+    "auswahl_gate": {
+      "gewaehlt": "b",
+      "fusspunkt_radius_px": 48
+    }
+  },
+  "befund": "reprojektion-nach-entfernung",
+  "laufzeit_s": 25.870173975999933,
+  "reprojektion": {
+    "korrespondenzen": 22,
+    "linien_bilanz": {
+      "stichproben_frames": 24,
+      "frames_gelesen": 24,
+      "frames_verworfen": 0,
+      "linien_gepoolt": 1936,
+      "bild_breite": 3840,
+      "bild_hoehe": 1906,
+      "schnittpunkte": 7072
+    },
+    "kamera_bildpunkt_px": [
+      1920.0,
+      1906.0
+    ],
+    "kamera_pitch_m": [
+      58.64363220786084,
+      -3.155593847269123
+    ],
+    "fehler_mittel_m": 0.8155541781127362,
+    "fehler_median_m": 0.4110465668740836,
+    "klassen": [
+      {
+        "entfernung_von_m": 6.906662669798475,
+        "entfernung_bis_m": 34.35480909510074,
+        "anzahl": 2,
+        "fehler_median_m": 1.3409536580561185,
+        "fehler_mittel_m": 1.3409536580561185
+      },
+      {
+        "entfernung_von_m": 45.441566279044316,
+        "entfernung_bis_m": 46.463648236110345,
+        "anzahl": 2,
+        "fehler_median_m": 0.25672740599184063,
+        "fehler_mittel_m": 0.25672740599184063
+      },
+      {
+        "entfernung_von_m": 49.37370803475681,
+        "entfernung_bis_m": 54.1540959645836,
+        "anzahl": 3,
+        "fehler_median_m": 0.8574139323382598,
+        "fehler_mittel_m": 0.8079616642429647
+      },
+      {
+        "entfernung_von_m": 58.72847155392158,
+        "entfernung_bis_m": 60.066620673262754,
+        "anzahl": 2,
+        "fehler_median_m": 0.8478063491692882,
+        "fehler_mittel_m": 0.8478063491692882
+      },
+      {
+        "entfernung_von_m": 61.056742533091175,
+        "entfernung_bis_m": 61.76064299043315,
+        "anzahl": 2,
+        "fehler_median_m": 0.013356348878351831,
+        "fehler_mittel_m": 0.013356348878351831
+      },
+      {
+        "entfernung_von_m": 64.62569145320302,
+        "entfernung_bis_m": 64.98329687998375,
+        "anzahl": 2,
+        "fehler_median_m": 0.7798337553618673,
+        "fehler_mittel_m": 0.7798337553618673
+      },
+      {
+        "entfernung_von_m": 65.52897884375484,
+        "entfernung_bis_m": 70.49382864953199,
+        "anzahl": 2,
+        "fehler_median_m": 0.7650403604160346,
+        "fehler_mittel_m": 0.7650403604160346
+      },
+      {
+        "entfernung_von_m": 71.1418514921882,
+        "entfernung_bis_m": 73.71560304945751,
+        "anzahl": 3,
+        "fehler_median_m": 0.04349447779934576,
+        "fehler_mittel_m": 0.5366667125247214
+      },
+      {
+        "entfernung_von_m": 74.72757076177471,
+        "entfernung_bis_m": 82.00093229101708,
+        "anzahl": 2,
+        "fehler_median_m": 0.9858876045606668,
+        "fehler_mittel_m": 0.9858876045606668
+      },
+      {
+        "entfernung_von_m": 84.92367968145045,
+        "entfernung_bis_m": 92.20734316901434,
+        "anzahl": 2,
+        "fehler_median_m": 1.964547911654402,
+        "fehler_mittel_m": 1.964547911654402
+      }
+    ],
+    "paare_entfernung_fehler_m": [
+      [
+        58.72847155392158,
+        1.59470497775272
+      ],
+      [
+        46.463648236110345,
+        0.010558704650050751
+      ],
+      [
+        92.20734316901434,
+        3.896605454969114
+      ],
+      [
+        84.92367968145045,
+        0.03249036833968993
+      ],
+      [
+        6.906662669798475,
+        1.798828692716383
+      ],
+      [
+        71.42032450544444,
+        0.011322226944657895
+      ],
+      [
+        61.056742533091175,
+        0.015388340839408628
+      ],
+      [
+        45.441566279044316,
+        0.5028961073336305
+      ],
+      [
+        82.00093229101708,
+        0.31919702641453657
+      ],
+      [
+        71.1418514921882,
+        1.5551834328301608
+      ],
+      [
+        64.98329687998375,
+        0.09677700196589246
+      ],
+      [
+        60.066620673262754,
+        0.10090772058585641
+      ],
+      [
+        74.72757076177471,
+        1.6525781827067971
+      ],
+      [
+        70.49382864953199,
+        0.10254346147800913
+      ],
+      [
+        49.37370803475681,
+        1.5559008241784222
+      ],
+      [
+        34.35480909510074,
+        0.883078623395854
+      ],
+      [
+        73.71560304945751,
+        0.04349447779934576
+      ],
+      [
+        64.62569145320302,
+        1.462890508757842
+      ],
+      [
+        54.1540959645836,
+        0.8574139323382598
+      ],
+      [
+        49.52773025314,
+        0.010570236212211767
+      ],
+      [
+        65.52897884375484,
+        1.42753725935406
+      ],
+      [
+        61.76064299043315,
+        0.011324356917295034
+      ]
+    ]
+  }
+}

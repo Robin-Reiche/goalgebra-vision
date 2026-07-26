@@ -16,9 +16,11 @@ Zwei Regeln tragen dieses Modul:
   ein, sie werden nicht mit 0 aufgefuellt.
 * **Geschwindigkeit ist der Punkt, an dem Naivitaet teuer wird.** Rohe
   Positionsdifferenzen aus fragmentierten Tracks summieren sich zu einer
-  Distanz um ein Vielfaches zu hoch. Deshalb: Glaettung VOR der Differenz,
-  echte ``zeit_s``-Differenz statt angenommener Framerate (``frame_schritt``
-  kann > 1 sein), und ein Plausibilitaets-Deckel, der Spruenge VERWIRFT
+  Distanz um ein Vielfaches zu hoch. Deshalb: fragmentweises Rechnen, damit
+  keine Frame-Luecke per Luftlinie ueberbrueckt wird, Savitzky-Golay-
+  Glaettung VOR der Differenz, echte ``zeit_s``-Differenz statt angenommener
+  Framerate (``frame_schritt`` kann > 1 sein), und ein Plausibilitaets-Gate
+  aus Geschwindigkeits- UND Beschleunigungs-Grenze, das Spruenge VERWIRFT
   statt sie auf 0 zu setzen. Die Zahl der verworfenen Schritte wird
   mitgeschrieben.
 
@@ -123,17 +125,78 @@ def angriffsrichtung(positionen, pl) -> dict:
 # --- Track-Kennzahlen -------------------------------------------------------
 
 
-def _glaette(werte, fenster: int, np):
-    """Zentrierter gleitender Mittelwert, Raender mit verfuegbarem Fenster."""
-    anzahl = len(werte)
-    if fenster <= 1 or anzahl < 2:
-        return np.asarray(werte, dtype="float64")
-    halb = fenster // 2
-    kumuliert = np.concatenate(([0.0], np.cumsum(np.asarray(werte, dtype="float64"))))
-    index = np.arange(anzahl)
-    von = np.maximum(0, index - halb)
-    bis = np.minimum(anzahl, index + halb + 1)
-    return (kumuliert[bis] - kumuliert[von]) / (bis - von)
+def _savgol(werte, fenster: int, ordnung: int, np):
+    """Savitzky-Golay-Glaettung in reinem numpy, Rand wie scipys ``mode="interp"``.
+
+    Der gleitende Mittelwert ist Savitzky-Golay der Ordnung 0: er drueckt
+    genau die lokalen Maxima weg, aus denen Spitzengeschwindigkeit und
+    Sprint-Episoden entstehen. Ordnung 2 haelt sie und glaettet trotzdem das
+    Positionsrauschen.
+
+    Die Koeffizienten sind Zeilen der Pseudoinversen der Vandermonde-Matrix
+    des Fensters: ``gewichte(t)`` wertet das ueber das Fenster gefittete
+    Polynom an der Stelle ``t`` aus. Im Inneren liegt ``t`` in der
+    Fenstermitte, an den Raendern wird dasselbe Rand-Polynom an der
+    tatsaechlichen Stelle ausgewertet, und genau das ist scipys
+    ``mode="interp"``.
+
+    Das Fenster wird auf die groesste ungerade Laenge <= Reihenlaenge
+    gekuerzt. Bleibt es unter 3 oder erreicht es die Ordnung nicht, gibt es
+    nichts zu fitten und die Reihe kommt unveraendert zurueck.
+
+    Kein scipy: dieses Modul liegt in ``core``, und ``core`` ist
+    Runtime-Dependency der API (Story 8.5). Ein scipy-Import zoege den ganzen
+    Stack ins Serving. Die Gleichheit mit
+    ``scipy.signal.savgol_filter(..., mode="interp")`` haelt ein Test in
+    pipeline/tests/test_vision_kennzahlen.py.
+    """
+    reihe = np.asarray(werte, dtype="float64")
+    breite = min(int(fenster), reihe.size)
+    if breite % 2 == 0:
+        breite -= 1
+    if breite < 3 or breite <= ordnung:
+        return reihe
+    halb = breite // 2
+    basis = np.vander(np.arange(breite, dtype="float64"), ordnung + 1, increasing=True)
+    inverse = np.linalg.pinv(basis)
+
+    def gewichte(stellen):
+        vander = np.vander(
+            np.asarray(stellen, dtype="float64"), ordnung + 1, increasing=True
+        )
+        return vander @ inverse
+
+    geglaettet = np.empty(reihe.size, dtype="float64")
+    kern = gewichte([halb])[0]
+    geglaettet[halb : reihe.size - halb] = np.convolve(reihe, kern[::-1], mode="valid")
+    geglaettet[:halb] = gewichte(np.arange(halb)) @ reihe[:breite]
+    geglaettet[reihe.size - halb :] = (
+        gewichte(np.arange(breite - halb, breite)) @ reihe[reihe.size - breite :]
+    )
+    return geglaettet
+
+
+def _fragmente(frames, frame_schritt: int) -> list[tuple[int, int]]:
+    """Indexgrenzen der maximalen Laeufe mit genau ``frame_schritt`` Abstand.
+
+    Eine Frame-Luecke bricht das Fragment. Ueber die Grenze hinweg wird
+    nichts geglaettet, differenziert oder summiert: die Luftlinie einer
+    Luecke entsteht damit gar nicht erst, statt sie hinterher zu verwerfen.
+    Ein 18-Meter-Sprung ueber zwei Sekunden Luecke passiert jeden
+    physikalisch sinnvollen Geschwindigkeits-Deckel, nur die Fragmentgrenze
+    faengt ihn zuverlaessig.
+
+    Die Grenzen sind halboffen: ``(von, bis)`` meint ``[von, bis)``.
+    """
+    grenzen: list[tuple[int, int]] = []
+    start = 0
+    for stelle in range(1, len(frames)):
+        if frames[stelle] - frames[stelle - 1] != frame_schritt:
+            grenzen.append((start, stelle))
+            start = stelle
+    if start < len(frames):
+        grenzen.append((start, len(frames)))
+    return grenzen
 
 
 def _sprints(tempo, dt, gehalten, config: VisionConfig) -> int:
@@ -170,8 +233,15 @@ def track_kennzahlen(positionen, config: VisionConfig, frames_verarbeitet: int, 
     Schritte ohne messbare Zeitdifferenz (``zeit_s`` null, weil die
     Framerate unbekannt ist) zaehlen NICHT als verworfen: sie sind nicht
     unplausibel, sondern nicht bewertbar.
+
+    Gerechnet wird FRAGMENTWEISE (Story 8.6): eine Frame-Luecke bricht das
+    Fragment, ueber die Grenze hinweg wird weder geglaettet noch
+    differenziert noch summiert. Innerhalb eines Fragments verwirft das
+    Plausibilitaets-Gate jeden Schritt ueber der Geschwindigkeits- ODER der
+    Beschleunigungs-Grenze, ohne ihn zu ersetzen.
     """
     aggregation = config.aggregation
+    frame_schritt = config.tracking.frame_schritt
     schema = _kennzahlen_schema(pl)
     if positionen.height == 0:
         return pl.DataFrame(schema=schema)
@@ -188,8 +258,8 @@ def track_kennzahlen(positionen, config: VisionConfig, frames_verarbeitet: int, 
                 gruppe.height / frames_verarbeitet if frames_verarbeitet > 0 else None
             ),
         }
-        x = _glaette(gruppe["x_m"].to_numpy(), aggregation.glaettung_fenster_frames, np)
-        y = _glaette(gruppe["y_m"].to_numpy(), aggregation.glaettung_fenster_frames, np)
+        x_roh = gruppe["x_m"].to_numpy()
+        y_roh = gruppe["y_m"].to_numpy()
         zeit = gruppe["zeit_s"].to_numpy().astype("float64")
         if gruppe.height < 2:
             # Eine einzige Position: keine Bewegung ableitbar. Die Distanz ist
@@ -205,14 +275,52 @@ def track_kennzahlen(positionen, config: VisionConfig, frames_verarbeitet: int, 
                 }
             )
             continue
-        strecke = np.hypot(np.diff(x), np.diff(y))
-        dt = np.diff(zeit)
-        messbar = np.isfinite(dt) & (dt > 0) & np.isfinite(strecke)
-        tempo = np.zeros_like(strecke)
-        np.divide(strecke, dt, out=tempo, where=messbar)
-        gehalten = messbar & (tempo <= aggregation.max_geschwindigkeit_m_s)
-        distanz = float(strecke[gehalten].sum())
-        gehaltene_zeit = float(dt[gehalten].sum())
+        distanz = 0.0
+        gehaltene_zeit = 0.0
+        spitze = None
+        sprints = 0
+        verworfen = 0
+        for von, bis in _fragmente(gruppe["frame"].to_list(), frame_schritt):
+            if bis - von < 2:
+                continue
+            x = _savgol(
+                x_roh[von:bis],
+                aggregation.glaettung_fenster_frames,
+                aggregation.glaettung_ordnung,
+                np,
+            )
+            y = _savgol(
+                y_roh[von:bis],
+                aggregation.glaettung_fenster_frames,
+                aggregation.glaettung_ordnung,
+                np,
+            )
+            strecke = np.hypot(np.diff(x), np.diff(y))
+            dt = np.diff(zeit[von:bis])
+            messbar = np.isfinite(dt) & (dt > 0) & np.isfinite(strecke)
+            tempo = np.zeros_like(strecke)
+            np.divide(strecke, dt, out=tempo, where=messbar)
+            tempo_ok = messbar & (tempo <= aggregation.max_geschwindigkeit_m_s)
+            # Die Beschleunigung wird nur zwischen zwei plausibel schnellen
+            # Nachbarschritten bewertet. Hinter einem schon verworfenen Schritt
+            # gibt es keine Referenz, und der Folgeschritt soll nicht ein
+            # zweites Mal fuer denselben Sprung bezahlen.
+            paar = np.zeros(len(tempo), dtype=bool)
+            paar[1:] = tempo_ok[1:] & tempo_ok[:-1]
+            aenderung = np.zeros(len(tempo), dtype="float64")
+            np.divide(
+                np.abs(np.diff(tempo, prepend=0.0)), dt, out=aenderung, where=paar
+            )
+            gehalten = tempo_ok & ~(
+                paar & (aenderung > aggregation.max_beschleunigung_m_s2)
+            )
+            distanz += float(strecke[gehalten].sum())
+            gehaltene_zeit += float(dt[gehalten].sum())
+            if gehalten.any():
+                schnellster = float(tempo[gehalten].max())
+                spitze = schnellster if spitze is None else max(spitze, schnellster)
+            sprints += _sprints(tempo, dt, gehalten, config)
+            verworfen += int((messbar & ~gehalten).sum())
         zeilen.append(
             {
                 **kopf,
@@ -220,11 +328,9 @@ def track_kennzahlen(positionen, config: VisionConfig, frames_verarbeitet: int, 
                 "geschwindigkeit_schnitt_m_s": (
                     distanz / gehaltene_zeit if gehaltene_zeit > 0 else None
                 ),
-                "geschwindigkeit_spitze_m_s": (
-                    float(tempo[gehalten].max()) if gehalten.any() else None
-                ),
-                "sprints": _sprints(tempo, dt, gehalten, config),
-                "verworfene_schritte": int((messbar & ~gehalten).sum()),
+                "geschwindigkeit_spitze_m_s": spitze,
+                "sprints": sprints,
+                "verworfene_schritte": verworfen,
             }
         )
     return pl.DataFrame(zeilen, schema=schema).sort("track_id")

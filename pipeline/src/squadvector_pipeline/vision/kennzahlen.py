@@ -24,9 +24,10 @@ from squadvector_core.vision_aggregation import (  # noqa: F401 (Fassade, re-exp
     _baelle_je_frame,
     _besitz,
     _episoden,
-    _glaette,
+    _fragmente,
     _kennzahlen_schema,
     _pass_ereignisse,
+    _savgol,
     _schuss_ereignisse,
     _sprints,
     _team_zum_zeitpunkt,
@@ -86,8 +87,8 @@ def positionen(tracks, kalibrierung: dict, drift_tabelle, config: VisionConfig, 
     # Spielern im 3840er-Panorama) projiziert auf NaN; das Klemmen in
     # ``projiziere`` laesst NaN unberuehrt. Eine NaN-Position ist keine
     # messbare Position: die Zeile faellt raus (nicht auf 0, AR-11), sonst
-    # zoege sie in ``_glaette`` per cumsum die ganze Distanz eines Tracks auf
-    # 0 und verletzte den Pitch-Frame-Vertrag (AR-14).
+    # zoege sie in ``_savgol`` das ganze Fenster auf NaN und verletzte den
+    # Pitch-Frame-Vertrag (AR-14).
     endlich = np.isfinite(meter[:, 0]) & np.isfinite(meter[:, 1])
     if not endlich.all():
         tracks = tracks.filter(pl.Series(endlich))

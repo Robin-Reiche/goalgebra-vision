@@ -188,7 +188,9 @@ class AggregationConfig:
     """Schwellen der Kennzahlen-Aggregation (Story 8.3B), alle in Meter und Sekunden."""
 
     glaettung_fenster_frames: int
+    glaettung_ordnung: int
     max_geschwindigkeit_m_s: float
+    max_beschleunigung_m_s2: float
     sprint_min_geschwindigkeit_m_s: float
     sprint_min_dauer_s: float
     ballbesitz_max_abstand_m: float
@@ -451,6 +453,14 @@ def _load_aggregation(vision: dict) -> AggregationConfig:
             "muss ungerade sein, sonst liegt das gleitende Fenster nicht "
             "symmetrisch um den Frame und die Positionen verschieben sich."
         )
+    ordnung = _ganzzahl(aggregation, "glaettung_ordnung", parent, minimum=0)
+    if ordnung >= fenster:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.glaettung_ordnung ({ordnung}) muss "
+            f"unter glaettung_fenster_frames ({fenster}) liegen. Ein Polynom "
+            "dieser Ordnung hat im Fenster keine eindeutige Loesung, der Fit "
+            "entgleist statt zu glaetten."
+        )
     max_geschwindigkeit = _zahl(aggregation, "max_geschwindigkeit_m_s", parent)
     sprint = _zahl(aggregation, "sprint_min_geschwindigkeit_m_s", parent)
     if sprint >= max_geschwindigkeit:
@@ -462,7 +472,9 @@ def _load_aggregation(vision: dict) -> AggregationConfig:
         )
     return AggregationConfig(
         glaettung_fenster_frames=fenster,
+        glaettung_ordnung=ordnung,
         max_geschwindigkeit_m_s=max_geschwindigkeit,
+        max_beschleunigung_m_s2=_zahl(aggregation, "max_beschleunigung_m_s2", parent),
         sprint_min_geschwindigkeit_m_s=sprint,
         sprint_min_dauer_s=_zahl(aggregation, "sprint_min_dauer_s", parent),
         ballbesitz_max_abstand_m=_zahl(aggregation, "ballbesitz_max_abstand_m", parent),

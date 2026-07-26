@@ -74,18 +74,18 @@ def test_klassen_vokabular_stimmt_mit_tracking_ueberein():
 def test_bekannte_strecke_ergibt_erwartete_distanz_und_spitze():
     """Konstante 5,5 m/s auf zehn Positionen im Abstand 0,5 s.
 
-    Die Glaettung staucht die beiden Randschritte auf das verfuegbare
-    Fenster; die gehaltene Distanz ist deshalb die geglaettete Strecke, nicht
-    die rohe. Genau das ist der Zweck: Rohdifferenzen fragmentierter Tracks
-    summieren sich zu viel zu hoher Distanz.
+    Savitzky-Golay der Ordnung 2 bildet eine Gerade exakt ab, im Inneren wie
+    am Rand: die gehaltene Distanz ist die volle Strecke von 24,75 m. Genau
+    das ist der Unterschied zum gleitenden Mittel, das die Randschritte
+    stauchte und damit gemessene Strecke verlor (Story 8.6).
     """
     positionen = _positionen(_bahn(1, [10.0 + i * 2.75 for i in range(10)]))
     ergebnis = kz.track_kennzahlen(positionen, _config(), 10, np, pl)
     assert ergebnis.height == 1
     zeile = ergebnis.row(0, named=True)
-    assert zeile["distanz_m"] == pytest.approx(19.25)
+    assert zeile["distanz_m"] == pytest.approx(24.75)
     assert zeile["geschwindigkeit_spitze_m_s"] == pytest.approx(5.5)
-    assert zeile["geschwindigkeit_schnitt_m_s"] == pytest.approx(19.25 / 4.5)
+    assert zeile["geschwindigkeit_schnitt_m_s"] == pytest.approx(5.5)
     assert zeile["verworfene_schritte"] == 0
     assert zeile["abdeckung"] == pytest.approx(1.0)
     assert zeile["positionen"] == 10
@@ -110,8 +110,12 @@ def test_zu_kurze_episode_ist_kein_sprint():
 
     Erst die zweite zusammenhaengende Episode erreicht sie: die Zaehlung
     haengt an der Dauer, nicht am Spitzenwert.
+
+    Die Beschleunigungs-Grenze ist hier bewusst aufgedreht: der Sprung von
+    1 auf 6 m/s in 0,5 s sind 10 m/s2 und faellt sonst dem Gate aus Story 8.6
+    zum Opfer, das dieser Test gar nicht misst.
     """
-    config = _config(glaettung_fenster_frames=1)
+    config = _config(glaettung_fenster_frames=1, max_beschleunigung_m_s2=100.0)
     kurz = _positionen(_bahn(1, [10.0, 10.5, 11.0, 14.0, 14.5, 15.0], dt=0.5))
     lang = _positionen(_bahn(1, [10.0, 10.5, 11.0, 14.0, 17.0, 17.5], dt=0.5))
     zeile = kz.track_kennzahlen(kurz, config, 6, np, pl).row(0, named=True)
@@ -134,6 +138,127 @@ def test_positionssprung_wird_verworfen_und_gezaehlt():
     assert zeile["distanz_m"] == pytest.approx(3.0)
     assert zeile["geschwindigkeit_schnitt_m_s"] == pytest.approx(2.0)
     assert zeile["geschwindigkeit_spitze_m_s"] == pytest.approx(2.0)
+
+
+# --- Fragmente und Plausibilitaets-Gate (Story 8.6) -------------------------
+
+
+def test_luftlinie_ueber_eine_frame_luecke_zaehlt_nicht_als_strecke():
+    """AC-3: 18 m Versatz ueber die Luecke, und kein Meter davon ist gelaufen.
+
+    Der Geschwindigkeits-Deckel faengt genau diesen Fall NICHT: 18 m in 18 s
+    sind 1 m/s und voellig plausibel. Nur die Fragmentgrenze faengt ihn. Wer
+    die Gruppierung wieder trackweise macht, sieht hier 26 m statt 8 m.
+    """
+    erstes = _bahn(1, [10.0, 11.0, 12.0, 13.0, 14.0], dt=0.5)
+    zweites = _bahn(1, [32.0, 33.0, 34.0, 35.0, 36.0], dt=0.5, start=40)
+    zeile = kz.track_kennzahlen(
+        _positionen(erstes + zweites), _config(), 10, np, pl
+    ).row(0, named=True)
+    assert zeile["distanz_m"] == pytest.approx(8.0)
+    assert zeile["verworfene_schritte"] == 0
+
+
+def test_schritt_ueber_der_geschwindigkeits_grenze_wird_verworfen_und_gezaehlt():
+    """16 m/s reissen den Deckel von 12 m/s. Der Schritt faellt weg, nicht auf 0."""
+    positionen = _positionen(_bahn(1, [10.0, 11.0, 12.0, 20.0, 21.0], dt=0.5))
+    zeile = kz.track_kennzahlen(
+        positionen, _config(glaettung_fenster_frames=1), 5, np, pl
+    ).row(0, named=True)
+    assert zeile["verworfene_schritte"] == 1
+    assert zeile["distanz_m"] == pytest.approx(3.0)
+    assert zeile["geschwindigkeit_spitze_m_s"] == pytest.approx(2.0)
+
+
+def test_schritt_ueber_der_beschleunigungs_grenze_wird_verworfen_und_gezaehlt():
+    """Tempo plausibel, Tempowechsel nicht: 1 auf 10 m/s in 0,5 s sind 18 m/s2.
+
+    Der Schritt danach haelt dieselbe 10 m/s und bleibt drin: die Grenze
+    misst den Wechsel, nicht das Tempo.
+    """
+    positionen = _positionen(_bahn(1, [0.0, 0.5, 1.0, 6.0, 11.0], dt=0.5))
+    zeile = kz.track_kennzahlen(
+        positionen, _config(glaettung_fenster_frames=1), 5, np, pl
+    ).row(0, named=True)
+    assert zeile["verworfene_schritte"] == 1
+    assert zeile["distanz_m"] == pytest.approx(6.0)
+    assert zeile["geschwindigkeit_spitze_m_s"] == pytest.approx(10.0)
+
+
+def test_glaettung_wirkt_nicht_ueber_die_fragmentgrenze():
+    """Ein Ausreisser im zweiten Fragment laesst das erste bit-identisch."""
+    erstes = _bahn(1, [10.0 + i for i in range(6)], dt=0.5)
+    zweites = _bahn(1, [40.0, 41.0, 48.0, 43.0, 44.0, 45.0], dt=0.5, start=40)
+    config = _config()
+    allein = kz.track_kennzahlen(_positionen(erstes), config, 12, np, pl).row(0, named=True)
+    ausreisser = kz.track_kennzahlen(_positionen(zweites), config, 12, np, pl).row(
+        0, named=True
+    )
+    beide = kz.track_kennzahlen(_positionen(erstes + zweites), config, 12, np, pl).row(
+        0, named=True
+    )
+    assert beide["distanz_m"] == allein["distanz_m"] + ausreisser["distanz_m"]
+    assert (
+        beide["verworfene_schritte"]
+        == allein["verworfene_schritte"] + ausreisser["verworfene_schritte"]
+    )
+
+
+def test_sprint_episode_laeuft_nicht_ueber_die_fragmentgrenze():
+    """Zweimal 0,5 s bei 6 m/s sind kein Sprint, zusammenhaengend 1,0 s schon."""
+    config = _config(glaettung_fenster_frames=1)
+    zusammen = _positionen(_bahn(1, [0.0, 3.0, 6.0], dt=0.5))
+    getrennt = _positionen(
+        _bahn(1, [0.0, 3.0], dt=0.5) + _bahn(1, [40.0, 43.0], dt=0.5, start=40)
+    )
+    assert kz.track_kennzahlen(zusammen, config, 3, np, pl).row(0, named=True)["sprints"] == 1
+    assert kz.track_kennzahlen(getrennt, config, 4, np, pl).row(0, named=True)["sprints"] == 0
+
+
+def test_fragment_kuerzer_als_das_glaettungs_fenster_laeuft_durch():
+    """Fenster 9 auf drei bzw. zwei Positionen: gekuerzt statt Fehler."""
+    positionen = _positionen(
+        _bahn(1, [10.0, 11.0, 12.0], dt=0.5) + _bahn(1, [30.0, 31.0], dt=0.5, start=40)
+    )
+    zeile = kz.track_kennzahlen(
+        positionen, _config(glaettung_fenster_frames=9), 5, np, pl
+    ).row(0, named=True)
+    assert zeile["distanz_m"] == pytest.approx(3.0)
+    assert zeile["verworfene_schritte"] == 0
+
+
+def test_savgol_stimmt_mit_scipy_ueberein():
+    """Der Beleg fuer die numpy-Eigenimplementierung: core darf kein scipy ziehen.
+
+    scipy ist Pipeline-Dependency und hier erlaubt. Im Produktivpfad von
+    ``core`` (Runtime-Dependency der API) waere derselbe Import ein Bruch des
+    serving-lean-Vertrags.
+    """
+    signal = pytest.importorskip("scipy.signal")
+    reihe = np.random.default_rng(20260726).normal(size=40)
+    for fenster, ordnung in ((3, 0), (5, 2), (7, 3), (9, 2), (11, 1)):
+        assert np.allclose(
+            kz._savgol(reihe, fenster, ordnung, np),
+            signal.savgol_filter(reihe, fenster, ordnung, mode="interp"),
+            rtol=0.0,
+            atol=1e-9,
+        )
+    # Gekuerztes Fenster: 9 passt nicht auf vier Werte, 3 schon.
+    kurz = reihe[:4]
+    assert np.allclose(
+        kz._savgol(kurz, 9, 2, np),
+        signal.savgol_filter(kurz, 3, 2, mode="interp"),
+        rtol=0.0,
+        atol=1e-9,
+    )
+    # Zu kurz zum Fitten: die Reihe kommt unveraendert zurueck.
+    assert np.array_equal(kz._savgol(reihe[:2], 9, 2, np), reihe[:2])
+
+
+def test_fragmente_trennen_an_jeder_frame_luecke():
+    assert kz._fragmente([0, 1, 2, 40, 41], 1) == [(0, 3), (3, 5)]
+    assert kz._fragmente([0, 2, 4], 2) == [(0, 3)]
+    assert kz._fragmente([], 1) == []
 
 
 def test_track_mit_einer_position_hat_null_geschwindigkeiten():

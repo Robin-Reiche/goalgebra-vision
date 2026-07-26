@@ -2,10 +2,10 @@
 title: 'Story 8.6: Messbasis und physikalischer Plausibilitäts-Filter'
 type: 'feature'
 created: '2026-07-26'
-status: 'ready-for-dev'
+status: 'in-progress'
 review_loop_iteration: 0
 followup_review_recommended: false
-baseline_revision: 'e859de67fadcdbcc646440fa155241d6e0c9702a'
+baseline_revision: '866478a89cfaab019c91ccafe69c3a71cdfd33fe'
 context: []
 warnings: [oversized, multiple-goals]
 ---

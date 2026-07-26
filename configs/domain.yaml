@@ -667,11 +667,24 @@ vision:
   aggregation:
     # Kennzahlen-Aggregation (Story 8.3B). Alle Schwellen wirken auf Meter und
     # Sekunden im kanonischen Pitch-Frame, nie auf Pixel.
-    glaettung_fenster_frames: 5           # zentrierter gleitender Mittelwert vor der Differenz,
-                                          # ungerade, damit das Fenster symmetrisch liegt
+    glaettung_fenster_frames: 9           # Savitzky-Golay-Fenster vor der Differenz, ungerade,
+                                          # damit es symmetrisch um den Frame liegt
+    glaettung_ordnung: 2                  # Polynomgrad der Glaettung (Story 8.6). Ordnung 0 waere
+                                          # der gleitende Mittelwert, und der drueckt genau die
+                                          # lokalen Maxima weg, aus denen Spitzengeschwindigkeit
+                                          # und Sprint-Episoden entstehen. Ordnung 2 haelt sie und
+                                          # glaettet trotzdem das Positionsrauschen.
     max_geschwindigkeit_m_s: 12.0         # Plausibilitaets-Deckel oberhalb menschlicher Spitzen:
                                           # darueber liegt ein ID-Wechsel oder eine Fehldetektion,
                                           # der Schritt wird verworfen und gezaehlt, nie 0 gesetzt
+    max_beschleunigung_m_s2: 8.0          # zweite Plausibilitaets-Grenze neben dem Deckel, an der
+                                          # menschlichen Beschleunigungs-Obergrenze verankert. Ein
+                                          # ID-Wechsel innerhalb eines lueckenlosen Fragments
+                                          # passiert den Geschwindigkeits-Deckel oft, die
+                                          # Beschleunigung nie. Beleg MIDAS (arXiv:2408.10878,
+                                          # Abschnitt 5.1): ohne diesen Filter ueberschaetzen
+                                          # vergleichbare Verfahren die Sprintzahl um 26,29 bis
+                                          # 53,62 Prozent.
     sprint_min_geschwindigkeit_m_s: 5.5   # gaengige Sprint-Definition im Amateurbereich (~20 km/h)
     sprint_min_dauer_s: 1.0               # kuerzere Episoden sind Messrauschen, kein Sprint
     ballbesitz_max_abstand_m: 3.0         # der naechste Spieler innerhalb dieses Radius gilt als

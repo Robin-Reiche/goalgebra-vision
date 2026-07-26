@@ -47,7 +47,8 @@ generated: 2026-07-11
 # b bestanden, gewaehlt b. Drei Deferred-Eintraege. Gates core 157, pipeline 573, api 223.
 # Story 8.2 auf review, Epic 8 entblockt fuer 8.3. Beleg:
 # planning-artifacts/sprint-change-proposal-2026-07-22.md
-last_updated: 2026-07-23  # 8.3 dev-auto: drei Phasen plus 8.3B-Gate, auf review
+last_updated: 2026-07-26  # Correct Course: 8.2/8.3 auf done, fuenf neue Stories 8.6 bis 8.10;
+                          # Story 8.6 kontextualisiert (spec-8-6-...md), auf ready-for-dev
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
@@ -116,11 +117,25 @@ development_status:
   7-4-quellengebundene-ereignisse-zusammenfassung-und-kontext-ui: backlog
   epic-7-retrospective: optional
   epic-8: in-progress
+  # Correct Course 2026-07-26 (sprint-change-proposal-2026-07-26.md, Belege in
+  # implementation-artifacts/befunde-cv-genauigkeit-2026-07-26.md):
+  # 8.2 und 8.3 auf done gesetzt. Beide Reviews sind gelaufen, alle Befunde liegen als
+  # bewusst zurueckgestellte Eintraege in deferred-work.md, keiner blockiert. Die
+  # Minderleistung der Pipeline ist kein Abnahmefehler dieser Stories, die zu hohe Zusage
+  # stand im Epic-Text und im PRD und wird dort korrigiert.
+  # Reihenfolge 8.6 bis 8.10: 8.6 und 8.7 unabhaengig (parallel moeglich) -> 8.8 mit hartem
+  # Gate (Recall >= 0.80, Precision >= 0.85) -> 8.9 NUR bei bestandenem Gate, sonst
+  # streichen statt verschieben -> 8.10 nach 8.7.
   8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: done
-  8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: review
-  8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: review
+  8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: done
+  8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: done
   8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: done
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: done
+  8-6-messbasis-und-physikalischer-plausibilitaets-filter: ready-for-dev
+  8-7-ehrliche-auslieferung-mit-verweigerung-statt-scheinpraezision: backlog
+  8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: backlog
+  8-9-metrische-assoziation-mit-kardinalitaets-grenze: backlog
+  8-10-ball-sonde-auf-den-bestehenden-kacheln: backlog
   epic-8-retrospective: optional
   epic-9: backlog
   9-1-forecast-mvp-quickstart-und-review-paket: backlog

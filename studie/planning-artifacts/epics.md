@@ -2311,6 +2311,160 @@ So that ich die Belastbarkeit der Zahlen einschätzen kann und Team-Statistiken 
 **Then** bestehen Upload, Preflight, alle Jobphasen, Track-Abdeckung, Reprojektionsgrenze, persistierte Metriken, Replay und Qualitätsdarstellung (AR-22)
 **And** erzeugen Teamkorrektur, Zurücksetzen und Neustart deterministisch denselben erwarteten Artefaktstand, ohne Rohtracks zu überschreiben (AR-22, NFR-4)
 
+### Story 8.6: Messbasis und physikalischer Plausibilitäts-Filter
+
+As an Analyst,
+I want dass physikalisch unmögliche Bewegungen vor der Kennzahlen-Aggregation verworfen werden und dass drei bisher nie gemessene Größen als Befund-Artefakte vorliegen,
+So that die ausgewiesenen Distanzen und Sprints nicht durch Identitätssprünge aufgebläht werden und die Folgeentscheidungen auf Messungen statt auf Vermutungen stehen.
+
+**Acceptance Criteria:**
+
+**Given** kompensierte Positionsdaten im Pitch-Frame
+**When** die Kennzahlen-Aggregation läuft
+**Then** verwirft ein Plausibilitäts-Filter jeden Positionsschritt, dessen implizierte Geschwindigkeit oder Beschleunigung die Grenzen aus configs/domain.yaml überschreitet, bevor Distanz summiert und Sprints gezählt werden (FR-42, AR-13)
+**And** die verworfenen Schritte fließen weder als Distanz noch als Sprint ein und werden weder mit 0 noch mit einer Interpolation ersetzt (AR-11)
+**And** die Anzahl verworfener Schritte je Track wird als eigenes Feld persistiert, damit die Verwerfungsrate sichtbar bleibt
+
+**Given** die Geschwindigkeitsreihe eines Tracks
+**When** Spitzengeschwindigkeit und Sprintzahl berechnet werden
+**Then** läuft die Glättung fragmentweise und nie über eine Track-Grenze hinweg, Fenster und Ordnung stammen aus configs/domain.yaml (AR-13)
+
+**Given** ein Track mit einer Lücke, über die der Fußpunkt weiter springt als die Plausibilitäts-Grenze erlaubt
+**When** die Distanz dieses Tracks berechnet wird
+**Then** zählt die Luftlinie über die Lücke nicht als gelaufene Strecke, und ein Test bricht, wenn sie es wieder tut (FR-42, AR-11)
+
+**Given** das versionierte Referenzsegment mit GSR-Ground-Truth
+**When** die Messbasis erhoben wird
+**Then** liegen drei Befund-Artefakte unter implementation-artifacts/ vor: die Verteilung der ununterbrochenen Fragmentlängen je Spieler in Feldkoordinaten, der Reprojektionsfehler aufgetragen nach Entfernung vom Kamerastandort und die Trefferquote der Team-Zuordnung gegen die GSR-Team- und Rollen-Annotation (AR-16)
+**And** jedes Artefakt nennt Segment, Frame-Anzahl, Parameterstand und Datum, damit es später vergleichbar bleibt (AR-22)
+
+### Story 8.7: Ehrliche Auslieferung mit Verweigerung statt Scheinpräzision
+
+As a Trainer,
+I want dass die App mir keine Zahl zeigt, die sie nicht belegen kann,
+So that ich den angezeigten Werten vertrauen und Entscheidungen darauf stützen kann.
+
+**Acceptance Criteria:**
+
+**Given** eine abgeschlossene Analyse, deren Track-Abdeckung für einen Track die Belastbarkeits-Schwelle aus configs/domain.yaml unterschreitet
+**When** die Ergebnisansicht die Kennzahlen dieses Tracks anfragt
+**Then** liefert die API für Distanz, Durchschnitts- und Spitzengeschwindigkeit sowie Sprintzahl eine typisierte Absenz mit deutschem Erklärtext statt einer Zahl (FR-43, AR-11)
+**And** das Frontend rendert die betroffenen Zellen als Gapbox mit dem Erklärtext, nicht als leere Fläche und nicht als Fehler (UX-DR3, UX-DR20)
+
+**Given** eine Analyse, deren Ball-Erkennung keine belegte Precision ausweist
+**When** Ballbesitz sowie die Zählungen erkannter Pässe und Schüsse angefragt werden
+**Then** liefert die API für alle drei eine typisierte Absenz mit deutschem Erklärtext statt einer Zahl, nichts wird mit 0 aufgefüllt (FR-42, FR-43, AR-11)
+**And** das 2D-Feld-Replay rendert keinen Ball-Marker, solange keine belegte Ball-Precision vorliegt (UX-DR13)
+**And** der Erklärtext benennt den Grund in deutschem Klartext, nicht als Code
+
+**Given** eine Analyse mit deutlich mehr Tracks, als Personen auf dem Feld sein können
+**When** die Ergebnisansicht die Tabelle zeigt
+**Then** benennt sie die Zeilen als Track-Fragmente und nicht als Spieler und nennt die Gesamtzahl der Fragmente neben der erwarteten Personenzahl aus configs/domain.yaml (UX-DR20, AR-13)
+**And** ein Hinweis erklärt in einem deutschen Satz, warum ein Spieler in mehreren Zeilen auftauchen kann
+
+**Given** die Belastbarkeits-Schwellen in configs/domain.yaml
+**When** die API antwortet
+**Then** erscheinen die angewandten Schwellen als meta.parameters, kein Hardcoding (AR-13)
+
+**Given** die berichteten Kennzahlen des Auswahl-Gates in configs/domain.yaml, deren Referenzwerte aus keinem belegten Vergleichspunkt stammen
+**When** dieselbe Konfiguration für die Belastbarkeits-Schwellen dieser Story angefasst wird
+**Then** trägt `vision.auswahl_gate.berichtete_kennzahlen` die neu verankerten Werte `track_abdeckung: 0.60` und `id_wechsel_pro_spieler_10min: 30.0` mit Beleg-Kommentar (Correct Course 2026-07-26, Abschnitt 4.3), sie bleiben berichtet und nicht blockierend (AR-13)
+**And** die Herleitung steht im Kommentar: 1,5 wird in der gesichteten Literatur von keiner Arbeit erreicht, der beste Wert für ein vergleichbares Setting liegt hochgerechnet bei 15 bis 45 (arXiv:2204.04049), und 0,90 ist bei Recall 0,658 selbst bei perfekter Assoziation unerreichbar
+
+### Story 8.8: Selbst-etikettiertes Detektor-Nachtraining mit Herkunftsvertrag
+
+As an Analyst,
+I want einen auf dem eigenen Amateur-Material nachtrainierten Detektor, dessen Trainingslabels ohne menschliche Annotation aus der bestehenden Rasen- und Linienerkennung entstehen,
+So that die Erkennungsrate steigt und die nachgelagerten Kennzahlen überhaupt belastbar werden können.
+
+**Gate vor Story 8.9:** Der Nachtrainings-Entscheid wird versioniert (Basismodell, Pseudo-Label-Verfahren, Hardware, Laufzeit, Precision und Recall gegen dieselbe Ground Truth wie das Auswahl-Gate). Muss-Schwellen: Recall ≥ 0,80 und Precision ≥ 0,85. Werden sie verfehlt, entfällt Story 8.9 und der bisherige zero-shot-Detektor bleibt in Betrieb.
+
+**Acceptance Criteria:**
+
+**Given** das vorhandene unannotierte Zielmaterial und der aktuelle zero-shot-Detektor
+**When** die Pseudo-Label-Erzeugung läuft
+**Then** behält sie nur Detektionen oberhalb einer Konfidenz-Schwelle aus configs/domain.yaml, verwirft Kandidaten außerhalb der Rasenmaske und trägt fehlende kleine Akteure über eine Blob-Suche innerhalb der Rasenkonturen nach (AR-13)
+**And** Schwellen, Filterkriterien und Augmentierungs-Parameter stehen genau einmal in configs/domain.yaml, kein Hardcoding (AR-13)
+**And** der Lauf ist bei festem Seed deterministisch reproduzierbar (NFR-4)
+
+**Given** erzeugte Pseudo-Labels
+**When** das Nachtraining läuft
+**Then** läuft es lokal in der Pipeline und nie in der API und legt das Gewichts-Artefakt unter data/models/ ab (AR-8, AR-22)
+
+**Given** ein nachtrainiertes Gewichts-Artefakt
+**When** das Manifest einer Analyse geprüft wird
+**Then** trägt der Herkunfts-Eintrag Basismodell samt Version und Lizenz, die Herkunft des Trainingsmaterials als Analyse-IDs oder Datei-Hashes, das Label-Erzeugungsverfahren samt Filterkriterien sowie die Feststellung, dass kein fremder annotierter Datensatz eingeflossen ist (AR-15)
+**And** ein Test bricht bei einem Gewichts-Artefakt ohne vollständigen Herkunfts-Eintrag (NFR-7)
+
+**Given** der nachtrainierte Detektor und dieselbe Ground Truth wie im Auswahl-Gate
+**When** der Gate-Lauf ausgeführt wird
+**Then** wird mit unverändertem Tracker gemessen, damit der Effekt eindeutig dem Detektor zurechenbar ist
+**And** das Gate besteht nur bei Recall ≥ 0,80 und Precision ≥ 0,85, beide Schwellen aus configs/domain.yaml (AR-13)
+**And** der Entscheid wird als Artefakt versioniert und nennt Kandidaten, Verfahren, Hardware, Laufzeit und die erreichten Werte (AR-16, AR-21)
+
+**Given** ein Gate-Lauf, der die Schwellen verfehlt
+**When** das Ergebnis vorliegt
+**Then** bleibt der bisherige zero-shot-Detektor in Betrieb, Story 8.9 entfällt und der Befund wird im Entscheid-Artefakt festgehalten
+
+### Story 8.9: Metrische Assoziation mit Kardinalitäts-Grenze
+
+As an Analyst,
+I want dass Detektionen in Meter-Feldkoordinaten statt in Bildpixeln zu Tracks zugeordnet werden und dass nie mehr Tracks gleichzeitig leben, als Personen auf dem Feld sein können,
+So that Phantom-Detektionen keine neuen Identitäten erzeugen und Identitäten über Verdeckungen hinweg halten.
+
+**Vorbedingung:** startet erst nach bestandenem Gate aus Story 8.8, weil der Slot-Deckel verpasste Detektionen kostet und bei niedrigem Recall kippt.
+
+**Acceptance Criteria:**
+
+**Given** eine bestandene Feldkalibrierung aus Story 8.3
+**When** die Tracking-Phase Detektionen zuordnet
+**Then** projiziert sie den Fußpunkt jeder Box über die vorhandene Homographie in den kanonischen Pitch-Frame und führt den Bewegungszustand in Metern (AR-14)
+**And** die Zuordnungskosten sind die euklidische Distanz in Metern, das Gate leitet sich aus maximaler Spielergeschwindigkeit bei der Bildrate plus dem gemessenen Reprojektionsfehler ab, beide Werte aus configs/domain.yaml (AR-13)
+
+**Given** ein laufendes Tracking mit belegten Track-Slots
+**When** eine Detektion keiner bestehenden Bahn zugeordnet werden kann
+**Then** entsteht nur dann ein neuer Track, wenn ein Slot frei ist, die Slot-Zahl stammt aus configs/domain.yaml und verträgt Auswechslungen sowie Akteure außerhalb des Bildausschnitts (AR-13)
+**And** der Deckel wirkt rollierend über den ganzen Lauf, es gibt kein einmaliges Einfrieren eines Anfangs-Kaders
+
+**Given** der umgebaute Assoziationspfad und dieselbe Ground Truth wie im Auswahl-Gate
+**When** der Vergleichslauf ausgeführt wird
+**Then** berichtet das Artefakt ID-Wechsel je Spieler je 10 Minuten, Track-Abdeckung und Falsch-Positive je Frame jeweils vor und nach dem Umbau (AR-16)
+**And** steigt die Zahl verpasster Detektionen durch den Slot-Deckel, wird sie als eigene Zahl ausgewiesen statt verschwiegen
+
+**Given** eine Feldkalibrierung, die für ein Video fehlschlägt
+**When** die Assoziation laufen soll
+**Then** fällt sie auf den bisherigen bildbasierten Pfad zurück und die Analyse kennzeichnet das als eingeschränkt belastbar, statt den Lauf abzubrechen (AR-11, UX-DR20)
+
+### Story 8.10: Ball-Sonde auf den bestehenden Kacheln
+
+As an Analyst,
+I want eine belegte Messung, ob eine bewegungsbasierte Ball-Erkennung auf den ohnehin gerechneten Kacheln über null Treffer hinauskommt,
+So that Ballbesitz entweder auf einer messbaren Grundlage steht oder ehrlich als nicht lieferbar bleibt.
+
+**Zuschnitt:** Diese Story ist eine Sonde und liefert ein Befund-Artefakt, kein Feature. Eine Auslieferung entsteht erst, wenn Precision und Lizenzlage belegt sind.
+
+**Acceptance Criteria:**
+
+**Given** die bestehende Kachelung des Detektionspfads
+**When** die Ball-Sonde läuft
+**Then** arbeitet sie auf denselben Kacheln und nie auf dem vollen Panorama, weil der Ball dort unter zwei Pixel fällt
+**And** die Ballabtastung nutzt eine eigene, reduzierte Bildrate aus configs/domain.yaml, damit die Gesamtlaufzeit nicht unkontrolliert wächst (AR-13)
+
+**Given** ein Segment mit belegter Ball-Ground-Truth
+**When** die Sonde ausgewertet wird
+**Then** weist das Befund-Artefakt Precision, Recall und Stichprobengröße aus, dazu Laufzeit und Hardware (AR-16)
+**And** fehlt eine Ball-Ground-Truth, wird das ausdrücklich als ungemessen berichtet und nie als bestandenes Ergebnis
+
+**Given** Gewichte aus einer fremden Quelle
+**When** sie im Manifest referenziert werden
+**Then** liegen Code-Lizenz und Datenherkunft geklärt vor und stehen auf der Allowlist, sonst bleibt die Sonde ein reines Messartefakt ohne Auslieferung (AR-15, NFR-7)
+
+**Given** ein Sondenergebnis ohne belegte Precision
+**When** die Ergebnisansicht Ballbesitz anfragt
+**Then** bleibt die Verweigerung aus Story 8.7 unverändert bestehen (FR-43, AR-11)
+
+**Hinweise zu 8.6 bis 8.10 (Correct Course 2026-07-26):** Belege in implementation-artifacts/befunde-cv-genauigkeit-2026-07-26.md, Entscheidung in planning-artifacts/sprint-change-proposal-2026-07-26.md. Der Engpass ist die Detektion, nicht die Assoziation: bei Ground-Truth-Boxen erreicht ein simpler Tracker im Fußball IDF1 95 bis 99 (arXiv:2011.10336, Tab. 6), gemessen wurden dagegen Recall 0,658, track_abdeckung 0,076 und 273,6 ID-Wechsel je Spieler je 10 Minuten. Appearance-Re-ID scheidet aus, es trifft bei fester Vollfeld-Kamera nur 25,5 Prozent über 100 Frames (arXiv:2502.21242, Tab. 3). Interne Reihenfolge: 8.6 und 8.7 unabhängig und parallel möglich, danach 8.8 mit hartem Gate, 8.9 nur bei bestandenem Gate, 8.10 nach 8.7. Verworfen und nicht wieder aufzunehmen ohne neue Messung: allgemeiner Korrektur-Editor, SAM 2 oder EdgeTAM als Tracking-Rückgrat, manuelles Klicken der Feldlinien, Rückennummern-Erkennung, Offline-Stitching als eigener Bauschritt, appearance-basiertes Re-ID. Gekoppeltes Bündel für den Developer: FR-42 und FR-43 im PRD, AR-15 und AR-21 in diesem Register, configs/domain.yaml plus core/vision.py-Loader. Config- und Loader-Edit sind gekoppelt, Config allein bricht das Laden.
+
 ## Epic 9: Zweistufiges Showcase
 
 Der Betreiber kann Goalgebra Forecast direkt nach Gate A reproduzierbar bewerten; nach allen Pflichtgates stehen finaler Gesamt-Quickstart und Demo-Video bereit.

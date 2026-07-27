@@ -48,6 +48,10 @@ BEFUND_FILENAME = "befund.json"
 # Modell-Gewichte liegen lokal (NFR-1, Story 8.2 E-5): cv-modelle-holen legt
 # sie ab, der Tracking-Job liest sie nur (local_files_only=True).
 MODELS_DIRNAME = "models"
+# Herkunfts-Eintrag eines selbst nachtrainierten Gewichts (Story 8.8, AR-15).
+# Nur der Dateiname wohnt hier, neben den uebrigen Artefakt-Konstanten: den
+# Inhalt schreibt und prueft die Pipeline, kein Serving-Pfad liest ihn.
+HERKUNFT_FILENAME = "herkunft.json"
 LAUF_FILENAME = "lauf.json"
 DETEKTIONEN_FILENAME = "detektionen.parquet"
 TRACKS_FILENAME = "tracks.parquet"
@@ -228,6 +232,36 @@ class HeuristikGueteConfig:
 
 
 @dataclass(frozen=True)
+class NachtrainingConfig:
+    """Parameter des selbst-etikettierten Nachtrainings (Story 8.8).
+
+    Label-Filter, Blob-Suche, Augmentierung, Trainings-Parameter und die zwei
+    Gate-Boeden. Kein Feld darf ``None`` sein: anders als bei
+    ``heuristik_guete`` steht hier kein Messergebnis, sondern der
+    Parameterstand eines Laufs, und ein fehlender Parameter ist kein
+    "noch nicht gemessen", sondern ein Lauf, der nicht startet.
+    """
+
+    label_min_konfidenz: float
+    label_frame_schritt: int
+    blob_min_flaeche_px: int
+    blob_max_flaeche_px: int
+    blob_min_hoehe_breite: float
+    blob_max_hoehe_breite: float
+    blob_max_iou_mit_detektion: float
+    augment_zoom_min: float
+    augment_zoom_max: float
+    augment_spiegeln_anteil: float
+    epochen: int
+    batch_kacheln: int
+    lernrate: float
+    gewichtsverfall: float
+    validierungs_anteil: float
+    gate_precision_min: float
+    gate_recall_min: float
+
+
+@dataclass(frozen=True)
 class VisionConfig:
     """vision-Sektion aus configs/domain.yaml (AR-13, genau eine Quelle)."""
 
@@ -246,6 +280,7 @@ class VisionConfig:
     kalibrierung: KalibrierungConfig
     aggregation: AggregationConfig
     heuristik_guete: HeuristikGueteConfig
+    nachtraining: NachtrainingConfig
 
     @property
     def max_groesse_bytes(self) -> int:
@@ -528,6 +563,66 @@ def _load_heuristik_guete(vision: dict) -> HeuristikGueteConfig:
     )
 
 
+def _load_nachtraining(vision: dict) -> NachtrainingConfig:
+    parent = "vision.nachtraining"
+    nach = _section(vision, "nachtraining", parent)
+    # Kein _mess_wert: null ist hier kein gueltiger Wert. Jeder Schluessel ist
+    # Pflicht, sonst liefe das Training auf einem geratenen Parameter.
+    zoom_min = _zahl(nach, "augment_zoom_min", parent)
+    zoom_max = _zahl(nach, "augment_zoom_max", parent)
+    if zoom_min >= zoom_max:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.augment_zoom_min ({zoom_min:g}) muss "
+            f"unter augment_zoom_max ({zoom_max:g}) liegen. Vertauscht zoege die "
+            "Gleichverteilung aus einem leeren Intervall und die Skalen-"
+            "Augmentation liefe still gar nicht."
+        )
+    flaeche_min = _ganzzahl(nach, "blob_min_flaeche_px", parent)
+    flaeche_max = _ganzzahl(nach, "blob_max_flaeche_px", parent)
+    if flaeche_min >= flaeche_max:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.blob_min_flaeche_px ({flaeche_min}) "
+            f"muss unter blob_max_flaeche_px ({flaeche_max}) liegen. Vertauscht "
+            "verwirft die Blob-Suche jeden Kandidaten und der Zweig, der den "
+            "Recall-Gewinn tragen soll, liefert still null Labels."
+        )
+    form_min = _zahl(nach, "blob_min_hoehe_breite", parent)
+    form_max = _zahl(nach, "blob_max_hoehe_breite", parent)
+    if form_min >= form_max:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.blob_min_hoehe_breite ({form_min:g}) "
+            f"muss unter blob_max_hoehe_breite ({form_max:g}) liegen. Vertauscht "
+            "faellt jeder Blob durch die Form-Pruefung, ohne dass es auffiele."
+        )
+    validierung = _zahl(nach, "validierungs_anteil", parent)
+    if not 0.0 < validierung < 1.0:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.validierungs_anteil ({validierung:g}) "
+            "muss zwischen 0 und 1 liegen (ausschliesslich). Bei 0 gaebe es "
+            "keine Validierung und damit keinen Stand, gegen den die Epochen "
+            "verglichen werden, bei 1 gaebe es kein Training."
+        )
+    return NachtrainingConfig(
+        label_min_konfidenz=_zahl(nach, "label_min_konfidenz", parent),
+        label_frame_schritt=_ganzzahl(nach, "label_frame_schritt", parent),
+        blob_min_flaeche_px=flaeche_min,
+        blob_max_flaeche_px=flaeche_max,
+        blob_min_hoehe_breite=form_min,
+        blob_max_hoehe_breite=form_max,
+        blob_max_iou_mit_detektion=_zahl(nach, "blob_max_iou_mit_detektion", parent),
+        augment_zoom_min=zoom_min,
+        augment_zoom_max=zoom_max,
+        augment_spiegeln_anteil=_zahl(nach, "augment_spiegeln_anteil", parent),
+        epochen=_ganzzahl(nach, "epochen", parent),
+        batch_kacheln=_ganzzahl(nach, "batch_kacheln", parent),
+        lernrate=_zahl(nach, "lernrate", parent),
+        gewichtsverfall=_zahl(nach, "gewichtsverfall", parent),
+        validierungs_anteil=validierung,
+        gate_precision_min=_zahl(nach, "gate_precision_min", parent),
+        gate_recall_min=_zahl(nach, "gate_recall_min", parent),
+    )
+
+
 def load_vision_config() -> VisionConfig:
     """Laedt die vision-Sektion; jeder fehlende Wert ist ein harter Fehler.
 
@@ -592,6 +687,7 @@ def load_vision_config() -> VisionConfig:
         kalibrierung=_load_kalibrierung(vision),
         aggregation=_load_aggregation(vision),
         heuristik_guete=_load_heuristik_guete(vision),
+        nachtraining=_load_nachtraining(vision),
     )
 
 

@@ -140,6 +140,28 @@ def vision_config(**overrides) -> vision.VisionConfig:
             ball_stichprobe=None,
             quelle=None,
         ),
+        # Story 8.8 haengt die Nachtrainings-Parameter an; gelesen werden sie
+        # nur von nachtraining.py, ohne sie liesse sich die Dataclass aber
+        # nicht bauen. Werte wie in configs/domain.yaml.
+        nachtraining=vision.NachtrainingConfig(
+            label_min_konfidenz=0.80,
+            label_frame_schritt=25,
+            blob_min_flaeche_px=400,
+            blob_max_flaeche_px=8000,
+            blob_min_hoehe_breite=1.0,
+            blob_max_hoehe_breite=4.0,
+            blob_max_iou_mit_detektion=0.10,
+            augment_zoom_min=0.5,
+            augment_zoom_max=2.0,
+            augment_spiegeln_anteil=0.5,
+            epochen=2,
+            batch_kacheln=4,
+            lernrate=0.0001,
+            gewichtsverfall=0.0001,
+            validierungs_anteil=0.2,
+            gate_precision_min=0.85,
+            gate_recall_min=0.80,
+        ),
     )
     werte.update(overrides)
     return vision.VisionConfig(**werte)

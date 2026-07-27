@@ -236,6 +236,93 @@ def test_cv_messbasis_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
     assert "--minuten muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
 
 
+def test_cv_nachtraining_ist_geparst_und_verdrahtet(monkeypatch):
+    """Story 8.8: --video ist wiederholbar und erreicht den Handler als Liste."""
+    from squadvector_pipeline import cli
+
+    gesehen = {}
+
+    def fake(args):
+        gesehen.update(vars(args))
+        return 0
+
+    monkeypatch.setattr(cli, "_cmd_cv_nachtraining", fake)
+    code = main(
+        [
+            "cv-nachtraining",
+            "--video",
+            "/tmp/eins.mp4",
+            "--video",
+            "/tmp/zwei.mp4",
+            "--max-frames-je-video",
+            "60",
+            "--arbeitsverzeichnis",
+            "/tmp/nachtraining",
+            "--ausgabe",
+            "goalgebra/dfine-medium-probe",
+        ]
+    )
+    assert code == 0
+    assert gesehen["video"] == ["/tmp/eins.mp4", "/tmp/zwei.mp4"]
+    assert gesehen["max_frames_je_video"] == 60
+    assert gesehen["arbeitsverzeichnis"] == "/tmp/nachtraining"
+    assert gesehen["ausgabe"] == "goalgebra/dfine-medium-probe"
+
+
+def test_cv_nachtraining_gate_ist_geparst_und_verdrahtet(monkeypatch):
+    from squadvector_pipeline import cli
+
+    gesehen = {}
+
+    def fake(args):
+        gesehen.update(vars(args))
+        return 0
+
+    monkeypatch.setattr(cli, "_cmd_cv_nachtraining_gate", fake)
+    code = main(
+        [
+            "cv-nachtraining-gate",
+            "--video",
+            "/tmp/segment.mp4",
+            "--gsr",
+            "/tmp/segment_gsr.json",
+            "--gewichte",
+            "goalgebra/dfine-medium-nachtrainiert",
+            "--ausgabe",
+            "/tmp/nachtrainings-gate",
+        ]
+    )
+    assert code == 0
+    assert gesehen["video"] == "/tmp/segment.mp4"
+    assert gesehen["gsr"] == "/tmp/segment_gsr.json"
+    assert gesehen["gewichte"] == "goalgebra/dfine-medium-nachtrainiert"
+    assert gesehen["minuten"] == 10.0  # Default
+    assert gesehen["ausgabe"] == "/tmp/nachtrainings-gate"
+
+
+@pytest.mark.parametrize("minuten", ["0", "-1", "nan", "inf"])
+def test_cv_nachtraining_gate_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
+    """nan und inf passieren jeden Groessenvergleich und braechen sonst mit
+    Traceback statt mit deutschem Grund."""
+    code = main(
+        [
+            "cv-nachtraining-gate",
+            "--video",
+            "/tmp/segment.mp4",
+            "--gsr",
+            "/tmp/segment_gsr.json",
+            "--minuten",
+            minuten,
+            "--gewichte",
+            "goalgebra/dfine-medium-nachtrainiert",
+            "--ausgabe",
+            "/tmp/nachtrainings-gate",
+        ]
+    )
+    assert code == 2
+    assert "--minuten muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
+
+
 # --- Backfill (Story 10.1) ------------------------------------------------
 
 

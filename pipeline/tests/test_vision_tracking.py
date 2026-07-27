@@ -141,11 +141,15 @@ def _lege_analyse_an(
     return analyse_id
 
 
-def _lege_modell_an(data_dir, kandidat, lizenz: str | None = "apache-2.0"):
+def _lege_modell_an(data_dir, kandidat, lizenz: str | None = "apache-2.0", herkunft=None):
     """Minimaler lokaler Snapshot: Model-Card plus Revisions-Marke.
 
     Der Manifest-Schreiber liest die Lizenz aus der Model-Card statt sie im
     Code zu behaupten; genau das prueft der Lizenz-Test hier.
+
+    ``herkunft`` legt zusaetzlich den Herkunfts-Eintrag eines selbst
+    nachtrainierten Gewichts an (Story 8.8, AR-15). Ohne ihn (Default)
+    entsteht die Datei nicht, und der Bestand verhaelt sich unveraendert.
     """
     pfad = vision.modell_pfad(data_dir, kandidat.detector)
     pfad.mkdir(parents=True, exist_ok=True)
@@ -157,7 +161,48 @@ def _lege_modell_an(data_dir, kandidat, lizenz: str | None = "apache-2.0"):
     trees = pfad / ".cache" / "huggingface" / "trees"
     trees.mkdir(parents=True, exist_ok=True)
     (trees / f"{'a' * 40}.json").write_text("[]", encoding="utf-8")
+    if herkunft is not None:
+        (pfad / vision.HERKUNFT_FILENAME).write_text(
+            json.dumps(herkunft, ensure_ascii=False), encoding="utf-8"
+        )
     return pfad
+
+
+def _herkunft(**abweichungen) -> dict:
+    """Ein vollstaendiger Herkunfts-Eintrag nach AR-15."""
+    eintrag = {
+        "basismodell": {
+            "repo_id": "ustc-community/dfine-medium-coco",
+            "version": None,
+            "lizenz": "apache-2.0",
+            "detector_klasse": "DFineForObjectDetection",
+        },
+        "trainingsmaterial": [
+            {
+                "datei": "117092_panorama_2nd_half-010.mp4",
+                "sha256": "a" * 64,
+                "aufloesung": [3840, 1906],
+                "frame_bereich": [0, 2700],
+                "lizenz": "CC-BY-4.0",
+                "attribution": "SoccerTrack v2, CC BY 4.0",
+            }
+        ],
+        "label_verfahren": {
+            "beschreibung": "Pseudo-Labels aus eigenem Material",
+            "filterkriterien": {"label_min_konfidenz": 0.8},
+            "parameterstand": {},
+            "labels_sha256": "b" * 64,
+            "labels_zeilen": 12,
+            "labels_detektor": 10,
+            "labels_blob": 2,
+        },
+        "keine_fremden_annotationen": True,
+        "trainingsdaten": "Selbst etikettiertes Pseudo-Label-Nachtraining",
+        "gewichte_sha256": "c" * 64,
+        "lauf_utc": "2026-07-27T10:00:00Z",
+    }
+    eintrag.update(abweichungen)
+    return eintrag
 
 
 class FakeDetektor:
@@ -406,6 +451,79 @@ def test_verbotene_lizenz_bricht_mit_grund(tmp_path, fake_detektor):
     assert "AGPL-3.0-only" in status.message
     assert "Netzwerk-Copyleft" in status.message  # der hinterlegte Grund
     assert not (vision.analyse_dir(data_dir, analyse_id) / vision.MANIFEST_FILENAME).exists()
+
+
+def test_herkunft_landet_im_manifest(tmp_path, fake_detektor):
+    """Story 8.8: ein nachtrainiertes Gewicht weist seine Herkunft aus (AR-15)."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    config = vision_config()
+    _lege_modell_an(
+        data_dir, config.auswahl_gate.kandidat("a"), herkunft=_herkunft()
+    )
+    job_id = "20260727T101500Z_a1b2c3"
+
+    assert (
+        tracking.run_tracking(
+            data_dir, JOBS_CONFIG, config, job_id=job_id, analyse_id=analyse_id, kandidat="a"
+        )
+        == 0
+    )
+    detektor = next(
+        m for m in _manifest(data_dir, analyse_id)["modelle"] if m["rolle"] == "detector"
+    )
+    assert set(detektor["herkunft"]) >= set(tracking.HERKUNFT_PFLICHTFELDER)
+    # Die drei Felder, die sonst dieselbe Unwahrheit traegen: COCO als
+    # Trainingsdaten, eine nie existierende URL als Quelle, null als Version.
+    assert detektor["trainingsdaten"] != tracking.DETEKTOR_TRAININGSDATEN
+    assert not detektor["quelle"].startswith("https://huggingface.co/")
+    assert detektor["version"] == "c" * 12
+
+
+def test_unvollstaendige_herkunft_bricht_den_lauf(tmp_path, fake_detektor):
+    """Ein fehlendes Pflichtfeld laesst den Voll-Lauf failed enden (NFR-7)."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    config = vision_config()
+    _lege_modell_an(
+        data_dir,
+        config.auswahl_gate.kandidat("a"),
+        herkunft=_herkunft(trainingsmaterial=[]),
+    )
+    job_id = "20260727T101501Z_a1b2c3"
+
+    assert (
+        tracking.run_tracking(
+            data_dir, JOBS_CONFIG, config, job_id=job_id, analyse_id=analyse_id, kandidat="a"
+        )
+        == 1
+    )
+    status = _status(data_dir, job_id)
+    assert status.state == STATE_FAILED
+    assert "trainingsmaterial" in status.message
+    analyse = vision.analyse_dir(data_dir, analyse_id)
+    assert not (analyse / vision.MANIFEST_FILENAME).exists()
+    # Wie beim Lizenz-Gate: der Fehlschlag kam NACH den geschriebenen
+    # Parquets, es darf trotzdem kein Teil-Artefakt liegen bleiben (E-10).
+    assert list((analyse / vision.TRACKS_DIRNAME).iterdir()) == []
+
+
+def test_ohne_herkunft_bleibt_alles_wie_bisher(tmp_path, fake_detektor):
+    """Bestandsschutz der zero-shot-Gewichte: ohne die Datei aendert sich nichts."""
+    data_dir = tmp_path / "data"
+    analyse_id = _lege_analyse_an(data_dir)
+    job_id = "20260727T101502Z_a1b2c3"
+
+    assert _lauf_starten(data_dir, analyse_id, job_id) == 0
+    detektor = next(
+        m for m in _manifest(data_dir, analyse_id)["modelle"] if m["rolle"] == "detector"
+    )
+    assert "herkunft" not in detektor
+    assert detektor["trainingsdaten"] == tracking.DETEKTOR_TRAININGSDATEN
+    assert detektor["quelle"] == (
+        f"https://huggingface.co/{vision_config().auswahl_gate.kandidat('a').detector}"
+    )
+    assert detektor["version"] == "a" * 40
 
 
 def test_abbruch_verwirft_teil_artefakte(tmp_path, monkeypatch):

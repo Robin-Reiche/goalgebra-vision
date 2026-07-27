@@ -743,3 +743,97 @@ vision:
     ball_recall: null
     ball_stichprobe: null
     quelle: implementation-artifacts/heuristik-gate-cv.md
+  nachtraining:
+    # Selbst-etikettiertes Detektor-Nachtraining (Story 8.8). Der vorhandene
+    # zero-shot-Detektor etikettiert eigenes Material, ein lokales Training auf
+    # der A2000 macht daraus ein neues Gewicht, und ein eigenes Gate misst es
+    # gegen dieselbe Ground Truth wie das Auswahl-Gate. Jeder Wert hier traegt
+    # entweder eine Messung mit Fundstelle, ein Regelmass oder ausdruecklich den
+    # Vermerk, dass er geschaetzt ist und womit er nachgezogen wird (AR-13).
+    #
+    # --- Label-Filter ---
+    # GERATEN. Belegt ist nur der Nachbarwert: bei detektion_min_konfidenz 0.50
+    # liegt die gemessene Precision bei 0.693 (auswahl-gate-cv-modelle-kachel-
+    # 4x2.json, 2026-07-25), ein Label-Satz auf diesem Niveau truege rund 30
+    # Prozent falsche Boxen ins Training. 0.80 ist der Versuch, den Anteil zu
+    # druecken, ohne zu viele echte Spieler wegzuschneiden. Die Wirkung zeigt
+    # erst die Label-Bilanz (Anteil verworfen_konfidenz) plus der Gate-Lauf.
+    label_min_konfidenz: 0.80
+    # GEMESSEN: alle 22 Dateien in files/ laufen mit 25 fps, ein gelabelter
+    # Frame je Sekunde. Der Name ist bewusst NICHT frame_schritt: den gibt es
+    # unter vision.tracking mit dem Wert 1 und einem Guard darauf, zwei
+    # gleichnamige Schluessel mit verschiedenen Werten waeren ein stiller
+    # Verwechslungsfehler.
+    label_frame_schritt: 25
+    # --- Blob-Suche in den Rasenkonturen (arXiv:2011.10336) ---
+    # Die Flaechen sind an den dokumentierten Boxgroessen des Referenzmaterials
+    # verankert: reale Spieler-Boxen 44x78 px = 3432 px², regressions-
+    # geschaetzte GT-Boxen 28x32 px = 896 px² (beides im Kommentar zu
+    # fusspunkt_radius_px oben, spec-8-2 Debug Log 2026-07-21). 400 liegt unter
+    # der kleinsten belegten Box, 8000 ueber der groessten.
+    blob_min_flaeche_px: 400
+    blob_max_flaeche_px: 8000
+    # REGELMASS, kein Schaetzwert: eine stehende oder laufende Person ist nie
+    # breiter als hoch, die belegten Verhaeltnisse sind 1.77 und 1.14. Ein
+    # liegender Spieler wird bewusst nicht gelabelt.
+    blob_min_hoehe_breite: 1.0
+    # GESCHAETZT, erste Annahme: 4.0 laesst eine deutlich gestreckte Person zu
+    # und schneidet schlanke Masten- und Linienfragmente ab, ohne dass fuer den
+    # oberen Rand ein gemessener Wert vorlaege. Wird mit dem blob-Anteil der
+    # Label-Bilanz des ersten vollen Laufs und dem Gate-Lauf nachgezogen.
+    blob_max_hoehe_breite: 4.0
+    # GESCHAETZT, erste Annahme: die Grenze, unterhalb derer eine
+    # Randberuehrung zweier benachbarter Blobs noch keine Dublette ist.
+    # Geprueft wird gegen ALLE Detektions-Kandidaten des Frames, auch die von
+    # label_min_konfidenz verworfenen, sonst kaeme eine verworfene Box als Blob
+    # wieder herein. Der Wert liegt weit unter dem _nms_kacheln-Wert 0.6, weil
+    # dort zwei Sichten auf dieselbe Person getrennt werden, hier dagegen eine
+    # Nachtrag-Hypothese von einer bereits gesehenen. Nachgezogen mit dem
+    # blob_dublette-Anteil der Label-Bilanz.
+    blob_max_iou_mit_detektion: 0.10
+    # --- Augmentierung ---
+    # Die Skalen-Augmentation aus arXiv:2011.10336 ist dort nur als "aggressiv"
+    # beschrieben, die Faktoren sind also nicht zitierbar. Beide Werte sind
+    # GESCHAETZT, erste Annahme: 0.5 und 2.0 sind eine Halbierung und eine
+    # Verdopplung der scheinbaren Spielergroesse, symmetrisch um 1.0 gewaehlt,
+    # ohne dass fuer die tatsaechliche Spannweite der Spieler-Boxhoehen im
+    # eigenen Material eine Messung vorlaege. Die dokumentierten Boxgroessen
+    # 44x78 px und 28x32 px taugen dafuer NICHT als Beleg: das sind zwei
+    # Box-Konventionen derselben Szene (reale bzw. Detektor-Boxen gegen
+    # regressions-geschaetzte GT-Boxen) und kein Nah-Fern-Vergleich.
+    # Nachgezogen werden beide mit dem Gate-Lauf. Wirksam ist die Augmentation
+    # nur als Ausschnitt bzw. Einbettung, ein blosses Skalieren waere
+    # wirkungslos: der Prozessor zieht jede Kachel ohnehin auf 640x640.
+    augment_zoom_min: 0.5
+    augment_zoom_max: 2.0
+    # KONVENTION ohne eigene Messung: das Panorama ist links und rechts
+    # symmetrisch, eine Seitenbindung gibt es im Bild nicht.
+    augment_spiegeln_anteil: 0.5
+    # --- Training ---
+    # Gemessener Arbeitspunkt der vorhandenen Karte (RTX A2000, 8192 MiB):
+    # Batch 4 kostet 0.45 s je Schritt bei 3676 MiB Spitze, Batch 8 kostet
+    # 0.81 s bei 7090 MiB. Batch 4 ist damit der Arbeitspunkt, der neben einem
+    # anderen GPU-Verbraucher noch Luft laesst.
+    batch_kacheln: 4
+    # KONVENTION ohne eigene Messung (uebliche Fine-Tuning-Werte fuer einen
+    # DETR-artigen Detektor auf kleinem Material). epochen: 2 haelt den Lauf
+    # bei rund einer Stunde je Epoche in einem Zyklus, den ein Fehlschlag nicht
+    # gleich einen Tag kostet.
+    epochen: 2
+    lernrate: 0.0001
+    gewichtsverfall: 0.0001
+    # ZEITLICHER Split je Video, nie ein zufaelliger: benachbarte Frames zeigen
+    # dieselbe Szene, ein zufaelliger Split haette die Validierung im Training
+    # (NFR-4). KONVENTION ohne eigene Messung.
+    validierungs_anteil: 0.2
+    # --- Gate (blockierend) ---
+    # Quelle woertlich: epics.md Story 8.8 ("Muss-Schwellen: Recall >= 0,80 und
+    # Precision >= 0,85. Werden sie verfehlt, entfaellt Story 8.9 und der
+    # bisherige zero-shot-Detektor bleibt in Betrieb.") und Correct Course
+    # 2026-07-26, Abschnitt 3. Ausgangslage ist Recall 0.658 bei Precision
+    # 0.693, die Erwartung im Beleg-Artefakt (befunde-cv-genauigkeit-
+    # 2026-07-26.md, Abschnitt 4.1) lautet 0.80 bis 0.85 und ausdruecklich
+    # keine Verdopplung. Diese zwei Boeden sind bewusst NICHT die Muss-Schwellen
+    # des Auswahl-Gates (0.60 und 0.55), die nach AR-21 eingefroren sind.
+    gate_precision_min: 0.85
+    gate_recall_min: 0.80

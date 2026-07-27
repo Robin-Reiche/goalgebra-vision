@@ -84,6 +84,24 @@ vision:
     ball_recall: null
     ball_stichprobe: null
     quelle: null
+  nachtraining:
+    label_min_konfidenz: 0.80
+    label_frame_schritt: 25
+    blob_min_flaeche_px: 400
+    blob_max_flaeche_px: 8000
+    blob_min_hoehe_breite: 1.0
+    blob_max_hoehe_breite: 4.0
+    blob_max_iou_mit_detektion: 0.10
+    augment_zoom_min: 0.5
+    augment_zoom_max: 2.0
+    augment_spiegeln_anteil: 0.5
+    epochen: 2
+    batch_kacheln: 4
+    lernrate: 0.0001
+    gewichtsverfall: 0.0001
+    validierungs_anteil: 0.2
+    gate_precision_min: 0.85
+    gate_recall_min: 0.80
   upload:
     formate: [mp4, mov]
     max_groesse_gb: 8
@@ -365,6 +383,25 @@ _HEURISTIK_GUETE_SCHLUESSEL = (
     "ball_stichprobe",
     "quelle",
 )
+_NACHTRAINING_SCHLUESSEL = (
+    "label_min_konfidenz",
+    "label_frame_schritt",
+    "blob_min_flaeche_px",
+    "blob_max_flaeche_px",
+    "blob_min_hoehe_breite",
+    "blob_max_hoehe_breite",
+    "blob_max_iou_mit_detektion",
+    "augment_zoom_min",
+    "augment_zoom_max",
+    "augment_spiegeln_anteil",
+    "epochen",
+    "batch_kacheln",
+    "lernrate",
+    "gewichtsverfall",
+    "validierungs_anteil",
+    "gate_precision_min",
+    "gate_recall_min",
+)
 _QUALITAET_SCHLUESSEL = (
     "reprojektionsfehler_max_meter",
     "track_abdeckung_min",
@@ -400,7 +437,8 @@ def test_load_vision_config_reads_kalibrierung_aggregation_und_guete(tmp_path, m
     [("kalibrierung", k) for k in _KALIBRIERUNG_SCHLUESSEL]
     + [("aggregation", k) for k in _AGGREGATION_SCHLUESSEL]
     + [("heuristik_guete", k) for k in _HEURISTIK_GUETE_SCHLUESSEL]
-    + [("qualitaet", k) for k in _QUALITAET_SCHLUESSEL],
+    + [("qualitaet", k) for k in _QUALITAET_SCHLUESSEL]
+    + [("nachtraining", k) for k in _NACHTRAINING_SCHLUESSEL],
 )
 def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sektion, schluessel):
     """Jeder fehlende Schluessel ist ein harter Fehler, der Sektion und Schluessel nennt."""
@@ -508,6 +546,70 @@ def test_repo_domain_yaml_carries_vision_heuristik_guete():
     assert guete["ball_praezision"] is None
     assert guete["ball_recall"] is None
     assert guete["ball_stichprobe"] is None
+
+
+def test_load_vision_config_reads_nachtraining(tmp_path, monkeypatch):
+    """Story 8.8: die Nachtrainings-Parameter haengen als eigene Dataclass am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    nach = vision.load_vision_config().nachtraining
+    assert nach.label_min_konfidenz == 0.80
+    assert nach.label_frame_schritt == 25
+    assert nach.blob_min_flaeche_px == 400
+    assert nach.blob_max_flaeche_px == 8000
+    assert nach.blob_max_iou_mit_detektion == 0.10
+    assert nach.augment_zoom_min == 0.5
+    assert nach.augment_zoom_max == 2.0
+    assert nach.epochen == 2
+    assert nach.batch_kacheln == 4
+    assert nach.lernrate == 0.0001
+    assert nach.gewichtsverfall == 0.0001
+    assert nach.validierungs_anteil == 0.2
+    assert nach.gate_precision_min == 0.85
+    assert nach.gate_recall_min == 0.80
+
+
+@pytest.mark.parametrize(
+    "aendere,treffer",
+    [
+        # Vertauschte Zoom-Grenzen zoegen aus einem leeren Intervall.
+        (lambda v: v["nachtraining"].update(augment_zoom_min=2.5), "augment_zoom_min"),
+        # Vertauschte Blob-Grenzen verwerfen still jeden Kandidaten.
+        (
+            lambda v: v["nachtraining"].update(blob_min_flaeche_px=9000),
+            "blob_min_flaeche_px",
+        ),
+        (
+            lambda v: v["nachtraining"].update(blob_min_hoehe_breite=5.0),
+            "blob_min_hoehe_breite",
+        ),
+        # 1.0 hiesse: alles Validierung, nichts Training.
+        (
+            lambda v: v["nachtraining"].update(validierungs_anteil=1.0),
+            "validierungs_anteil",
+        ),
+    ],
+)
+def test_load_vision_config_rejects_violated_nachtraining_guards(
+    tmp_path, monkeypatch, aendere, treffer
+):
+    """Jede Vertauschung, bei der der Lauf sonst still nichts produziert."""
+    _geaendertes_domain(tmp_path, monkeypatch, aendere)
+    with pytest.raises(vision.VisionConfigError, match=treffer):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_nachtraining():
+    """Die versionierte configs/domain.yaml traegt die Nachtrainings-Parameter (Spec 8.8)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    nachtraining = data["vision"]["nachtraining"]
+    assert set(nachtraining) == set(_NACHTRAINING_SCHLUESSEL)
+    # Die zwei Gate-Boeden aus epics.md Story 8.8 und dem Correct Course
+    # 2026-07-26: sie entscheiden ueber Story 8.9 und stehen nur hier.
+    assert nachtraining["gate_precision_min"] == 0.85
+    assert nachtraining["gate_recall_min"] == 0.80
 
 
 def test_repo_domain_yaml_carries_vision_qualitaet():

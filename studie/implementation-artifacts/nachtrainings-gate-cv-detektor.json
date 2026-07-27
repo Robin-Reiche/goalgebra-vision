@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "lauf_utc": "2026-07-27T18:04:32.903129+00:00",
+  "gate": {
+    "precision": 0.5310290652003142,
+    "recall": 0.12760134019159078,
+    "precision_min": 0.85,
+    "recall_min": 0.8,
+    "urteil": "nicht bestanden"
+  },
+  "referenz": {
+    "quelle": "implementation-artifacts/auswahl-gate-cv-modelle-kachel-4x2.json",
+    "kandidat": "b",
+    "precision": 0.693407052642751,
+    "recall": 0.6577163261132871,
+    "ball_precision": 0.0,
+    "ball_falsch_positiv": 4486
+  },
+  "reichweite": "Trainingsmaterial und Gate-Segment stammen aus derselben Partie 117092, dieselbe Kamera, dasselbe Stadion, dieselben zwei Mannschaften, dieselbe Beleuchtung. Der gemessene Wert gilt damit fuer diese Partie und ist keine belegte Aussage ueber fremdes Material. Frame-disjunkt ist die Wahl belegbar, domaenen-disjunkt ist sie nicht.",
+  "ueberschneidungs_guard": "Der sha256-Guard vergleicht Datei-Hashes: er faengt die identische Datei, nicht den Fall, dass ein Trainingsvideo die Gate-Frames als Teilmenge enthaelt. Genau dieser Fall existiert real, files/117092_panorama_1st_half-005.mp4 enthaelt den Gate-Auszug. Der Schutz ist damit teils organisatorisch.",
+  "kandidat": {
+    "name": "nachtrainiert",
+    "detector": "goalgebra/dfine-medium-nachtrainiert",
+    "detector_klasse": "DFineForObjectDetection",
+    "tracker": "ocsort"
+  },
+  "segment": {
+    "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+    "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+    "minuten": 10.0,
+    "frames": 15000,
+    "fps": 25.0,
+    "dauer_s": 600.0,
+    "video_aufloesung": "3840x1906",
+    "gsr_aufloesung": "3840x1906",
+    "angleichung": "identisch (3840x1906), keine Angleichung noetig",
+    "matching": "fusspunkt-distanz",
+    "fusspunkt_radius_px": 48,
+    "feld_filter": {
+      "art": "pitch-polygon aus GSR-Seitenlinien",
+      "gt_roh": 329978,
+      "gt_im_feld": 317865
+    },
+    "kachelung": {
+      "spalten": 4,
+      "zeilen": 2,
+      "ueberlappung_px": 128
+    }
+  },
+  "hardware": {
+    "cpu": "12th Gen Intel(R) Core(TM) i9-12950HX",
+    "kerne": 12,
+    "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
+    "geraet": "cuda"
+  },
+  "versionen": {
+    "python": "3.11.15",
+    "torch": "2.13.0+cu130",
+    "transformers": "5.14.1",
+    "trackers": "2.5.0.post0",
+    "opencv": "4.13.0",
+    "numpy": "2.4.6"
+  },
+  "laufzeit": {
+    "kandidat_s": 3276.3871891829913,
+    "gesamt_s": 3328.586418719002,
+    "hinweis": "Label-Erzeugung und Training laufen im eigenen Kommando cv-nachtraining; ihre Laufzeiten stehen als laufzeit_label_s und laufzeit_training_s in der bilanz.json des Arbeitsverzeichnisses."
+  },
+  "spieler": {
+    "precision": 0.5310290652003142,
+    "recall": 0.12760134019159078,
+    "treffer": 40560,
+    "falsch_positiv": 35820,
+    "verpasst": 277305,
+    "track_abdeckung": 0.013162204601863767,
+    "id_wechsel_pro_spieler_10min": 29.52173913043478,
+    "gt_tracks": 23,
+    "id_wechsel_gesamt": 679
+  },
+  "ball": {
+    "precision": null,
+    "recall": null,
+    "treffer": 0,
+    "falsch_positiv": 0,
+    "verpasst": 0,
+    "track_abdeckung": null,
+    "id_wechsel_pro_spieler_10min": null,
+    "gt_tracks": 0,
+    "id_wechsel_gesamt": 0
+  },
+  "lizenzen": {
+    "detector_code": "Apache-2.0",
+    "detector_gewichte": "Apache-2.0",
+    "tracker_code": "Apache-2.0",
+    "tracker_gewichte": "keine (trainingsfrei)",
+    "auf_allowlist": true
+  },
+  "herkunft": {
+    "basismodell": {
+      "repo_id": "ustc-community/dfine-medium-coco",
+      "version": "4ab9f5e466432f4fcf9a9a023da6aa5ecc9c9829",
+      "lizenz": "apache-2.0",
+      "detector_klasse": "DFineForObjectDetection"
+    },
+    "trainingsmaterial": [
+      {
+        "datei": "117092_panorama_2nd_half-010.mp4",
+        "sha256": "eb088f442ca0ca30abb86b6c402b381ad6707d9eb1c40c62785e84e34aecc459",
+        "aufloesung": [
+          3840,
+          1906
+        ],
+        "frame_bereich": [
+          0,
+          67525
+        ],
+        "lizenz": "CC-BY-4.0",
+        "attribution": "SoccerTrack v2 (Atom Scott, Ikuma Uchida, Kento Kuroda, Yufi Kim, Keisuke Fujii), https://atomscott.github.io/SoccerTrack-v2/, arXiv:2508.01802, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Aenderung gegenueber dem Original: aus den Bildern selbst erzeugte Pseudo-Labels und ein darauf nachtrainiertes Detektor-Gewicht."
+      }
+    ],
+    "label_verfahren": {
+      "beschreibung": "Selbst-etikettiert: Detektionen des zero-shot-Detektors ab label_min_konfidenz, gefiltert ueber die Rasenmaske am Fusspunkt und das ungeklemmt projizierte Feldrechteck, ergaenzt um eine Blob-Suche in den Rasenkonturen (arXiv:2011.10336) mit denselben zwei Fusspunkt-Filtern plus IoU-Pruefung gegen alle Detektions-Kandidaten des Frames. Kein fremder annotierter Datensatz.",
+      "filterkriterien": {
+        "label_min_konfidenz": 0.8,
+        "label_frame_schritt": 25,
+        "blob_min_flaeche_px": 400,
+        "blob_max_flaeche_px": 8000,
+        "blob_min_hoehe_breite": 1.0,
+        "blob_max_hoehe_breite": 4.0,
+        "blob_max_iou_mit_detektion": 0.1,
+        "augment_zoom_min": 0.5,
+        "augment_zoom_max": 2.0,
+        "augment_spiegeln_anteil": 0.5,
+        "epochen": 2,
+        "batch_kacheln": 4,
+        "lernrate": 0.0001,
+        "gewichtsverfall": 0.0001,
+        "validierungs_anteil": 0.2,
+        "gate_precision_min": 0.85,
+        "gate_recall_min": 0.8
+      },
+      "parameterstand": {
+        "tracking": {
+          "seed": 20260720,
+          "batch_frames": 16,
+          "frame_schritt": 1,
+          "detektion_min_konfidenz": 0.5,
+          "team_stichprobe_detektionen": 2000,
+          "team_max_abstand_lab": 30.0,
+          "rasen_pruef_radius_px": 12,
+          "kachelung": {
+            "spalten": 4,
+            "zeilen": 2,
+            "ueberlappung_px": 128
+          },
+          "praezision": "fp16"
+        },
+        "kalibrierung": {
+          "stichproben_frames": 24,
+          "min_linien_je_frame": 6,
+          "ransac_toleranz_px": 8.0,
+          "segmente": 3,
+          "segment_ueberlappung_anteil": 0.15,
+          "min_korrespondenzen": 8,
+          "min_korrespondenzen_je_segment": 6,
+          "kompensation_intervall_frames": 25,
+          "kompensation_max_punkte": 400,
+          "drift_toleranz_px": 2.0
+        },
+        "auswahl_gate": {
+          "gewaehlt": "b",
+          "fusspunkt_radius_px": 48
+        }
+      },
+      "labels_sha256": "239f5719ea40c479487071e831af36af4add94ade6d4020d6f9eb0c2b16f15f3",
+      "labels_zeilen": 16632,
+      "labels_detektor": 13262,
+      "labels_blob": 16203
+    },
+    "keine_fremden_annotationen": true,
+    "trainingsdaten": "Selbst etikettiertes Pseudo-Label-Nachtraining auf eigenem Material, Basis COCO 2017",
+    "gewichte_sha256": "963987275eee559959aa629220977820259018797e6fcc94867c714168c769b1",
+    "lauf_utc": "2026-07-27T17:00:46.451029+00:00"
+  },
+  "parameter": {
+    "nachtraining": {
+      "label_min_konfidenz": 0.8,
+      "label_frame_schritt": 25,
+      "blob_min_flaeche_px": 400,
+      "blob_max_flaeche_px": 8000,
+      "blob_min_hoehe_breite": 1.0,
+      "blob_max_hoehe_breite": 4.0,
+      "blob_max_iou_mit_detektion": 0.1,
+      "augment_zoom_min": 0.5,
+      "augment_zoom_max": 2.0,
+      "augment_spiegeln_anteil": 0.5,
+      "epochen": 2,
+      "batch_kacheln": 4,
+      "lernrate": 0.0001,
+      "gewichtsverfall": 0.0001,
+      "validierungs_anteil": 0.2,
+      "gate_precision_min": 0.85,
+      "gate_recall_min": 0.8
+    },
+    "tracking": {
+      "seed": 20260720,
+      "batch_frames": 16,
+      "frame_schritt": 1,
+      "detektion_min_konfidenz": 0.5,
+      "team_stichprobe_detektionen": 2000,
+      "team_max_abstand_lab": 30.0,
+      "rasen_pruef_radius_px": 12,
+      "kachelung": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128
+      },
+      "praezision": "fp16"
+    },
+    "kalibrierung": {
+      "stichproben_frames": 24,
+      "min_linien_je_frame": 6,
+      "ransac_toleranz_px": 8.0,
+      "segmente": 3,
+      "segment_ueberlappung_anteil": 0.15,
+      "min_korrespondenzen": 8,
+      "min_korrespondenzen_je_segment": 6,
+      "kompensation_intervall_frames": 25,
+      "kompensation_max_punkte": 400,
+      "drift_toleranz_px": 2.0
+    },
+    "auswahl_gate": {
+      "gewaehlt": "b",
+      "fusspunkt_radius_px": 48
+    }
+  },
+  "entscheid": "Der Boden ist verfehlt. Der zero-shot-Detektor bleibt in Betrieb, vision.auswahl_gate.gewaehlt bleibt unveraendert, und Story 8.9 entfaellt. Die Story ist damit fertig, nicht gescheitert."
+}

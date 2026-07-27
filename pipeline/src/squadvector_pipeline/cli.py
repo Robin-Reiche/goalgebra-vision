@@ -15,8 +15,11 @@ Auswahl-Gate-Kandidaten einmalig nach data/models/ laden), ``cv-tracking``
 Job), ``cv-auswahl-gate`` (beide Kandidaten ueber dasselbe annotierte
 Referenz-Segment messen und den versionierten Entscheid schreiben),
 ``cv-messbasis`` (Fragmentlaengen, Reprojektionsfehler nach Entfernung und
-Team-Trefferquote gegen dasselbe Segment messen) und ``jobs-cleanup`` (alte
-Job-Verzeichnisse raeumen).
+Team-Trefferquote gegen dasselbe Segment messen), ``cv-nachtraining``
+(Pseudo-Labels aus eigenem Material erzeugen und den Detektor lokal
+nachtrainieren), ``cv-nachtraining-gate`` (das nachtrainierte Gewicht gegen
+dieselbe Ground Truth messen und den Entscheid schreiben) und
+``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
 Meldungen deutsch, Code englisch.
 """
 
@@ -289,6 +292,75 @@ def build_parser() -> argparse.ArgumentParser:
             "Stamm der drei Befund-Artefakte; je Befund entstehen "
             "<stamm>-<befund>.md und .json"
         ),
+    )
+
+    nachtraining = sub.add_parser(
+        "cv-nachtraining",
+        help=(
+            "Nachtraining (Story 8.8): Pseudo-Labels aus eigenem Material "
+            "erzeugen und den Detektor lokal nachtrainieren. Braucht die GPU "
+            "allein, nimmt aber bewusst keinen Lock (kein Job, kein Server)"
+        ),
+    )
+    nachtraining.add_argument(
+        "--video",
+        action="append",
+        required=True,
+        help="Trainingsvideo; mehrfach angebbar (je Aufruf ein --video)",
+    )
+    nachtraining.add_argument(
+        "--max-frames-je-video",
+        type=int,
+        default=None,
+        help=(
+            "Obergrenze der GELABELTEN Frames je Video (nicht der gelesenen), "
+            "fuer einen kurzen Probelauf und den Determinismus-Beleg"
+        ),
+    )
+    nachtraining.add_argument(
+        "--arbeitsverzeichnis",
+        required=True,
+        help="Ablage der Kacheln, labels.jsonl und bilanz.json (Arbeitsstand, kein Artefakt)",
+    )
+    nachtraining.add_argument(
+        "--ausgabe",
+        required=True,
+        help="Modell-Slug des Ergebnisses, z. B. goalgebra/dfine-medium-nachtrainiert",
+    )
+
+    nachtraining_gate = sub.add_parser(
+        "cv-nachtraining-gate",
+        help=(
+            "Nachtrainings-Gate (Story 8.8): das nachtrainierte Gewicht mit "
+            "unveraendertem Tracker gegen dieselbe Ground Truth wie das "
+            "Auswahl-Gate messen und den Entscheid schreiben (AR-21)"
+        ),
+    )
+    nachtraining_gate.add_argument(
+        "--video",
+        required=True,
+        help="Video-Auszug des Referenzvideos (scripts/referenzvideo.py excerpt)",
+    )
+    nachtraining_gate.add_argument(
+        "--gsr",
+        required=True,
+        help="GSR-Slice desselben Auszugs (Ground-Truth, COCO-artig)",
+    )
+    nachtraining_gate.add_argument(
+        "--minuten",
+        type=float,
+        default=10.0,
+        help="Laenge des gemessenen Segments in Minuten (Default 10)",
+    )
+    nachtraining_gate.add_argument(
+        "--gewichte",
+        required=True,
+        help="Modell-Slug des nachtrainierten Gewichts unter data/models/",
+    )
+    nachtraining_gate.add_argument(
+        "--ausgabe",
+        required=True,
+        help="Stamm des Entscheid-Artefakts; daraus entstehen <stamm>.md und <stamm>.json",
     )
 
     cleanup = sub.add_parser(
@@ -938,6 +1010,86 @@ def _cmd_cv_messbasis(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_nachtraining(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_messbasis): das Nachtraining
+    # zieht torch, transformers und cv2. Der Seed-Block gehoert NICHT hierhin,
+    # sondern in run_nachtraining: hier stuende er neben statt vor dem
+    # torch-Import.
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.nachtraining import run_nachtraining
+
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    if args.max_frames_je_video is not None and args.max_frames_je_video < 1:
+        # Sonst laeuft der Lauf bis zur leeren Labelmenge und nennt als Grund
+        # den Filter statt das Argument, das ihn leer gemacht hat.
+        print(
+            "--max-frames-je-video muss mindestens 1 sein, angegeben war "
+            f"{args.max_frames_je_video}.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_nachtraining(
+        data_dir,
+        vision_config,
+        # Reihenfolge-treu entdoppelt, und zwar aufgeloest: dasselbe Video
+        # zweimal (auch einmal relativ, einmal absolut) ergaebe doppelte
+        # Label-Zeilen, doppeltes Gewicht im Training und einen Herkunfts-
+        # Eintrag, der die Datei zweimal fuehrt.
+        videos=list(dict.fromkeys(Path(v).resolve() for v in args.video)),
+        max_frames_je_video=args.max_frames_je_video,
+        arbeitsverzeichnis=Path(args.arbeitsverzeichnis),
+        slug=args.ausgabe,
+    )
+
+
+def _cmd_cv_nachtraining_gate(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_messbasis).
+    import math
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.nachtraining import run_nachtraining_gate
+
+    # isfinite mitgeprueft: nan und inf passieren jeden Groessenvergleich und
+    # brechen erst in der Frame-Rechnung mit Traceback statt mit Grund.
+    if not math.isfinite(args.minuten) or args.minuten <= 0:
+        print(
+            f"--minuten muss eine endliche Zahl groesser 0 sein, angegeben war "
+            f"{args.minuten:g}. Ein Segment ohne Dauer misst einen Frame und "
+            "der Entscheid waere wertlos.",
+            file=sys.stderr,
+        )
+        return 2
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_nachtraining_gate(
+        data_dir,
+        vision_config,
+        video=Path(args.video),
+        gsr=Path(args.gsr),
+        minuten=args.minuten,
+        gewichte=args.gewichte,
+        ausgabe=Path(args.ausgabe),
+    )
+
+
 def _cmd_cv_modelle_holen(args: argparse.Namespace) -> int:
     # Schwere Importe strikt lokal: huggingface_hub zieht requests und
     # transformers-Nachbarn, das kostet jeden anderen CLI-Aufruf Zeit.
@@ -1068,6 +1220,10 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_cv_heuristik_gate(args)
     if args.command == "cv-messbasis":
         return _cmd_cv_messbasis(args)
+    if args.command == "cv-nachtraining":
+        return _cmd_cv_nachtraining(args)
+    if args.command == "cv-nachtraining-gate":
+        return _cmd_cv_nachtraining_gate(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

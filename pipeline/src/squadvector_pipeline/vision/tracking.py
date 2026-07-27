@@ -56,6 +56,7 @@ from squadvector_core.vision import (
     CALIBRATION_DIRNAME,
     DETEKTIONEN_FILENAME,
     GUETE_FILENAME,
+    HERKUNFT_FILENAME,
     INPUT_DIRNAME,
     KALIBRIERUNG_FILENAME,
     KAMERABEWEGUNG_FILENAME,
@@ -152,8 +153,28 @@ TRACKER_LIZENZ = "Apache-2.0"  # roboflow/trackers, bestaetigt im Paket-Metadatu
 TRACKER_QUELLE = "https://github.com/roboflow/trackers"
 
 
+# Die vier Pflichtfelder des Herkunfts-Eintrags eines selbst nachtrainierten
+# Gewichts (AR-15 in der Fassung vom 2026-07-26). Schreiber (nachtraining.py)
+# und Leser (_modell_eintraege) stehen auf genau dieser Liste.
+HERKUNFT_PFLICHTFELDER = (
+    "basismodell",
+    "trainingsmaterial",
+    "label_verfahren",
+    "keine_fremden_annotationen",
+)
+
+
 class ModellFehlt(Exception):
     """Die Gewichte liegen nicht lokal; der Job laedt nie still nach (E-5)."""
+
+
+class HerkunftUnvollstaendig(Exception):
+    """Ein nachtrainiertes Gewicht ohne vollstaendigen Herkunfts-Eintrag (AR-15).
+
+    Der Lauf endet damit failed, bevor ein Manifest entsteht: ein Artefakt,
+    das seine Trainings-Herkunft nicht belegt, darf gar nicht erst
+    ausgewiesen werden.
+    """
 
 
 class KeineDetektionen(Exception):
@@ -301,6 +322,49 @@ def _nms_kacheln(boxen: list[tuple], iou_max: float = 0.6) -> list[tuple]:
     return behalten
 
 
+def kachel_grenzen(breite: int, hoehe: int, kachelung) -> list[tuple[int, int, int, int]]:
+    """Die Kachel-Rechtecke ``(x1, y1, x2, y2)`` eines Frames in Frame-Koordinaten.
+
+    Reine Rechnung ohne Bilddaten und ohne numpy. Genau EINE Quelle der
+    Kachel-Geometrie: die Trainings-Kacheln des Nachtrainings (Story 8.8)
+    muessen dieselben Ausschnitte sein wie die Inferenz-Kacheln, sonst
+    trainiert das Nachtraining auf einer anderen Verzerrung als das Gate
+    misst. Eine zweite Fassung dieser Rechnung waere genau dieser Fehler.
+    """
+    spalten = kachelung.spalten
+    zeilen = kachelung.zeilen
+    rand = kachelung.ueberlappung_px
+    grenzen = []
+    for zeile in range(zeilen):
+        for spalte in range(spalten):
+            x1 = max(0, spalte * breite // spalten - (rand if spalte else 0))
+            x2 = min(
+                breite,
+                (spalte + 1) * breite // spalten + (rand if spalte < spalten - 1 else 0),
+            )
+            y1 = max(0, zeile * hoehe // zeilen - (rand if zeile else 0))
+            y2 = min(
+                hoehe,
+                (zeile + 1) * hoehe // zeilen + (rand if zeile < zeilen - 1 else 0),
+            )
+            grenzen.append((x1, y1, x2, y2))
+    return grenzen
+
+
+def kachel_schnitt(frame, kachelung, np):
+    """Die Kachel-Ausschnitte eines Frames plus ihre Versaetze.
+
+    Setzt auf ``kachel_grenzen`` auf. Wer nur die Rechtecke braucht, ruft
+    die, wer die Bilddaten braucht, diese hier.
+    """
+    hoehe, breite = frame.shape[:2]
+    kacheln, versaetze = [], []
+    for x1, y1, x2, y2 in kachel_grenzen(breite, hoehe, kachelung):
+        kacheln.append(np.ascontiguousarray(frame[y1:y2, x1:x2]))
+        versaetze.append((x1, y1))
+    return kacheln, versaetze
+
+
 class _KachelDetektor:
     """Kachelt jeden Frame vor der Detektion (P-1, config: vision.tracking.kachelung).
 
@@ -321,28 +385,7 @@ class _KachelDetektor:
         self._basis_vorbereiten = getattr(basis, "vorbereiten", None)
 
     def _schneiden(self, frame):
-        spalten = self._kachelung.spalten
-        zeilen = self._kachelung.zeilen
-        rand = self._kachelung.ueberlappung_px
-        hoehe, breite = frame.shape[:2]
-        kacheln, versaetze = [], []
-        for zeile in range(zeilen):
-            for spalte in range(spalten):
-                x1 = max(0, spalte * breite // spalten - (rand if spalte else 0))
-                x2 = min(
-                    breite,
-                    (spalte + 1) * breite // spalten
-                    + (rand if spalte < spalten - 1 else 0),
-                )
-                y1 = max(0, zeile * hoehe // zeilen - (rand if zeile else 0))
-                y2 = min(
-                    hoehe,
-                    (zeile + 1) * hoehe // zeilen
-                    + (rand if zeile < zeilen - 1 else 0),
-                )
-                kacheln.append(self._np.ascontiguousarray(frame[y1:y2, x1:x2]))
-                versaetze.append((x1, y1))
-        return kacheln, versaetze
+        return kachel_schnitt(frame, self._kachelung, self._np)
 
     def vorbereiten(self, frames: list):
         """Schneiden und Vorverarbeiten je Frame, ohne GPU (siehe _Detektor).
@@ -884,6 +927,63 @@ def _spdx(roh: str, allowlist: LizenzAllowlist) -> str:
     return roh.strip()
 
 
+def pruefe_herkunft(eintrag) -> None:
+    """Die vier Pflichtfelder des Herkunfts-Eintrags nach AR-15.
+
+    Reine Pruefung, kein Datei-Zugriff: sie steht hier neben
+    ``_model_card_lizenz``, weil ``_modell_eintraege`` die einzige Stelle
+    ist, an der Modell-Metadaten ins Manifest kommen, und der Vertrag damit
+    direkt neben dem Lizenz-Gate liegt. ``nachtraining.py`` importiert sie
+    von hier, umgekehrt importiert dieses Modul nichts von dort: der
+    Produktivpfad haengt nie an einem Mess- und Werkzeug-Modul.
+    """
+    if not isinstance(eintrag, dict):
+        raise HerkunftUnvollstaendig(
+            f"Der Herkunfts-Eintrag ({HERKUNFT_FILENAME}) des Gewichts ist kein "
+            "Mapping. Ohne ihn laesst sich nicht belegen, woraus das Gewicht "
+            "entstanden ist (AR-15)."
+        )
+    for feld in HERKUNFT_PFLICHTFELDER:
+        if not eintrag.get(feld):
+            raise HerkunftUnvollstaendig(
+                f"Der Herkunfts-Eintrag ({HERKUNFT_FILENAME}) des Gewichts traegt "
+                f"das Pflichtfeld '{feld}' nicht, oder es ist leer. Nach AR-15 "
+                "braucht ein selbst nachtrainiertes Gewicht alle vier "
+                f"Pflichtfelder ({', '.join(HERKUNFT_PFLICHTFELDER)}), sonst "
+                "entsteht gar kein Manifest."
+            )
+    # Truthiness allein reicht an dieser Vertrauensgrenze nicht: die Datei ist
+    # fremde Eingabe, und ein truthy "basismodell": "irgendwas" passiert die
+    # Schleife oben und bricht erst beim Leser mit TypeError statt mit Grund.
+    for feld, form in (("basismodell", dict), ("trainingsmaterial", list), ("label_verfahren", dict)):
+        if not isinstance(eintrag[feld], form):
+            raise HerkunftUnvollstaendig(
+                f"Der Herkunfts-Eintrag ({HERKUNFT_FILENAME}) des Gewichts traegt "
+                f"das Pflichtfeld '{feld}' in der falschen Form "
+                f"({type(eintrag[feld]).__name__} statt {form.__name__}). Nach "
+                "AR-15 ist der Eintrag damit nicht auswertbar."
+            )
+    for unterfeld in ("repo_id", "detector_klasse"):
+        if not eintrag["basismodell"].get(unterfeld):
+            raise HerkunftUnvollstaendig(
+                f"Der Herkunfts-Eintrag ({HERKUNFT_FILENAME}) des Gewichts nennt "
+                f"unter 'basismodell' kein '{unterfeld}'. Ohne beide laesst sich "
+                "das Gewicht weder zuordnen noch laden (AR-15)."
+            )
+    # Dieselbe Vertrauensgrenze eine Ebene tiefer: der Ueberschneidungs-Guard
+    # des Nachtrainings-Gates liest je Eintrag den sha256. Eine Liste aus
+    # blossen Dateinamen passiert die Form-Pruefung oben und braeche dort mit
+    # AttributeError statt mit Grund.
+    for material in eintrag["trainingsmaterial"]:
+        if not isinstance(material, dict) or not material.get("sha256"):
+            raise HerkunftUnvollstaendig(
+                f"Der Herkunfts-Eintrag ({HERKUNFT_FILENAME}) des Gewichts fuehrt "
+                "unter 'trainingsmaterial' einen Eintrag ohne 'sha256'. Ohne "
+                "Datei-Hash je Material ist weder die Herkunft belegt noch die "
+                "Ueberschneidung mit einem Gate-Segment pruefbar (AR-15)."
+            )
+
+
 def _paket_version(name: str) -> str | None:
     """Version eines installierten Pakets; ``trackers`` hat kein __version__."""
     from importlib.metadata import PackageNotFoundError, version
@@ -906,15 +1006,45 @@ def _modell_eintraege(
     detektor_pfad = modell_pfad(data_dir, kandidat.detector)
     trees = detektor_pfad / ".cache" / "huggingface" / "trees"
     revisionen = sorted(p.stem for p in trees.glob("*.json")) if trees.is_dir() else []
+    detektor = {
+        "rolle": "detector",
+        "name": kandidat.detector,
+        "version": revisionen[0] if len(revisionen) == 1 else None,
+        "lizenz": _spdx(_model_card_lizenz(detektor_pfad), allowlist),
+        "trainingsdaten": DETEKTOR_TRAININGSDATEN,
+        "quelle": f"https://huggingface.co/{kandidat.detector}",
+    }
+    # Ein selbst nachtrainiertes Gewicht traegt seine Herkunft daneben
+    # (Story 8.8, AR-15). Ohne die Datei bleibt jedes Verhalten exakt wie
+    # bisher: das ist der Bestandsschutz der beiden zero-shot-Gewichte.
+    herkunft_pfad = detektor_pfad / HERKUNFT_FILENAME
+    if herkunft_pfad.is_file():
+        try:
+            herkunft = json.loads(herkunft_pfad.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise HerkunftUnvollstaendig(
+                f"Der Herkunfts-Eintrag {herkunft_pfad} ist kein gueltiges JSON "
+                f"({exc}). Ein Gewicht mit unlesbarer Herkunft geht nicht ins "
+                "Manifest."
+            ) from exc
+        pruefe_herkunft(herkunft)
+        # Alle drei Felder waeren sonst dieselbe Unwahrheit: COCO als
+        # Trainingsdaten, eine nie existierende huggingface.co-URL als Quelle
+        # und null als Version. Das lokale Verzeichnis und der Gewichts-Hash
+        # sind die einzigen Werte, die ein lokales Artefakt ehrlich traegt.
+        # Fallback statt null: 'trainingsdaten' ist kein AR-15-Pflichtfeld und
+        # darf deshalb fehlen, aber AR-15 verlangt zugleich, dass ein
+        # Modell-Artefakt seine Trainingsdaten nennt. Ein null hier waere ein
+        # Rueckschritt gegen den Bestand, der immer einen Text trug.
+        detektor["trainingsdaten"] = (
+            herkunft.get("trainingsdaten")
+            or f"unbekannt (Herkunfts-Eintrag ohne 'trainingsdaten', siehe {HERKUNFT_FILENAME})"
+        )
+        detektor["quelle"] = str(detektor_pfad.relative_to(data_dir))
+        detektor["version"] = (herkunft.get("gewichte_sha256") or "")[:12] or None
+        detektor["herkunft"] = herkunft
     eintraege = [
-        {
-            "rolle": "detector",
-            "name": kandidat.detector,
-            "version": revisionen[0] if len(revisionen) == 1 else None,
-            "lizenz": _spdx(_model_card_lizenz(detektor_pfad), allowlist),
-            "trainingsdaten": DETEKTOR_TRAININGSDATEN,
-            "quelle": f"https://huggingface.co/{kandidat.detector}",
-        },
+        detektor,
         {
             "rolle": "tracker",
             "name": kandidat.tracker,
@@ -1436,7 +1566,13 @@ def run_tracking(
         log.info("Tracking-Job %s abgebrochen: %s", job_id, message)
         print(message)
         return 1
-    except (ModellFehlt, VideoUnlesbar, KeineDetektionen, KalibrierungFehlt) as exc:
+    except (
+        ModellFehlt,
+        HerkunftUnvollstaendig,
+        VideoUnlesbar,
+        KeineDetektionen,
+        KalibrierungFehlt,
+    ) as exc:
         # Auch failed raeumt die Teil-Artefakte (E-10): ein Fehlschlag nach
         # geschriebenen Parquets (z. B. Lizenz-Gate in der Manifest-Phase oder
         # eine Kalibrierung, die das Feld nicht findet) laesst sonst

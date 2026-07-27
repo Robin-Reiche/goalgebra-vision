@@ -136,7 +136,7 @@ development_status:
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: done
   8-6-messbasis-und-physikalischer-plausibilitaets-filter: done
   8-7-ehrliche-auslieferung-mit-verweigerung-statt-scheinpraezision: done
-  8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: ready-for-dev
+  8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: done
   # 8.9 laeuft nur bei bestandenem Gate aus 8.8. Der Orchestrator dispatcht sie blind,
   # der Schutz sitzt als erster Execution-Punkt in spec-8-9-...md: er liest
   # implementation-artifacts/nachtrainings-gate-cv-detektor.json und haelt mit

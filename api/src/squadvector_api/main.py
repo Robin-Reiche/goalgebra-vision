@@ -178,6 +178,9 @@ class VisionQualitaetParameters(BaseModel):
 
     reprojektionsfehler_max_meter: float
     track_abdeckung_min: float
+    # Erwartete Personenzahl auf dem Feld (2 mal 11). Bezugsgroesse der
+    # Fragmentzahl ueber der Track-Tabelle (Story 8.7), keine Schwelle.
+    erwartete_personen: int
 
 
 class VisionParameters(BaseModel):
@@ -3477,6 +3480,7 @@ def _vision_response_meta(
                     config.qualitaet.reprojektionsfehler_max_meter
                 ),
                 track_abdeckung_min=config.qualitaet.track_abdeckung_min,
+                erwartete_personen=config.qualitaet.erwartete_personen,
             ),
         ),
     )
@@ -3564,6 +3568,12 @@ class VisionTrackKennzahl(BaseModel):
     # das Frontend haengt daran nur den Tag „Eingeschränkt belastbar". null-
     # Abdeckung ist nie degradiert (unbekannt, nicht schlecht, AR-11).
     abdeckung_degradiert: bool = False
+    # Story 8.7: ist dieses Feld gesetzt, sind ``distanz_m``,
+    # ``geschwindigkeit_schnitt_m_s``, ``geschwindigkeit_spitze_m_s`` und
+    # ``sprints`` null und duerfen nie als Zahl gerendert werden. Die Abdeckung
+    # dieses Tracks liegt unter der Belastbarkeitsschwelle, die vier Kennzahlen
+    # waeren dann keine Spieler-Kennzahlen mehr, sondern Zahlen mit Fussnote.
+    kennzahlen_absenz: Absence | None = None
     # Story 8.5: das Team dieses Tracks wurde manuell korrigiert (aktueller Lauf).
     # Treibt den Tag „Manuell korrigiert" der betroffenen Zeile, reload-fest, weil
     # es aus der angewandten cv_korrektur-Zeile stammt, nicht aus UI-Zustand.
@@ -3614,6 +3624,12 @@ class VisionTeamData(BaseModel):
     schuesse_ohne_team: int | None
     teams: list[VisionTeamZeile]
     hinweis: str | None
+    # Story 8.7: gesetzt, wenn fuer die Ball-Erkennung dieses Laufs keine
+    # belegte Genauigkeit vorliegt. Dann sind ``ballbesitz_anteil``,
+    # ``ballbesitz_frames``, ``paesse``, ``schuesse`` und ``schuesse_ohne_team``
+    # null. Die Frame-Zaehler und ``ball_abdeckung_anteil`` bleiben: sie sind
+    # der Beleg der Verweigerung, nicht die verweigerte Behauptung.
+    ball_absenz: Absence | None = None
 
 
 class VisionTeamSlot(BaseModel):
@@ -3646,6 +3662,10 @@ class VisionPosition(BaseModel):
 
 class VisionPositionenData(BaseModel):
     positionen: list[VisionPosition]
+    # Story 8.7: gesetzt, wenn fuer die Ball-Erkennung keine belegte Genauigkeit
+    # vorliegt. Dann traegt ``positionen`` keine Zeile mit ``klasse == "ball"``,
+    # das Replay kann strukturell keinen Ball-Marker zeigen (UX-DR13).
+    ball_absenz: Absence | None = None
 
 
 class VisionPositionenSlot(BaseModel):
@@ -4573,6 +4593,32 @@ def _track_degradiert(abdeckung: Any, config: core_vision.VisionConfig) -> bool:
     )
 
 
+def _track_kennzahlen_absenz(
+    abdeckung: Any, config: core_vision.VisionConfig
+) -> Absence:
+    """Deutscher Erklaertext der Verweigerung, aus dem Config-Stand gebaut.
+
+    Nennt gemessene Abdeckung und Schwelle in Prozent und die vier betroffenen
+    Kennzahlen im Klartext, nie einen Code (AR-11, UX-DR15)."""
+    return Absence(
+        code="below_threshold",
+        erklaerung=(
+            # Schreibweise wie die Prozentzahlen der Oberflaeche: Zahl, Leerzeichen,
+            # Zeichen. f"{x:.0%}" haengt das Zeichen ohne Leerzeichen an.
+            # Abgerundet, nicht kaufmaennisch: 0,8451 rundete sonst auf 85 und der
+            # Satz widerlegte seine eigene Verweigerung ("nur in 85 %, belastbar ab
+            # 85 %"). Abgerundet liegt der genannte Wert immer echt unter der
+            # Schwelle. Das Epsilon faengt 0,29 * 100 = 28,999... ab.
+            f"Dieses Fragment ist nur in {math.floor(abdeckung * 100 + 1e-9):.0f} % der verarbeiteten "
+            f"Frames verfolgt, belastbar ab "
+            f"{config.qualitaet.track_abdeckung_min * 100:.0f} %. "
+            "Distanz, Durchschnitts- und Spitzengeschwindigkeit sowie Sprints "
+            "wären darunter geraten und werden deshalb nicht als Zahl "
+            "ausgeliefert."
+        ),
+    )
+
+
 def _lies_track_kennzahlen(
     verzeichnis: Path, config: core_vision.VisionConfig
 ) -> VisionKennzahlenSlot:
@@ -4583,13 +4629,31 @@ def _lies_track_kennzahlen(
             absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
         )
     try:
-        tracks = [
-            VisionTrackKennzahl(
-                **zeile,
-                abdeckung_degradiert=_track_degradiert(zeile.get("abdeckung"), config),
+        tracks = []
+        for zeile in zeilen:
+            degradiert = _track_degradiert(zeile.get("abdeckung"), config)
+            if degradiert:
+                # Verweigert heisst verweigert (Story 8.7): die vier Kennzahlen
+                # werden null UND tragen ihre Absenz. Ein naiver Leser darf keine
+                # alte Zahl mehr sehen, nie 0, nie Interpolation (AR-11).
+                zeile = {
+                    **zeile,
+                    "distanz_m": None,
+                    "geschwindigkeit_schnitt_m_s": None,
+                    "geschwindigkeit_spitze_m_s": None,
+                    "sprints": None,
+                }
+            tracks.append(
+                VisionTrackKennzahl(
+                    **zeile,
+                    abdeckung_degradiert=degradiert,
+                    kennzahlen_absenz=(
+                        _track_kennzahlen_absenz(zeile.get("abdeckung"), config)
+                        if degradiert
+                        else None
+                    ),
+                )
             )
-            for zeile in zeilen
-        ]
     except ValidationError:
         return VisionKennzahlenSlot(
             absence=Absence(code="source_failed", erklaerung=_KENNZAHLEN_QUELLE_KAPUTT)
@@ -4597,21 +4661,48 @@ def _lies_track_kennzahlen(
     return VisionKennzahlenSlot(data=VisionKennzahlenData(tracks=tracks))
 
 
-def _team_slot_aus_roh(roh: Any) -> VisionTeamSlot:
+def _ball_unbelegt(config: core_vision.VisionConfig) -> bool:
+    """Liegt fuer die Ball-Erkennung keine belegte Genauigkeit vor (Story 8.7)?
+
+    Die Verweigerung haengt an ``None`` (unbelegt), nicht an einem Precision-
+    Boden: einen Boden ohne Messung zu erfinden waere genau die Scheinpraezision,
+    die diese Story entfernt."""
+    return config.heuristik_guete.ball_praezision is None
+
+
+def _ball_absenz() -> Absence:
+    return Absence(
+        code="below_threshold",
+        erklaerung=(
+            "Für die Ball-Erkennung dieses Laufs liegt keine belegte Genauigkeit "
+            "vor. Ballbesitz, Pässe und Schüsse zählen erkannte Bälle und wären "
+            "ohne diesen Beleg geraten, sie werden deshalb nicht als Zahl "
+            "ausgeliefert."
+        ),
+    )
+
+
+def _team_slot_aus_roh(roh: Any, config: core_vision.VisionConfig) -> VisionTeamSlot:
     """Baut den Team-Slot aus dem team_kennzahlen-Dict — dieselbe Form, ob aus
-    team_kennzahlen.json gelesen oder bei einer Korrektur neu gerechnet."""
+    team_kennzahlen.json gelesen oder bei einer Korrektur neu gerechnet.
+
+    Beide Wege laufen hier durch, deshalb faellt die Ball-Verweigerung (Story
+    8.7) auch hier: ohne belegte Ball-Genauigkeit werden Ballbesitz, Paesse und
+    Schuesse null und der Slot traegt ``ball_absenz``. Die Frame-Zaehler, die
+    Ball-Abdeckung und der Hinweis bleiben, sie sind der Beleg."""
     if not isinstance(roh, dict):
         return VisionTeamSlot(
             absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
         )
+    verweigert = _ball_unbelegt(config)
     try:
         teams = [
             VisionTeamZeile(
                 team=str(zeile["team"]),
-                ballbesitz_anteil=zeile.get("ballbesitz_anteil"),
-                ballbesitz_frames=zeile.get("ballbesitz_frames"),
-                paesse=zeile.get("paesse"),
-                schuesse=zeile.get("schuesse"),
+                ballbesitz_anteil=None if verweigert else zeile.get("ballbesitz_anteil"),
+                ballbesitz_frames=None if verweigert else zeile.get("ballbesitz_frames"),
+                paesse=None if verweigert else zeile.get("paesse"),
+                schuesse=None if verweigert else zeile.get("schuesse"),
             )
             for zeile in roh.get("teams", [])
         ]
@@ -4620,9 +4711,10 @@ def _team_slot_aus_roh(roh: Any) -> VisionTeamSlot:
             frames_mit_ball=roh.get("frames_mit_ball"),
             frames_mit_ballbesitz=roh.get("frames_mit_ballbesitz"),
             ball_abdeckung_anteil=roh.get("ball_abdeckung_anteil"),
-            schuesse_ohne_team=roh.get("schuesse_ohne_team"),
+            schuesse_ohne_team=None if verweigert else roh.get("schuesse_ohne_team"),
             teams=teams,
             hinweis=roh.get("hinweis"),
+            ball_absenz=_ball_absenz() if verweigert else None,
         )
     except (ValidationError, KeyError, TypeError):
         return VisionTeamSlot(
@@ -4631,7 +4723,9 @@ def _team_slot_aus_roh(roh: Any) -> VisionTeamSlot:
     return VisionTeamSlot(data=data)
 
 
-def _lies_team_kennzahlen(verzeichnis: Path) -> VisionTeamSlot:
+def _lies_team_kennzahlen(
+    verzeichnis: Path, config: core_vision.VisionConfig
+) -> VisionTeamSlot:
     pfad = verzeichnis / core_vision.METRICS_DIRNAME / core_vision.TEAM_KENNZAHLEN_FILENAME
     try:
         roh = json.loads(pfad.read_text(encoding="utf-8"))
@@ -4639,23 +4733,41 @@ def _lies_team_kennzahlen(verzeichnis: Path) -> VisionTeamSlot:
         return VisionTeamSlot(
             absence=Absence(code="source_failed", erklaerung=_TEAM_QUELLE_KAPUTT)
         )
-    return _team_slot_aus_roh(roh)
+    return _team_slot_aus_roh(roh, config)
 
 
-def _lies_positionen(verzeichnis: Path) -> VisionPositionenSlot:
+def _lies_positionen(
+    verzeichnis: Path, config: core_vision.VisionConfig
+) -> VisionPositionenSlot:
     pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.POSITIONEN_FILENAME
     zeilen = _lies_parquet(pfad, _POSITIONEN_SPALTEN)
     if zeilen is None:
         return VisionPositionenSlot(
             absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
         )
+    # Ohne belegte Ball-Genauigkeit fallen die Ball-Zeilen aus dem Slot (Story
+    # 8.7): fehlt die Zeile, kann das Replay strukturell keinen Ball-Marker
+    # bauen, statt sich auf eine Frontend-Abschaltung zu verlassen (UX-DR13).
+    verweigert = False
+    if _ball_unbelegt(config):
+        gefiltert = [z for z in zeilen if z.get("klasse") != "ball"]
+        # ``ball_absenz`` traegt nur, wenn hier wirklich etwas entfernt wurde.
+        # Sonst erklaerte die Ansicht jeden leeren Positionen-Slot mit der Ball-
+        # Verweigerung, auch wenn der Lauf nie eine Ball-Zeile erzeugt hat.
+        verweigert = len(gefiltert) != len(zeilen)
+        zeilen = gefiltert
     try:
         positionen = [VisionPosition(**zeile) for zeile in zeilen]
     except ValidationError:
         return VisionPositionenSlot(
             absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
         )
-    return VisionPositionenSlot(data=VisionPositionenData(positionen=positionen))
+    return VisionPositionenSlot(
+        data=VisionPositionenData(
+            positionen=positionen,
+            ball_absenz=_ball_absenz() if verweigert else None,
+        )
+    )
 
 
 def _lies_guete(verzeichnis: Path, config: core_vision.VisionConfig) -> VisionGueteSlot:
@@ -4806,7 +4918,14 @@ def _wende_team_korrektur_an(
             else p
             for p in positionen.data.positionen
         ]
-        positionen = VisionPositionenSlot(data=VisionPositionenData(positionen=neue_pos))
+        # ``ball_absenz`` wandert mit: sonst verliert das Replay nach einer
+        # Korrektur seine Erklaerung, warum kein Ball zu sehen ist (Story 8.7).
+        positionen = VisionPositionenSlot(
+            data=VisionPositionenData(
+                positionen=neue_pos,
+                ball_absenz=positionen.data.ball_absenz,
+            )
+        )
 
     neu = _rechne_team_kennzahlen_neu(verzeichnis, config, override)
     manuelle = neu is not None
@@ -4867,7 +4986,7 @@ def _rechne_team_kennzahlen_neu(
     except Exception:  # noqa: BLE001 — schema-fremde/kaputte Positionen sind Absenz, kein 500
         log.warning("Team-Re-Aggregation fehlgeschlagen", exc_info=True)
         return None
-    return _team_slot_aus_roh(roh)
+    return _team_slot_aus_roh(roh, config)
 
 
 def _ergebnis_data(
@@ -4910,8 +5029,8 @@ def _ergebnis_data(
             ),
         )
     kennzahlen = _lies_track_kennzahlen(verzeichnis, config)
-    team = _lies_team_kennzahlen(verzeichnis)
-    positionen = _lies_positionen(verzeichnis)
+    team = _lies_team_kennzahlen(verzeichnis, config)
+    positionen = _lies_positionen(verzeichnis, config)
     guete = _lies_guete(verzeichnis, config)
 
     # Korrekturen nach manifest.lauf_utc partitionieren: nur die des aktuellen

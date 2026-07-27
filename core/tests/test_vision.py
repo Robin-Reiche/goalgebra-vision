@@ -47,6 +47,7 @@ vision:
     track_abdeckung_min: 0.85
     pass_praezision_min: 0.70
     schuss_praezision_min: 0.60
+    erwartete_personen: 22
   kalibrierung:
     stichproben_frames: 24
     min_linien_je_frame: 6
@@ -79,6 +80,9 @@ vision:
     schuss_praezision: null
     schuss_recall: null
     schuss_stichprobe: null
+    ball_praezision: null
+    ball_recall: null
+    ball_stichprobe: null
     quelle: null
   upload:
     formate: [mp4, mov]
@@ -163,6 +167,7 @@ def test_load_vision_config_reads_gate_tracking_and_qualitaet(tmp_path, monkeypa
     assert config.tracking.batch_frames == 16
     assert config.tracking.team_max_abstand_lab == 30.0
     assert config.qualitaet.track_abdeckung_min == 0.85
+    assert config.qualitaet.erwartete_personen == 22
 
 
 def test_auswahl_gate_rejects_unknown_kandidat(tmp_path, monkeypatch):
@@ -247,9 +252,13 @@ def test_repo_domain_yaml_carries_vision_tracking():
         "detection_precision": 0.60,
         "detection_recall": 0.55,
     }
+    # Neuverankerung Correct-Course 2026-07-26: 0.90 und 1.5 stammten aus keinem
+    # belegten Vergleichspunkt. Die neuen Werte sind aus Literatur und Recall-
+    # Deckel hergeleitete Zielmarken, nicht gemessene Ist-Werte: gemessen sind
+    # 0.076 bis 0.18 Abdeckung und 273.6 ID-Wechsel je Spieler und 10 Minuten.
     assert gate["berichtete_kennzahlen"] == {
-        "track_abdeckung": 0.90,
-        "id_wechsel_pro_spieler_10min": 1.5,
+        "track_abdeckung": 0.60,
+        "id_wechsel_pro_spieler_10min": 30.0,
     }
     assert gate["gewaehlt"] == "b"
 
@@ -351,7 +360,17 @@ _HEURISTIK_GUETE_SCHLUESSEL = (
     "schuss_praezision",
     "schuss_recall",
     "schuss_stichprobe",
+    "ball_praezision",
+    "ball_recall",
+    "ball_stichprobe",
     "quelle",
+)
+_QUALITAET_SCHLUESSEL = (
+    "reprojektionsfehler_max_meter",
+    "track_abdeckung_min",
+    "pass_praezision_min",
+    "schuss_praezision_min",
+    "erwartete_personen",
 )
 
 
@@ -380,7 +399,8 @@ def test_load_vision_config_reads_kalibrierung_aggregation_und_guete(tmp_path, m
     "sektion,schluessel",
     [("kalibrierung", k) for k in _KALIBRIERUNG_SCHLUESSEL]
     + [("aggregation", k) for k in _AGGREGATION_SCHLUESSEL]
-    + [("heuristik_guete", k) for k in _HEURISTIK_GUETE_SCHLUESSEL],
+    + [("heuristik_guete", k) for k in _HEURISTIK_GUETE_SCHLUESSEL]
+    + [("qualitaet", k) for k in _QUALITAET_SCHLUESSEL],
 )
 def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sektion, schluessel):
     """Jeder fehlende Schluessel ist ein harter Fehler, der Sektion und Schluessel nennt."""
@@ -481,4 +501,21 @@ def test_repo_domain_yaml_carries_vision_heuristik_guete():
 
     repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
     data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
-    assert set(data["vision"]["heuristik_guete"]) == set(_HEURISTIK_GUETE_SCHLUESSEL)
+    guete = data["vision"]["heuristik_guete"]
+    assert set(guete) == set(_HEURISTIK_GUETE_SCHLUESSEL)
+    # Story 8.7: die Ball-Guete ist unbelegt, nicht schlecht. null ist die
+    # Ausgangslage und traegt die Verweigerung von Ballbesitz, Paessen, Schuessen.
+    assert guete["ball_praezision"] is None
+    assert guete["ball_recall"] is None
+    assert guete["ball_stichprobe"] is None
+
+
+def test_repo_domain_yaml_carries_vision_qualitaet():
+    """Die Schwellen plus die erwartete Personenzahl (Story 8.7, AR-13)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    qualitaet = data["vision"]["qualitaet"]
+    assert set(qualitaet) == set(_QUALITAET_SCHLUESSEL)
+    assert qualitaet["erwartete_personen"] == 22

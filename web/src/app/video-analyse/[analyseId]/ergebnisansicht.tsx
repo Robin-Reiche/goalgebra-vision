@@ -93,6 +93,30 @@ function BelastbarTag({ grund }: { grund: string }) {
   );
 }
 
+/** Zell-Gapbox (Story 8.7, Idiom BelastbarTag): eine verweigerte Kennzahl steht
+ * als gestrichelter Kurztext, nie als leere Zelle und nie als Fehler (UX-DR3).
+ *
+ * Der sichtbare Grund steht einmal über der Tabelle beziehungsweise über den
+ * Team-Karten: bei 81 Fragmenten wären es sonst vier Tab-Stopps je Zeile mit
+ * demselben Satz, und der Grund wäre unsichtbar, sobald gar keine Zeile
+ * gerendert wird. Sichtbarer Text schlägt einen Tooltip, den man erst ansteuern
+ * muss (UX-DR17). `grund` trägt den zeilengenauen Satz zusätzlich für
+ * Screenreader, ohne einen Tab-Stopp zu erzeugen. */
+function GapZelle({ kurz, grund }: { kurz: string; grund?: string }) {
+  return (
+    <span className="inline-block rounded-xs border border-dashed border-hairline-strong px-s2 num text-label-micro text-text-muted">
+      {kurz}
+      {grund ? <span className="sr-only"> {grund}</span> : null}
+    </span>
+  );
+}
+
+/** Der Grund einer Verweigerung, einmal sichtbar statt je Zelle im Tooltip.
+ * Der Satz kommt aus dem Backend, das Frontend formuliert nichts nach. */
+function GapGrund({ absence }: { absence: Absence }) {
+  return <p className="mb-s3 text-meta text-text-secondary">{absence.erklaerung}</p>;
+}
+
 /** Tag „Manuell korrigiert" (Story 8.5): die Team-Zuordnung wurde manuell
  * gesetzt, die Team-Aggregate sind neu gerechnet (Roh-Artefakte unverändert). */
 function ManuellTag() {
@@ -121,6 +145,21 @@ function belastbarGrundAbdeckung(qualitaet: VisionQualitaetParameters | null): s
     : "Die Track-Abdeckung liegt unter der Belastbarkeitsschwelle.";
 }
 
+/** Grund der Verweigerung (Story 8.7), tabellenweit gültig: er nennt nur die
+ * Schwelle, nie die Abdeckung einer einzelnen Zeile. Der zeilengenaue Satz aus
+ * dem Backend hängt an der Zeile selbst, und die gemessene Abdeckung steht
+ * ohnehin in ihrer eigenen Spalte. Gleiches Idiom wie `belastbarGrundAbdeckung`:
+ * die Zahl kommt aus `meta.parameters`, nie als Literal (AR-13). */
+function verweigerungsGrundAbdeckung(
+  qualitaet: VisionQualitaetParameters | null
+): string {
+  return qualitaet
+    ? `Fragmente unter einer Abdeckung von ${prozent(
+        qualitaet.track_abdeckung_min
+      )} liefern keine Distanz, Geschwindigkeiten und Sprints: diese Werte wären darunter geraten und werden deshalb nicht als Zahl ausgeliefert.`
+    : "Fragmente unter der Belastbarkeitsschwelle liefern keine Distanz, Geschwindigkeiten und Sprints.";
+}
+
 function belastbarGrundKalibrierung(
   qualitaet: VisionQualitaetParameters | null
 ): string {
@@ -144,7 +183,7 @@ type Richtung = "asc" | "desc";
 
 // Deutsche Sortier-Labels für die aria-live-Ansage (nie der Maschinen-Key).
 const SORT_LABEL: Record<SortKey, string> = {
-  track_id: "Track",
+  track_id: "Fragment",
   distanz_m: "Distanz",
   geschwindigkeit_schnitt_m_s: "Durchschnittsgeschwindigkeit",
   geschwindigkeit_spitze_m_s: "Spitzengeschwindigkeit",
@@ -251,17 +290,42 @@ function KennzahlenTabelle({
   if (spielerTracks.length === 0) {
     return (
       <EmptyState
-        title="Keine Track-Kennzahlen"
-        description="Der Lauf hat keine Spieler-Tracks erzeugt, deren Laufleistung sich zeigen ließe."
+        title="Keine Fragment-Kennzahlen"
+        description="Der Lauf hat keine Spieler-Fragmente erzeugt, deren Laufleistung sich zeigen ließe."
       />
     );
   }
+
+  // Der sichtbare Grund über der Tabelle gilt für alle Zeilen und nennt deshalb
+  // nur die Schwelle. Der zeilengenaue Satz des Backends (er nennt die gemessene
+  // Abdeckung) bleibt an seiner Zeile, sonst behauptete die Kopfzeile die
+  // Abdeckung eines einzelnen Fragments für alle 81.
+  const hatVerweigerung = spielerTracks.some((t) => t.kennzahlen_absenz);
 
   return (
     <div>
       <p role="status" aria-live="polite" className="sr-only">
         {sortAnsage}
       </p>
+      {/* Fragmentzahl gegen die erwartete Personenzahl aus meta.parameters
+          (kein Zahlenliteral im Code, AR-13). Der Satz erklärt, warum beide
+          Zahlen weit auseinanderliegen dürfen. */}
+      <p className="mb-s3 text-meta text-text-secondary">
+        {`${spielerTracks.length} ${
+          spielerTracks.length === 1 ? "Spieler-Fragment" : "Spieler-Fragmente"
+        }`}
+        {qualitaet
+          ? ` bei ${qualitaet.erwartete_personen} erwarteten Spielern auf dem Feld.`
+          : "."}{" "}
+        Ein Fragment ist ein Stück Spur, kein Spieler: verliert die Erkennung
+        eine Person kurz, beginnt ein neues Fragment mit neuer Nummer. Dieselbe
+        Person kann deshalb in mehreren Zeilen stehen.
+      </p>
+      {hatVerweigerung ? (
+        <p className="mb-s3 text-meta text-text-secondary">
+          {verweigerungsGrundAbdeckung(qualitaet)}
+        </p>
+      ) : null}
       {kalibrierungDegradiert ? (
         <p className="mb-s3 flex flex-wrap items-center gap-x-s1 gap-y-s2 text-meta text-text-secondary">
           Positionsabgeleitete Kennzahlen (Distanz, Geschwindigkeiten, Sprints)
@@ -272,7 +336,7 @@ function KennzahlenTabelle({
         <table className="w-full min-w-[42rem] border-collapse text-body">
           <thead>
             <tr className="border-b border-hairline">
-              <Kopf label="Track" k="track_id" kurz="Track" />
+              <Kopf label="Fragment" k="track_id" kurz="Fragment" />
               <th scope="col" className="py-s2 pr-s3 text-left text-meta text-text-secondary">
                 Team
               </th>
@@ -332,7 +396,7 @@ function KennzahlenTabelle({
             {zeilen.map((t) => (
               <tr key={t.track_id} className="border-b border-hairline last:border-b-0">
                 <th scope="row" className="py-s2 pr-s3 text-left font-normal">
-                  Track {t.track_id}
+                  Fragment {t.track_id}
                   {t.manuell_korrigiert ? <ManuellTag /> : null}
                 </th>
                 <td className="py-s2 pr-s3 text-meta text-text-muted">
@@ -345,26 +409,49 @@ function KennzahlenTabelle({
                       className="rounded-xs border border-hairline-strong px-s2 text-label-micro text-text-secondary hover:text-text-primary disabled:opacity-50"
                     >
                       Team ändern
-                      <span className="sr-only"> für Track {t.track_id}</span>
+                      <span className="sr-only"> für Fragment {t.track_id}</span>
                     </button>
                   </div>
                 </td>
                 <td className="num py-s2 pr-s3 text-right">
                   <span className="inline-flex items-center justify-end">
                     {prozent(t.abdeckung)}
-                    {t.abdeckung_degradiert ? (
+                    {/* Verweigert die Zeile ihre Kennzahlen, ist der Tag
+                        Rauschen: die Verweigerung ist die stärkere Aussage. */}
+                    {t.abdeckung_degradiert && !t.kennzahlen_absenz ? (
                       <BelastbarTag grund={belastbarGrundAbdeckung(qualitaet)} />
                     ) : null}
                   </span>
                 </td>
-                <td className="num py-s2 pr-s3 text-right">{formatWert(t.distanz_m, undefined, 0)}</td>
                 <td className="num py-s2 pr-s3 text-right">
-                  {formatWert(t.geschwindigkeit_schnitt_m_s, undefined, 1)}
+                  {t.kennzahlen_absenz ? (
+                    // Der zeilengenaue Satz einmal je Zeile, nicht viermal.
+                    <GapZelle kurz="zu wenig Spur" grund={t.kennzahlen_absenz.erklaerung} />
+                  ) : (
+                    formatWert(t.distanz_m, undefined, 0)
+                  )}
                 </td>
                 <td className="num py-s2 pr-s3 text-right">
-                  {formatWert(t.geschwindigkeit_spitze_m_s, undefined, 1)}
+                  {t.kennzahlen_absenz ? (
+                    <GapZelle kurz="zu wenig Spur" />
+                  ) : (
+                    formatWert(t.geschwindigkeit_schnitt_m_s, undefined, 1)
+                  )}
                 </td>
-                <td className="num py-s2 text-right">{formatWert(t.sprints, undefined, 0)}</td>
+                <td className="num py-s2 pr-s3 text-right">
+                  {t.kennzahlen_absenz ? (
+                    <GapZelle kurz="zu wenig Spur" />
+                  ) : (
+                    formatWert(t.geschwindigkeit_spitze_m_s, undefined, 1)
+                  )}
+                </td>
+                <td className="num py-s2 text-right">
+                  {t.kennzahlen_absenz ? (
+                    <GapZelle kurz="zu wenig Spur" />
+                  ) : (
+                    formatWert(t.sprints, undefined, 0)
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -402,28 +489,51 @@ function TeamPanel({
       {team.hinweis ? (
         <p className="text-meta text-text-secondary">{team.hinweis}</p>
       ) : null}
+      {/* Der Grund steht auf Panel-Ebene, nicht je Zelle: sonst verschwände er,
+          sobald der Lauf gar keine Team-Zeile erzeugt hat (Story 8.7). */}
+      {team.ball_absenz ? <GapGrund absence={team.ball_absenz} /> : null}
       <div className="grid gap-s4 sm:grid-cols-2">
         {team.teams.map((zeile, index) => (
           <div key={zeile.team} className="rounded-md border border-hairline px-pad-panel py-s3">
             <h4 className="text-heading-panel">{teamName(index)}</h4>
             <dl className="mt-s2 space-y-s2 text-body">
+              {/* Ohne belegte Ball-Genauigkeit verweigert das Backend alle drei
+                  Zahlen (Story 8.7), der Erklärtext kommt von dort. */}
               <div className="flex items-baseline justify-between gap-s3">
                 <dt className="text-meta text-text-secondary">Ballbesitz</dt>
-                <dd className="num text-right">{prozent(zeile.ballbesitz_anteil)}</dd>
+                <dd className="num text-right">
+                  {team.ball_absenz ? (
+                    <GapZelle kurz="nicht belegt" />
+                  ) : (
+                    prozent(zeile.ballbesitz_anteil)
+                  )}
+                </dd>
               </div>
               <div className="flex items-baseline justify-between gap-s3">
                 <dt className="text-meta text-text-secondary">
                   Pässe
                   <HeuristikTag />
                 </dt>
-                <dd className="num text-right">{formatWert(zeile.paesse, undefined, 0)}</dd>
+                <dd className="num text-right">
+                  {team.ball_absenz ? (
+                    <GapZelle kurz="nicht belegt" />
+                  ) : (
+                    formatWert(zeile.paesse, undefined, 0)
+                  )}
+                </dd>
               </div>
               <div className="flex items-baseline justify-between gap-s3">
                 <dt className="text-meta text-text-secondary">
                   Schüsse
                   <HeuristikTag />
                 </dt>
-                <dd className="num text-right">{formatWert(zeile.schuesse, undefined, 0)}</dd>
+                <dd className="num text-right">
+                  {team.ball_absenz ? (
+                    <GapZelle kurz="nicht belegt" />
+                  ) : (
+                    formatWert(zeile.schuesse, undefined, 0)
+                  )}
+                </dd>
               </div>
             </dl>
           </div>
@@ -476,14 +586,14 @@ function HeatmapPanel({ positionen }: { positionen: VisionPosition[] }) {
         </div>
       </div>
       <div>
-        <h3 className="text-heading-panel">Heatmaps je Track</h3>
+        <h3 className="text-heading-panel">Heatmaps je Fragment</h3>
         <div className="mt-s3 grid gap-s5 md:grid-cols-2 lg:grid-cols-3">
           {trackIds.map((id) => (
             <FeldHeatmap
               key={id}
               punkte={punkte((p) => p.klasse === "spieler" && p.track_id === id)}
-              ariaLabel={`Heatmap Track ${id}`}
-              legende={<p className="text-meta text-text-secondary">Track {id}</p>}
+              ariaLabel={`Heatmap Fragment ${id}`}
+              legende={<p className="text-meta text-text-secondary">Fragment {id}</p>}
             />
           ))}
         </div>
@@ -492,13 +602,28 @@ function HeatmapPanel({ positionen }: { positionen: VisionPosition[] }) {
   );
 }
 
-function ReplayPanel({ positionen }: { positionen: VisionPosition[] }) {
+function ReplayPanel({
+  positionen,
+  ballAbsenz,
+}: {
+  positionen: VisionPosition[];
+  ballAbsenz: Absence | null;
+}) {
   const teamIds = useMemo(() => spielerTeamIds(positionen), [positionen]);
   const frames = useMemo(
     () => gruppiereFrames(positionen, teamIds[0] ?? null, teamIds[1] ?? null),
     [positionen, teamIds]
   );
-  return <FeldReplay frames={frames} teams={{ a: teamName(0), b: teamName(1) }} />;
+  return (
+    <div className="flex flex-col gap-s3">
+      <FeldReplay frames={frames} teams={{ a: teamName(0), b: teamName(1) }} />
+      {/* Die Ball-Zeilen fehlen im Slot, das Replay kann keinen Ball zeigen
+          (Story 8.7). Der Erklärtext dazu kommt aus dem Backend. */}
+      {ballAbsenz ? (
+        <p className="text-meta text-text-secondary">{ballAbsenz.erklaerung}</p>
+      ) : null}
+    </div>
+  );
 }
 
 // --- Panel-Rahmen -----------------------------------------------------------
@@ -662,7 +787,7 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
           veralteteKorrekturen={daten.veraltete_korrekturen}
         />
 
-        <Panel titel="Track-Kennzahlen">
+        <Panel titel="Track-Fragmente">
           {daten.kennzahlen.data ? (
             <KennzahlenTabelle
               tracks={daten.kennzahlen.data.tracks}
@@ -708,7 +833,19 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
         <Panel titel="2D-Feld-Replay">
           {daten.positionen.data ? (
             daten.positionen.data.positionen.length > 0 ? (
-              <ReplayPanel positionen={daten.positionen.data.positionen} />
+              <ReplayPanel
+                positionen={daten.positionen.data.positionen}
+                ballAbsenz={daten.positionen.data.ball_absenz ?? null}
+              />
+            ) : daten.positionen.data.ball_absenz ? (
+              // Der Slot kann leer sein, weil die Ball-Zeilen entfernt wurden
+              // (Story 8.7). Dann ist die Verweigerung die Ursache, nicht
+              // fehlende Positionen, und der EmptyState darf nichts anderes
+              // behaupten.
+              <EmptyState
+                title="Keine Positionen im Replay"
+                description={daten.positionen.data.ball_absenz.erklaerung}
+              />
             ) : (
               <EmptyState
                 title="Keine Positionsdaten"
@@ -738,12 +875,19 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Team ändern{korrekturKandidat ? ` — Track ${korrekturKandidat.track_id}` : ""}
+              {korrekturKandidat
+                ? `Team ändern: Fragment ${korrekturKandidat.track_id}`
+                : "Team ändern"}
             </DialogTitle>
             <DialogDescription>
+              {/* Bei verweigerten Ball-Zahlen wäre „rechnet Ballbesitz neu" eine
+                  Zusage, die die Ansicht nicht einlöst (Story 8.7). */}
               Aktuell zugeordnet: {teamLabel(kandidatTeam)}. Die Korrektur rechnet die
-              Team-Aggregate (Ballbesitz, Pässe, Schüsse, Heatmaps) neu; die
-              Roh-Tracks und die Spielermetriken bleiben unverändert.
+              Team-Aggregate{" "}
+              {daten.team.data?.ball_absenz
+                ? "(Heatmaps; Ballbesitz, Pässe und Schüsse bleiben ohne belegte Ball-Genauigkeit verweigert)"
+                : "(Ballbesitz, Pässe, Schüsse, Heatmaps)"}{" "}
+              neu; die Roh-Tracks und die Spielermetriken bleiben unverändert.
             </DialogDescription>
           </DialogHeader>
           {korrekturFehler ? (

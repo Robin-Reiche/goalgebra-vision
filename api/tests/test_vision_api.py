@@ -1384,6 +1384,21 @@ _TRACK_ZEILEN = [
     (2, "spieler", "b", 480, 1100.0, None, None, 0, 1, 0.40),
     (3, "ball", None, 90, None, None, None, None, 0, 0.08),
 ]
+# Story 8.7: dieselben Zeilen ueber der Belastbarkeitsschwelle (0,85). Nur so
+# kommen die vier Kennzahlen als Zahl durch, darunter verweigert die API sie.
+# Track 2 behaelt seine null-Geschwindigkeiten: "unbekannt" bleibt neben
+# "verweigert" sichtbar (AR-11).
+_TRACK_ZEILEN_BELASTBAR = [
+    (1, "spieler", "a", 520, 1234.5, 6.3, 9.1, 12, 3, 0.92),
+    # Genau auf der Schwelle: die I/O-Matrix sagt "auf oder ueber der Schwelle"
+    # liefert Zahlen. Pinnt < gegen <= in _track_degradiert.
+    (2, "spieler", "b", 480, 1100.0, None, None, 0, 1, 0.85),
+    (3, "ball", None, 90, None, None, None, None, 0, 0.08),
+]
+# Abdeckung null ist unbekannt, nicht schlecht: keine Verweigerung (AR-11).
+_TRACK_ZEILEN_OHNE_ABDECKUNG = [
+    (1, "spieler", "a", 520, 1234.5, 6.3, 9.1, 12, 3, None),
+]
 # Possession-tragend (Story 8.5): der Ball liegt in Frame 0 nur 0,4 m vor
 # Spieler-Track 1 (Team a, ballbesitz_max_abstand_m=3,0), Track 2 (Team b) ist
 # weit weg. Team a haelt damit den einzigen Besitz-Frame. Eine Korrektur von
@@ -1442,14 +1457,45 @@ _GUETE_JSON = {"track_abdeckung_gesamt": 0.3, "reprojektionsfehler_meter": 1.0}
 _LAUF_UTC = "2026-07-24T12:00:00+00:00"
 
 
+def _ball_praezision_belegt(monkeypatch, wert=0.7):
+    """main._vision_config mit belegter Ball-Praezision (Story 8.7).
+
+    Die Repo-Config traegt ``ball_praezision: null``, ohne diesen Beleg
+    verweigert die API Ballbesitz, Paesse und Schuesse. Tests, die diese Zahlen
+    pruefen, brauchen den Beleg."""
+    from dataclasses import replace
+
+    original = main._vision_config
+
+    def _belegt():
+        config = original()
+        return replace(
+            config,
+            heuristik_guete=replace(config.heuristik_guete, ball_praezision=wert),
+        )
+
+    monkeypatch.setattr(main, "_vision_config", _belegt)
+
+
 def _schreibe_echte_ergebnisse(
-    data_dir, analyse_id, *, ohne=(), kaputt=(), team_json=None, guete=None, lauf_utc=_LAUF_UTC
+    data_dir,
+    analyse_id,
+    *,
+    ohne=(),
+    kaputt=(),
+    team_json=None,
+    guete=None,
+    lauf_utc=_LAUF_UTC,
+    track_zeilen=None,
+    positionen_zeilen=None,
 ):
     """Echte Ergebnis-Artefakte eines Voll-Laufs: reale Parquet mit den
     8.3-Spalten plus valide JSON. ``ohne`` entfernt ein Artefakt (Datei weg,
     Store-Zeile bleibt), ``kaputt`` schreibt ungueltige Bytes. ``guete`` setzt
     die Werte in quality/guete.json, ``lauf_utc`` den Lauf-Zeitstempel in
-    Manifest und tracks/lauf.json (Bindung der Korrektur, Story 8.5)."""
+    Manifest und tracks/lauf.json (Bindung der Korrektur, Story 8.5),
+    ``track_zeilen`` die Zeilen von metrics/track_kennzahlen.parquet,
+    ``positionen_zeilen`` die von calibration/positionen.parquet."""
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
     for unterordner in (
         vision.TRACKS_DIRNAME,
@@ -1483,9 +1529,17 @@ def _schreibe_echte_ergebnisse(
                 pfad.unlink()
             continue
         if art == "positionen":
-            _parquet_schreiben(pfad, _POSITIONEN_DDL, _POSITIONEN_ZEILEN)
+            _parquet_schreiben(
+                pfad,
+                _POSITIONEN_DDL,
+                _POSITIONEN_ZEILEN if positionen_zeilen is None else positionen_zeilen,
+            )
         elif art == "track_kennzahlen":
-            _parquet_schreiben(pfad, _TRACK_KENNZAHLEN_DDL, _TRACK_ZEILEN)
+            _parquet_schreiben(
+                pfad,
+                _TRACK_KENNZAHLEN_DDL,
+                _TRACK_ZEILEN if track_zeilen is None else track_zeilen,
+            )
         elif art == "team":
             pfad.write_text(json.dumps(team), encoding="utf-8")
         elif art == "guete_json":
@@ -1505,14 +1559,28 @@ def _schreibe_echte_ergebnisse(
     )
 
 
-def _echt_fertig(data_dir, *, team_json=None, guete=None, lauf_utc=_LAUF_UTC) -> str:
+def _echt_fertig(
+    data_dir,
+    *,
+    team_json=None,
+    guete=None,
+    lauf_utc=_LAUF_UTC,
+    track_zeilen=None,
+    positionen_zeilen=None,
+) -> str:
     """Analyse ueber einen Voll-Lauf mit echten Artefakten nach tracking_fertig."""
     analyse_id = _bestandene_analyse(data_dir)
     assert _starte_lauf(analyse_id, kandidat="a").status_code == 200
     job_id = _zeile(data_dir, analyse_id).tracking_job_id
     _schreibe_jobstatus(data_dir, job_id, "cv-tracking", state="succeeded", message="fertig")
     _schreibe_echte_ergebnisse(
-        data_dir, analyse_id, team_json=team_json, guete=guete, lauf_utc=lauf_utc
+        data_dir,
+        analyse_id,
+        team_json=team_json,
+        guete=guete,
+        lauf_utc=lauf_utc,
+        track_zeilen=track_zeilen,
+        positionen_zeilen=positionen_zeilen,
     )
     zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
     assert zustand == "tracking_fertig"
@@ -1520,9 +1588,12 @@ def _echt_fertig(data_dir, *, team_json=None, guete=None, lauf_utc=_LAUF_UTC) ->
 
 
 def test_ergebnis_fertige_analyse_liefert_drei_data_slots(
-    isolated_data_dir, kein_ffprobe_bedarf
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
 ):
-    analyse_id = _echt_fertig(isolated_data_dir)
+    """Belastbare Zeilen und belegte Ball-Guete: dann traegt jeder Slot Zahlen.
+    Unterhalb der Schwelle bzw. ohne Beleg verweigert die API sie (Story 8.7)."""
+    _ball_praezision_belegt(monkeypatch)
+    analyse_id = _echt_fertig(isolated_data_dir, track_zeilen=_TRACK_ZEILEN_BELASTBAR)
     antwort = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis")
     assert antwort.status_code == 200
     daten = antwort.json()["data"]
@@ -1600,10 +1671,15 @@ def test_ergebnis_unbekannte_analyse_ist_404_problem_json(isolated_data_dir):
 
 
 def test_ergebnis_reicht_null_werte_durch_statt_null_zu_nullen(
-    isolated_data_dir, kein_ffprobe_bedarf
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
 ):
     """AR-11: null bleibt null, nie 0. Team ohne erkannten Ball plus Track ohne
-    ableitbare Geschwindigkeit."""
+    ableitbare Geschwindigkeit.
+
+    Beides laeuft gegen belegte Ball-Guete und belastbare Abdeckung, damit hier
+    "unbekannt" geprueft wird und nicht "verweigert" (Story 8.7). Der
+    Unterschied bleibt sichtbar: beide Slots tragen keine Absenz."""
+    _ball_praezision_belegt(monkeypatch)
     team_json = {
         "frames_verarbeitet": 1000,
         "frames_mit_ball": 0,
@@ -1621,15 +1697,20 @@ def test_ergebnis_reicht_null_werte_durch_statt_null_zu_nullen(
         ],
         "hinweis": "In keinem verarbeiteten Frame wurde ein Ball erkannt.",
     }
-    analyse_id = _echt_fertig(isolated_data_dir, team_json=team_json)
+    analyse_id = _echt_fertig(
+        isolated_data_dir, team_json=team_json, track_zeilen=_TRACK_ZEILEN_BELASTBAR
+    )
     daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
 
     team = daten["team"]["data"]
     assert team["hinweis"]
+    assert team["ball_absenz"] is None
     assert team["teams"][0]["ballbesitz_anteil"] is None
     assert team["teams"][0]["paesse"] is None
 
     tracks = {t["track_id"]: t for t in daten["kennzahlen"]["data"]["tracks"]}
+    assert tracks[2]["kennzahlen_absenz"] is None
+    assert tracks[2]["distanz_m"] == 1100.0
     assert tracks[2]["geschwindigkeit_schnitt_m_s"] is None
     assert tracks[2]["geschwindigkeit_spitze_m_s"] is None
 
@@ -1735,12 +1816,17 @@ def test_meta_parameters_qualitaet_gefuellt(isolated_data_dir, kein_ffprobe_beda
     ]
     assert q["track_abdeckung_min"] == 0.85
     assert q["reprojektionsfehler_max_meter"] == 2.0
+    # Story 8.7: Bezugsgroesse der Fragmentzahl, 2 mal 11 Feldspieler.
+    assert q["erwartete_personen"] == 22
 
 
 def test_korrektur_kippt_ballbesitz_und_korrigiert_label(
-    isolated_data_dir, kein_ffprobe_bedarf
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
 ):
-    analyse_id = _echt_fertig(isolated_data_dir)
+    """Laeuft gegen belegte Ball-Guete und belastbare Abdeckung: sonst prueft er
+    eine Verweigerung statt eines Ballbesitz-Wechsels (Story 8.7)."""
+    _ball_praezision_belegt(monkeypatch)
+    analyse_id = _echt_fertig(isolated_data_dir, track_zeilen=_TRACK_ZEILEN_BELASTBAR)
     vor = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
     assert vor["manuelle_korrektur"] is False
     track1_vor = next(t for t in vor["kennzahlen"]["data"]["tracks"] if t["track_id"] == 1)
@@ -1771,7 +1857,10 @@ def test_korrektur_kippt_ballbesitz_und_korrigiert_label(
     assert pos1 and all(p["team"] == "b" for p in pos1)
 
 
-def test_korrektur_zuruecksetzen_revertiert(isolated_data_dir, kein_ffprobe_bedarf):
+def test_korrektur_zuruecksetzen_revertiert(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    _ball_praezision_belegt(monkeypatch)
     analyse_id = _echt_fertig(isolated_data_dir)
     client.post(
         f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
@@ -1925,7 +2014,7 @@ def test_korrektur_leeres_manifest_ist_409(isolated_data_dir, kein_ffprobe_bedar
 
 
 def test_korrektur_recompute_deckt_sich_mit_kern_aggregation(
-    isolated_data_dir, kein_ffprobe_bedarf
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
 ):
     """Determinismus (AR-7): die On-Demand-Re-Aggregation im Endpoint liefert
     dieselben Team-Kennzahlen wie ein direkter Aufruf der puren Kern-Aggregation
@@ -1936,6 +2025,7 @@ def test_korrektur_recompute_deckt_sich_mit_kern_aggregation(
     import numpy as np
     import polars as pl
 
+    _ball_praezision_belegt(monkeypatch)
     from squadvector_api.main import _vision_config
     from squadvector_core import vision_aggregation
 
@@ -1962,3 +2052,184 @@ def test_korrektur_recompute_deckt_sich_mit_kern_aggregation(
         assert endpoint_teams[team]["ballbesitz_anteil"] == z["ballbesitz_anteil"]
         assert endpoint_teams[team]["paesse"] == z["paesse"]
         assert endpoint_teams[team]["schuesse"] == z["schuesse"]
+
+
+# --- Story 8.7: Verweigerung statt Scheinpraezision --------------------------
+
+
+_KENNZAHL_FELDER = (
+    "distanz_m",
+    "geschwindigkeit_schnitt_m_s",
+    "geschwindigkeit_spitze_m_s",
+    "sprints",
+)
+
+
+def _tracks(analyse_id) -> dict:
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    return {t["track_id"]: t for t in daten["kennzahlen"]["data"]["tracks"]}
+
+
+def test_track_unter_der_schwelle_verweigert_die_vier_kennzahlen(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Abdeckung 0,42 unter track_abdeckung_min: keine der vier Kennzahlen kommt
+    als Zahl durch, jede Zeile traegt ihre Absenz mit deutschem Erklaertext."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    track = _tracks(analyse_id)[1]
+    for feld in _KENNZAHL_FELDER:
+        assert track[feld] is None, feld
+    absenz = track["kennzahlen_absenz"]
+    assert absenz["code"] == "below_threshold"
+    # Deutscher Klartext mit gemessener Abdeckung und Schwelle, nie ein Code.
+    assert "42" in absenz["erklaerung"] and "85" in absenz["erklaerung"]
+    assert "Distanz" in absenz["erklaerung"]
+    # Der Beleg der Verweigerung bleibt stehen.
+    assert track["abdeckung"] == 0.42
+    assert track["abdeckung_degradiert"] is True
+
+
+def test_track_ueber_der_schwelle_liefert_die_zahlen_ohne_absenz(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _echt_fertig(isolated_data_dir, track_zeilen=_TRACK_ZEILEN_BELASTBAR)
+    tracks = _tracks(analyse_id)
+    track = tracks[1]
+    assert track["kennzahlen_absenz"] is None
+    assert track["distanz_m"] == 1234.5
+    assert track["geschwindigkeit_schnitt_m_s"] == 6.3
+    assert track["geschwindigkeit_spitze_m_s"] == 9.1
+    assert track["sprints"] == 12
+    # Genau auf der Schwelle verweigert nicht (< statt <=).
+    auf_der_schwelle = tracks[2]
+    assert auf_der_schwelle["abdeckung"] == 0.85
+    assert auf_der_schwelle["kennzahlen_absenz"] is None
+    assert auf_der_schwelle["distanz_m"] == 1100.0
+
+
+def test_track_ohne_gemessene_abdeckung_verweigert_nicht(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """abdeckung null heisst unbekannt, nicht schlecht (AR-11, Regel aus 8.5)."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, track_zeilen=_TRACK_ZEILEN_OHNE_ABDECKUNG
+    )
+    track = _tracks(analyse_id)[1]
+    assert track["abdeckung"] is None
+    assert track["kennzahlen_absenz"] is None
+    assert track["distanz_m"] == 1234.5
+    assert track["sprints"] == 12
+
+
+def test_unbelegte_ball_praezision_verweigert_team_zahlen(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Ohne belegte Ball-Genauigkeit: Ballbesitz, Paesse und Schuesse je Team
+    null plus schuesse_ohne_team, nichts mit 0 aufgefuellt, ball_absenz gesetzt."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    team = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+        "team"
+    ]["data"]
+    assert team["ball_absenz"]["code"] == "below_threshold"
+    assert team["ball_absenz"]["erklaerung"].strip()
+    assert team["schuesse_ohne_team"] is None
+    for zeile in team["teams"]:
+        for feld in ("ballbesitz_anteil", "ballbesitz_frames", "paesse", "schuesse"):
+            assert zeile[feld] is None, (zeile["team"], feld)
+    # Der Beleg bleibt: die Messung ueber die Messung ist nicht verweigert.
+    assert team["frames_verarbeitet"] == 1000
+    assert team["frames_mit_ball"] == 400
+    assert team["ball_abdeckung_anteil"] == 0.4
+
+
+def test_belegte_ball_praezision_liefert_team_zahlen(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    _ball_praezision_belegt(monkeypatch)
+    analyse_id = _echt_fertig(isolated_data_dir)
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    team = daten["team"]["data"]
+    assert team["ball_absenz"] is None
+    assert team["schuesse_ohne_team"] == 1
+    assert team["teams"][0]["ballbesitz_anteil"] == 0.55
+    assert team["teams"][0]["paesse"] == 8
+    # Ball-Positionen bleiben im Slot, das Replay darf den Ball zeigen.
+    positionen = daten["positionen"]["data"]
+    assert positionen["ball_absenz"] is None
+    assert any(p["klasse"] == "ball" for p in positionen["positionen"])
+
+
+def test_unbelegte_ball_praezision_entfernt_die_ball_positionen(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """UX-DR13: fehlt die Zeile, kann das Replay strukturell keinen Ball-Marker
+    bauen. Die Spieler-Zeilen bleiben unangetastet."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    positionen = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()[
+        "data"
+    ]["positionen"]["data"]
+    assert positionen["ball_absenz"]["code"] == "below_threshold"
+    assert not any(p["klasse"] == "ball" for p in positionen["positionen"])
+    assert len(positionen["positionen"]) == 3
+
+
+def test_verweigerung_ueberlebt_die_team_korrektur(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Beide Wege in den Team-Slot laufen durch _team_slot_aus_roh: nach einer
+    Korrektur gilt dieselbe Verweigerung, und der Positionen-Slot behaelt sein
+    ball_absenz samt fehlender Ball-Zeile."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    assert antwort.status_code == 200
+    daten = antwort.json()["data"]
+    assert daten["manuelle_korrektur"] is True
+
+    team = daten["team"]["data"]
+    assert team["ball_absenz"]["code"] == "below_threshold"
+    for zeile in team["teams"]:
+        assert zeile["ballbesitz_anteil"] is None
+        assert zeile["paesse"] is None
+
+    positionen = daten["positionen"]["data"]
+    assert positionen["ball_absenz"]["code"] == "below_threshold"
+    assert not any(p["klasse"] == "ball" for p in positionen["positionen"])
+
+    # Die Track-Verweigerung bleibt neben dem korrigierten Label bestehen.
+    track1 = next(t for t in daten["kennzahlen"]["data"]["tracks"] if t["track_id"] == 1)
+    assert track1["team"] == "b"
+    assert track1["kennzahlen_absenz"]["code"] == "below_threshold"
+    assert track1["distanz_m"] is None
+
+
+def test_verweigerungstext_rundet_die_abdeckung_ab(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Kaufmaennisch gerundet ergaebe 0,8451 die Schwelle selbst und der Satz
+    widerlegte seine eigene Verweigerung ("nur in 85 %, belastbar ab 85 %")."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        track_zeilen=[(1, "spieler", "a", 520, 1234.5, 6.3, 9.1, 12, 3, 0.8451)],
+    )
+    absenz = _tracks(analyse_id)[1]["kennzahlen_absenz"]
+    assert "84 %" in absenz["erklaerung"]
+    assert "85 %" in absenz["erklaerung"]
+
+
+def test_positionen_ohne_ball_zeile_tragen_keine_ball_absenz(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """``ball_absenz`` erklaert entfernte Ball-Zeilen. Hat der Lauf keine
+    erzeugt, ist nichts verweigert, und die Ansicht darf einen leeren Slot nicht
+    mit der Ball-Verweigerung begruenden."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        positionen_zeilen=[(0, 0.0, 1, "spieler", "a", 20.0, 34.0, "rechts")],
+    )
+    positionen = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()[
+        "data"
+    ]["positionen"]["data"]
+    assert positionen["ball_absenz"] is None
+    assert len(positionen["positionen"]) == 1

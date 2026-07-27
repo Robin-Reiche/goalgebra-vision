@@ -570,8 +570,15 @@ vision:
       detection_precision: 0.60   # Worst-Case-Boden Nacht-Referenz (b: 0.689)
       detection_recall: 0.55      # Worst-Case-Boden Nacht-Referenz (b: 0.609)
     berichtete_kennzahlen:
-      track_abdeckung: 0.90
-      id_wechsel_pro_spieler_10min: 1.5
+      # Referenzwerte, nicht blockierend (Correct Course 2026-07-22).
+      # Neu verankert am 2026-07-26: die alten Werte 0.9 und 1.5 stammten aus keinem
+      # belegten Vergleichspunkt. 1.5 wird in der gesichteten Literatur von keiner
+      # Arbeit erreicht, der beste Wert fuer ein vergleichbares Setting liegt
+      # hochgerechnet bei 15 bis 45 (arXiv:2204.04049, Rugby Sevens, bewegte Kamera,
+      # sieben Spieler je Team). 0.9 ist bei Recall 0.658 selbst bei perfekter
+      # Assoziation unerreichbar.
+      track_abdeckung: 0.60
+      id_wechsel_pro_spieler_10min: 30.0
     gewaehlt: b                   # D-FINE-M + OC-SORT (Correct-Course 2026-07-22)
   upload:
     formate: [mp4, mov]
@@ -634,8 +641,18 @@ vision:
   qualitaet:
     reprojektionsfehler_max_meter: 2.0
     track_abdeckung_min: 0.85   # darunter Kennzeichnung als degradiert (Story 8.5)
+                                # und Verweigerung der vier Track-Kennzahlen (Story 8.7)
     pass_praezision_min: 0.70   # darunter "eingeschraenkt belastbar" (Story 8.3B)
     schuss_praezision_min: 0.60
+    # 2 mal 11 Spieler inklusive Torwart, ohne Schiedsrichtergespann: die Zahl,
+    # gegen die die Fragmentzahl der Ergebnisansicht gestellt wird (Story 8.7).
+    # Der Detektor sieht mit Schiedsrichtern und Auswechselbank mehr Personen,
+    # die Zahl ist eine Bezugsgroesse, keine Obergrenze. Ein Track ist ein
+    # Fragment, kein Spieler,
+    # und liegt die Fragmentzahl weit darueber, sieht der Nutzer das sofort.
+    # Ein spaeterer Slot-Deckel (Story 8.9) leitet sich hiervon ab, statt eine
+    # zweite Quelle derselben Zahl aufzumachen (AR-13).
+    erwartete_personen: 22
   kalibrierung:
     # Feldkalibrierung Bild -> kanonischer Pitch-Frame (Story 8.3A). Die Kamera
     # steht fest, die Homographie ist ueber das Video konstant: die Stichproben-
@@ -716,4 +733,13 @@ vision:
     schuss_praezision: null     # 0 erkannt: 0/0 ist nicht bewertbar
     schuss_recall: 0.0
     schuss_stichprobe: 8        # Zahl der Ground-Truth-Schuesse der Messung
+    # Guete der Ball-Erkennung selbst. null ist die Ausgangslage: es gibt zu
+    # dieser Erkennung keine Messung, nicht eine schlechte. Solange
+    # ball_praezision null ist, verweigert die API Ballbesitz, Paesse und
+    # Schuesse und liefert eine typisierte Absenz statt einer Zahl (Story 8.7).
+    # Ein Untergrenzen-Schwellenwert waere hier eine Zahl ohne Herkunft: die
+    # Verweigerung haengt an "unbelegt", nicht an "zu niedrig".
+    ball_praezision: null
+    ball_recall: null
+    ball_stichprobe: null
     quelle: implementation-artifacts/heuristik-gate-cv.md

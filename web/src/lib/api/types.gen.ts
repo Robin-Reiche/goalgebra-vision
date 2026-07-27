@@ -1512,6 +1512,7 @@ export interface components {
         };
         /** VisionPositionenData */
         VisionPositionenData: {
+            ball_absenz?: components["schemas"]["Absence"] | null;
             /** Positionen */
             positionen: components["schemas"]["VisionPosition"][];
         };
@@ -1549,6 +1550,8 @@ export interface components {
          *     Frontend rendert nur (die Flags kommen aus dem guete-Slot).
          */
         VisionQualitaetParameters: {
+            /** Erwartete Personen */
+            erwartete_personen: number;
             /** Reprojektionsfehler Max Meter */
             reprojektionsfehler_max_meter: number;
             /** Track Abdeckung Min */
@@ -1565,6 +1568,7 @@ export interface components {
         VisionTeamData: {
             /** Ball Abdeckung Anteil */
             ball_abdeckung_anteil: number | null;
+            ball_absenz?: components["schemas"]["Absence"] | null;
             /** Frames Mit Ball */
             frames_mit_ball: number | null;
             /** Frames Mit Ballbesitz */
@@ -1625,6 +1629,7 @@ export interface components {
             geschwindigkeit_schnitt_m_s: number | null;
             /** Geschwindigkeit Spitze M S */
             geschwindigkeit_spitze_m_s: number | null;
+            kennzahlen_absenz?: components["schemas"]["Absence"] | null;
             /** Klasse */
             klasse: string;
             /**

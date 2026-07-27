@@ -75,6 +75,7 @@ def vision_config(**overrides) -> vision.VisionConfig:
             track_abdeckung_min=0.85,
             pass_praezision_min=0.70,
             schuss_praezision_min=0.60,
+            erwartete_personen=22,
         ),
         tracking=vision.TrackingConfig(
             seed=20260720,
@@ -134,6 +135,9 @@ def vision_config(**overrides) -> vision.VisionConfig:
             schuss_praezision=None,
             schuss_recall=None,
             schuss_stichprobe=None,
+            ball_praezision=None,
+            ball_recall=None,
+            ball_stichprobe=None,
             quelle=None,
         ),
     )

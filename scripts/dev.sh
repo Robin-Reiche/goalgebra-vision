@@ -94,6 +94,43 @@ if [ "$POINTER_OK" -eq 0 ]; then
   fi
 fi
 
+# Endet eine Sitzung ohne ihren trap (geschlossenes Terminal, gekillter
+# Elternprozess, abgebrochene Automatisierung), laeuft ihr uvicorn weiter und
+# haelt den Port. Der gehoert diesem Script, also raeumt es ihn selbst weg.
+#
+# Zwei Quellen, weil eine allein nicht reicht: der uvicorn-Reloader traegt
+# unsere App im Kommando, sein Arbeitsprozess dagegen laeuft als
+# multiprocessing-spawn ohne erkennbaren Namen und haelt genau den Socket.
+# Nur den Worker zu beenden brachte nichts, der Reloader startet sofort einen
+# neuen. Fremde Dienste bleiben unangetastet: der Worker wird nur beendet,
+# wenn sein Arbeitsverzeichnis dieses Repository ist, und ein
+# Docker-Container zeigt einem normalen Nutzer ohnehin keine PID.
+STALE=""
+if command -v pgrep >/dev/null 2>&1; then
+  STALE="$(pgrep -f "uvicorn squadvector_api\.main:app .*--port $API_PORT" || true)"
+fi
+if command -v ss >/dev/null 2>&1; then
+  for PID in $(ss -ltnp 2>/dev/null | grep ":$API_PORT " | grep -o 'pid=[0-9]*' | cut -d= -f2); do
+    if [ "$(readlink -f "/proc/$PID/cwd" 2>/dev/null)" = "$ROOT" ]; then
+      STALE="$STALE
+$PID"
+    fi
+  done
+fi
+STALE="$(printf '%s\n' "$STALE" | grep -E '^[0-9]+$' | sort -un || true)"
+if [ -n "$STALE" ]; then
+  echo "Verwaister API-Prozess auf Port $API_PORT wird beendet: $(echo "$STALE" | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  kill $STALE 2>/dev/null || true
+  # Unter WSL haengt ein Prozess mit offenen Dateien auf /mnt/* regelmaessig
+  # in uninterruptible sleep, dort kommt SIGTERM gar nicht erst an. Nach einer
+  # Schonfrist deshalb hart nachsetzen, sonst wartet die Schleife unten zehn
+  # Sekunden auf etwas, das nie passiert.
+  sleep 1
+  # shellcheck disable=SC2086
+  kill -9 $STALE 2>/dev/null || true
+fi
+
 # Nach Strg-C gibt der uvicorn-Reloader den Port manchmal erst 1-2 Sekunden
 # spaeter frei: bei sofortigem Neustart kurz warten statt mit "Address
 # already in use" abzubrechen. Haelt nach 10 Sekunden ein fremder Prozess
@@ -105,10 +142,10 @@ if command -v ss >/dev/null 2>&1; then
   done
   if ss -ltn 2>/dev/null | grep -q ":$API_PORT "; then
     echo "Fehler: Port $API_PORT ist weiterhin belegt." >&2
-    echo "Belegenden Prozess finden: ss -ltnp | grep :$API_PORT" >&2
+    ss -ltnp 2>/dev/null | grep ":$API_PORT " >&2 || true
     # Docker-Container tauchen in ss ohne Prozessinfo auf: ohne diesen
     # Hinweis sucht man den Verursacher vergeblich unter den WSL-Prozessen.
-    echo "Zeigt ss keinen Prozess, laeuft der Belegende in Docker: docker ps" >&2
+    echo "Zeigt die Zeile oben keinen Prozess, laeuft der Belegende in Docker: docker ps" >&2
     echo "Alternative ohne fremde Dienste zu stoppen: SQUADVECTOR_API_PORT in .env setzen." >&2
     exit 1
   fi

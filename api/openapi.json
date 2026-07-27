@@ -3370,6 +3370,16 @@
       },
       "VisionPositionenData": {
         "properties": {
+          "ball_absenz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "positionen": {
             "items": {
               "$ref": "#/components/schemas/VisionPosition"
@@ -3448,6 +3458,10 @@
       "VisionQualitaetParameters": {
         "description": "Degradations-Schwellen aus configs/domain.yaml (Story 8.5, AR-13).\n\nDie Ergebnisansicht erklaert damit „Eingeschränkt belastbar\" (Track-\nAbdeckung und Reprojektionsfehler), ohne ein Zahlenliteral im Frontend zu\ntragen. Die fachliche Degradations-Entscheidung faellt im Backend, das\nFrontend rendert nur (die Flags kommen aus dem guete-Slot).",
         "properties": {
+          "erwartete_personen": {
+            "title": "Erwartete Personen",
+            "type": "integer"
+          },
           "reprojektionsfehler_max_meter": {
             "title": "Reprojektionsfehler Max Meter",
             "type": "number"
@@ -3459,7 +3473,8 @@
         },
         "required": [
           "reprojektionsfehler_max_meter",
-          "track_abdeckung_min"
+          "track_abdeckung_min",
+          "erwartete_personen"
         ],
         "title": "VisionQualitaetParameters",
         "type": "object"
@@ -3477,6 +3492,16 @@
               }
             ],
             "title": "Ball Abdeckung Anteil"
+          },
+          "ball_absenz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "frames_mit_ball": {
             "anyOf": [
@@ -3693,6 +3718,16 @@
               }
             ],
             "title": "Geschwindigkeit Spitze M S"
+          },
+          "kennzahlen_absenz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "klasse": {
             "title": "Klasse",

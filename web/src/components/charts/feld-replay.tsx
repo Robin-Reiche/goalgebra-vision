@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -162,11 +162,17 @@ export function FeldReplay({ frames, teams }: { frames: ReplayFrame[]; teams: Re
 
   const aktuell = frames[frameIndex] ?? { zeitS: null, spieler: [], ball: null };
   const statusText = `Frame ${frames.length === 0 ? 0 : frameIndex + 1} von ${frames.length}, Spielzeit ${zeitText(aktuell.zeitS)}`;
+  // Ohne belegte Ball-Güte entfernt die API die Ball-Zeilen (Story 8.7). Dann
+  // darf die Bildunterschrift keinen Ball ankündigen, den kein Frame zeigt.
+  const hatBall = useMemo(() => frames.some((f) => f.ball !== null), [frames]);
 
   return (
     <figure aria-labelledby={labelId} className="m-0 flex flex-col gap-s4">
       <figcaption id={labelId} className="sr-only">
-        2D-Feld-Replay der Spieler- und Ball-Positionen. {statusText}. Bedienung
+        {hatBall
+          ? "2D-Feld-Replay der Spieler- und Ball-Positionen."
+          : "2D-Feld-Replay der Spielerpositionen."}{" "}
+        {statusText}. Bedienung
         über die Transportsteuerung, Leertaste startet und pausiert, Pfeiltasten
         springen Frame für Frame.
       </figcaption>

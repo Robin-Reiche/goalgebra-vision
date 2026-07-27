@@ -394,10 +394,10 @@ Die Analyse läuft asynchron mit Fortschrittsanzeige: Objekterkennung, Team-Zuor
 #### FR-42: Analyse-Ergebnisse
 Ergebnisansicht je analysiertem Spiel: Distanz, Durchschnitts- und Spitzengeschwindigkeit, Sprints je Spieler, Ballbesitz je Team, erkannte Pässe und Schüsse (heuristisch), 2D-Feld-Replay und Heatmaps je Spieler/Team.
 **Konsequenzen (testbar):**
-- Physische Metriken (Distanz, Tempo) sind je getracktem Spieler ausgewiesen, Event-Metriken (Pässe, Schüsse) als heuristisch gekennzeichnet.
+- Physische Metriken (Distanz, Tempo) sind je anonymem Track ausgewiesen und nur dann als Spieler-Kennzahl lesbar, wenn die Track-Abdeckung dieses Tracks die Schwelle aus configs/domain.yaml erreicht. Darunter erscheinen sie als typisierte Absenz mit deutschem Erklärtext statt als Zahl. Event-Metriken (Pässe, Schüsse) sind als heuristisch gekennzeichnet und unterliegen derselben Regel.
 
 #### FR-43: Qualitäts-Kennzeichnung und Korrektur
-Jedes Ergebnis trägt Konfidenz-Angaben (Track-Abdeckung, Kalibrierungsgüte). Der Nutzer kann die Team-Zuordnung einzelner Spieler manuell korrigieren, betroffene Statistiken werden neu berechnet.
+Jedes Ergebnis trägt Konfidenz-Angaben (Track-Abdeckung, Kalibrierungsgüte). Unterschreitet eine Kennzahl ihre dokumentierte Belastbarkeitsschwelle, wird sie nicht als Zahl ausgeliefert, sondern als typisierte Absenz mit deutschem Erklärtext. Der Nutzer kann die Team-Zuordnung einzelner Spieler manuell korrigieren, betroffene Statistiken werden neu berechnet.
 **Konsequenzen (testbar):**
 - Nach einer manuellen Team-Korrektur ändern sich Ballbesitz und Team-Aggregate nachvollziehbar.
 

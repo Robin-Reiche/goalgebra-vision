@@ -135,6 +135,9 @@ class QualitaetConfig:
     track_abdeckung_min: float
     pass_praezision_min: float
     schuss_praezision_min: float
+    # Erwartete Personenzahl auf dem Feld (2 mal 11). Bezugsgroesse der
+    # Fragmentzahl in der Ergebnisansicht (Story 8.7), keine Schwelle.
+    erwartete_personen: int
 
 
 @dataclass(frozen=True)
@@ -216,6 +219,11 @@ class HeuristikGueteConfig:
     schuss_praezision: float | int | None
     schuss_recall: float | int | None
     schuss_stichprobe: float | int | None
+    # Guete der Ball-Erkennung. ``None`` heisst unbelegt und traegt die
+    # Verweigerung von Ballbesitz, Paessen und Schuessen (Story 8.7).
+    ball_praezision: float | int | None
+    ball_recall: float | int | None
+    ball_stichprobe: float | int | None
     quelle: str | None
 
 
@@ -369,6 +377,7 @@ def _load_qualitaet(vision: dict) -> QualitaetConfig:
         track_abdeckung_min=_zahl(qualitaet, "track_abdeckung_min", parent),
         pass_praezision_min=_zahl(qualitaet, "pass_praezision_min", parent),
         schuss_praezision_min=_zahl(qualitaet, "schuss_praezision_min", parent),
+        erwartete_personen=_ganzzahl(qualitaet, "erwartete_personen", parent, minimum=1),
     )
 
 
@@ -512,6 +521,9 @@ def _load_heuristik_guete(vision: dict) -> HeuristikGueteConfig:
         schuss_praezision=_mess_wert(guete, "schuss_praezision", parent),
         schuss_recall=_mess_wert(guete, "schuss_recall", parent),
         schuss_stichprobe=_mess_wert(guete, "schuss_stichprobe", parent),
+        ball_praezision=_mess_wert(guete, "ball_praezision", parent),
+        ball_recall=_mess_wert(guete, "ball_recall", parent),
+        ball_stichprobe=_mess_wert(guete, "ball_stichprobe", parent),
         quelle=quelle.strip() if isinstance(quelle, str) else None,
     )
 

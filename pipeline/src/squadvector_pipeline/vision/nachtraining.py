@@ -1060,7 +1060,9 @@ def trainiere(
             "labels_detektor": bilanz["labels_detektor"],
             "labels_blob": bilanz["labels_blob"],
         },
-        "keine_fremden_annotationen": True,
+        # Angabe, keine Zusicherung (AR-15): dieser Pfad etikettiert selbst,
+        # es ist wirklich kein fremder annotierter Datensatz eingeflossen.
+        "fremde_annotationen": "keine",
         "trainingsdaten": TRAININGSDATEN,
         "gewichte_sha256": _gewichte_sha256(ziel, _sha256),
         "lauf_utc": utc_now_iso(),

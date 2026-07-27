@@ -196,7 +196,7 @@ def _herkunft(**abweichungen) -> dict:
             "labels_detektor": 10,
             "labels_blob": 2,
         },
-        "keine_fremden_annotationen": True,
+        "fremde_annotationen": "keine",
         "trainingsdaten": "Selbst etikettiertes Pseudo-Label-Nachtraining",
         "gewichte_sha256": "c" * 64,
         "lauf_utc": "2026-07-27T10:00:00Z",

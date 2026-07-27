@@ -344,7 +344,7 @@ def _herkunft() -> dict:
             "labels_detektor": 10,
             "labels_blob": 2,
         },
-        "keine_fremden_annotationen": True,
+        "fremde_annotationen": "keine",
         "trainingsdaten": "Selbst etikettiert",
         "gewichte_sha256": "c" * 64,
         "lauf_utc": "2026-07-27T10:00:00Z",
@@ -353,6 +353,20 @@ def _herkunft() -> dict:
 
 def test_vollstaendige_herkunft_besteht():
     tracking.pruefe_herkunft(_herkunft())
+
+
+def test_benannter_fremder_datensatz_besteht():
+    """``fremde_annotationen`` ist eine Angabe, nicht die Zusicherung "keine".
+
+    Der Vorname des Feldes liess nur "ja, sauber" zu. Ein Gewicht auf fremdem
+    annotiertem Material war damit nur wahrheitswidrig einzutragen (AR-15 in
+    der Fassung vom 2026-07-27).
+    """
+    eintrag = _herkunft()
+    eintrag["fremde_annotationen"] = (
+        "SoccerNet-Tracking 2023, NDA, nur Lehre und PoC, kommerziell zu lizenzieren"
+    )
+    tracking.pruefe_herkunft(eintrag)
 
 
 @pytest.mark.parametrize("feld", tracking.HERKUNFT_PFLICHTFELDER)

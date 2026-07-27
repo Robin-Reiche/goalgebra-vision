@@ -154,13 +154,17 @@ TRACKER_QUELLE = "https://github.com/roboflow/trackers"
 
 
 # Die vier Pflichtfelder des Herkunfts-Eintrags eines selbst nachtrainierten
-# Gewichts (AR-15 in der Fassung vom 2026-07-26). Schreiber (nachtraining.py)
+# Gewichts (AR-15 in der Fassung vom 2026-07-27). Schreiber (nachtraining.py)
 # und Leser (_modell_eintraege) stehen auf genau dieser Liste.
+# ``fremde_annotationen`` ist eine Angabe, keine Zusicherung: entweder "keine"
+# oder der benannte fremde Datensatz samt seiner Nutzungsbedingung. Der Vorname
+# ``keine_fremden_annotationen`` liess nur die Antwort "ja" zu und war damit
+# fuer jedes fremdvortrainierte Gewicht nur wahrheitswidrig zu fuellen.
 HERKUNFT_PFLICHTFELDER = (
     "basismodell",
     "trainingsmaterial",
     "label_verfahren",
-    "keine_fremden_annotationen",
+    "fremde_annotationen",
 )
 
 

@@ -301,10 +301,25 @@ def track_kennzahlen(positionen, config: VisionConfig, frames_verarbeitet: int, 
             tempo = np.zeros_like(strecke)
             np.divide(strecke, dt, out=tempo, where=messbar)
             tempo_ok = messbar & (tempo <= aggregation.max_geschwindigkeit_m_s)
-            # Die Beschleunigung wird nur zwischen zwei plausibel schnellen
-            # Nachbarschritten bewertet. Hinter einem schon verworfenen Schritt
-            # gibt es keine Referenz, und der Folgeschritt soll nicht ein
-            # zweites Mal fuer denselben Sprung bezahlen.
+            # Die Beschleunigung wird nur zwischen zwei Nachbarschritten
+            # bewertet, die BEIDE den Geschwindigkeits-Deckel halten. Hinter
+            # einem tempo-verworfenen Schritt gibt es keine brauchbare
+            # Referenz, dort greift nur der Deckel.
+            #
+            # Zwei blinde Stellen, bewusst und nicht als Deckung zu lesen:
+            # Der ERSTE Schritt eines Fragments hat keinen Vorgaenger, seine
+            # Beschleunigung ist nicht bewertbar (``paar[0]`` bleibt False) —
+            # bei einem Median von vier Frames je Fragment ist das ein
+            # erheblicher Anteil aller Schritte. Und hinter einem
+            # beschleunigungs-verworfenen Schritt wird weiter gemessen: der
+            # Rueckweg auf normales Tempo reisst die Grenze genauso und faellt
+            # mit. Beides folgt der I/O-Matrix der Spec, die jeden Schritt
+            # ueber der Grenze verwirft, ohne Ausnahme fuer den Nachbarn.
+            #
+            # Geteilt wird durch ``dt`` des Schritts, nicht durch den Abstand
+            # der Intervall-Mittelpunkte. Innerhalb eines Fragments liegen die
+            # Frames konstant ``frame_schritt`` auseinander, damit ist ``dt``
+            # konstant und beide Nenner fallen zusammen.
             paar = np.zeros(len(tempo), dtype=bool)
             paar[1:] = tempo_ok[1:] & tempo_ok[:-1]
             aenderung = np.zeros(len(tempo), dtype="float64")

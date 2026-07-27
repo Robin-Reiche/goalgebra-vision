@@ -131,7 +131,7 @@ development_status:
   8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: done
   8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: done
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: done
-  8-6-messbasis-und-physikalischer-plausibilitaets-filter: ready-for-dev
+  8-6-messbasis-und-physikalischer-plausibilitaets-filter: done
   8-7-ehrliche-auslieferung-mit-verweigerung-statt-scheinpraezision: backlog
   8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: backlog
   8-9-metrische-assoziation-mit-kardinalitaets-grenze: backlog

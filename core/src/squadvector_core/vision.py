@@ -454,12 +454,14 @@ def _load_aggregation(vision: dict) -> AggregationConfig:
             "symmetrisch um den Frame und die Positionen verschieben sich."
         )
     ordnung = _ganzzahl(aggregation, "glaettung_ordnung", parent, minimum=0)
-    if ordnung >= fenster:
+    if ordnung > fenster - 2:
         raise VisionConfigError(
             f"configs/domain.yaml: {parent}.glaettung_ordnung ({ordnung}) muss "
-            f"unter glaettung_fenster_frames ({fenster}) liegen. Ein Polynom "
-            "dieser Ordnung hat im Fenster keine eindeutige Loesung, der Fit "
-            "entgleist statt zu glaetten."
+            f"mindestens 2 unter glaettung_fenster_frames ({fenster}) liegen. "
+            "Ab der Ordnung Fenster minus 1 legt das Polynom exakt durch alle "
+            "Stuetzstellen: die Reihe kaeme unveraendert zurueck und es wuerde "
+            "gar nicht geglaettet. Darueber hat der Fit keine eindeutige "
+            "Loesung und entgleist."
         )
     max_geschwindigkeit = _zahl(aggregation, "max_geschwindigkeit_m_s", parent)
     sprint = _zahl(aggregation, "sprint_min_geschwindigkeit_m_s", parent)

@@ -105,6 +105,13 @@ def vision_config(**overrides) -> vision.VisionConfig:
             drift_toleranz_px=2.0,
         ),
         aggregation=vision.AggregationConfig(
+            # Bewusst 5 und nicht die 9 aus configs/domain.yaml: mit 9 traegt
+            # die Savitzky-Golay-Glaettung auf einer exakt konstanten Bahn
+            # Fliesskomma-Rauschen von rund 1e-15 ein, und ein Test, der genau
+            # AUF der Sprint-Schwelle von 5,5 m/s prueft, zerfaellt dann in
+            # zwei Episoden. Den echten Produktionsstand prueft
+            # core/tests/test_vision.py gegen die Repo-Config, die
+            # Kennzahlen-Tests setzen ihr Fenster ohnehin je Fall selbst.
             glaettung_fenster_frames=5,
             glaettung_ordnung=2,
             max_geschwindigkeit_m_s=12.0,

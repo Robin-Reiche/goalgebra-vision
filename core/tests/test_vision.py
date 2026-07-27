@@ -418,6 +418,13 @@ def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sekti
             lambda v: v["aggregation"].update(glaettung_ordnung=9),
             "glaettung_ordnung",
         ),
+        # Ordnung == Fenster - 1 legt exakt durch alle Stuetzstellen: die
+        # Reihe kaeme unveraendert zurueck und es wuerde still gar nicht
+        # geglaettet. Das ist kein gueltiger Parameterstand (8.6-Review).
+        (
+            lambda v: v["aggregation"].update(glaettung_ordnung=8),
+            "glaettung_ordnung",
+        ),
     ],
 )
 def test_load_vision_config_rejects_violated_8_3_guards(tmp_path, monkeypatch, aendere, treffer):

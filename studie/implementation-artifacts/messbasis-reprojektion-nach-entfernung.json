@@ -1,5 +1,5 @@
 {
-  "lauf_utc": "2026-07-26T12:31:36.320731+00:00",
+  "lauf_utc": "2026-07-26T20:15:12.660902+00:00",
   "segment": {
     "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
     "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
@@ -15,11 +15,12 @@
       "y": 1.0
     },
     "gt_instanzen_roh": 329978,
-    "gt_instanzen_im_feld": 317865
+    "gt_instanzen_im_feld": 317865,
+    "gt_instanzen_ohne_akteur_rolle": 0
   },
   "hardware": {
     "cpu": "12th Gen Intel(R) Core(TM) i9-12950HX",
-    "kerne": 16,
+    "kerne": 12,
     "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
     "geraet": "cuda"
   },
@@ -69,12 +70,30 @@
     "auswahl_gate": {
       "gewaehlt": "b",
       "fusspunkt_radius_px": 48
+    },
+    "bericht": {
+      "dauer_klassen_s": [
+        0.5,
+        1.0,
+        2.0,
+        5.0,
+        10.0,
+        30.0
+      ],
+      "entfernungs_klassen": 10,
+      "gsr_akteur_rollen": [
+        "player",
+        "goalkeeper"
+      ]
     }
   },
   "befund": "reprojektion-nach-entfernung",
-  "laufzeit_s": 25.870173975999933,
+  "laufzeit_s": 26.11426967100124,
+  "fertig_utc": "2026-07-26T20:15:42.213297+00:00",
   "reprojektion": {
     "korrespondenzen": 22,
+    "min_korrespondenzen": 8,
+    "min_korrespondenzen_je_segment": 6,
     "linien_bilanz": {
       "stichproben_frames": 24,
       "frames_gelesen": 24,
@@ -92,6 +111,7 @@
       58.64363220786084,
       -3.155593847269123
     ],
+    "bezugspunkt_grund": null,
     "fehler_mittel_m": 0.8155541781127362,
     "fehler_median_m": 0.4110465668740836,
     "klassen": [

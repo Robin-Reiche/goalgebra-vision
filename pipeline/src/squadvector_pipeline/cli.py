@@ -902,17 +902,21 @@ def _cmd_cv_heuristik_gate(args: argparse.Namespace) -> int:
 def _cmd_cv_messbasis(args: argparse.Namespace) -> int:
     # Schwere Importe strikt lokal (Muster _cmd_cv_auswahl_gate): die
     # Messbasis zieht torch, transformers und trackers.
+    import math
     from pathlib import Path
 
     from squadvector_core.vision import VisionConfigError, load_vision_config
 
     from .vision.messbasis import run_messbasis
 
-    if args.minuten <= 0:
+    # isfinite mitgeprueft: nan und inf passieren jeden Groessenvergleich und
+    # brechen erst spaeter in der Frame-Rechnung mit ValueError bzw.
+    # OverflowError, also mit Traceback statt mit deutschem Grund.
+    if not math.isfinite(args.minuten) or args.minuten <= 0:
         print(
-            f"--minuten muss groesser 0 sein, angegeben war {args.minuten:g}. "
-            "Ein Segment ohne Dauer misst einen Frame und der Bericht waere "
-            "wertlos.",
+            f"--minuten muss eine endliche Zahl groesser 0 sein, angegeben war "
+            f"{args.minuten:g}. Ein Segment ohne Dauer misst einen Frame und "
+            "der Bericht waere wertlos.",
             file=sys.stderr,
         )
         return 2

@@ -7,12 +7,15 @@ ausschliesslich nach ``--ausgabe``.
 Gemessen werden drei Groessen, an denen die Folgeentscheidungen von Epic 8
 haengen und die bis hierher nie gemessen wurden:
 
-1. **Fragmentlaengen** je Ground-Truth-Spieler-Track: wie lange eine
-   Identitaet in Frames, in Sekunden und in gelaufenen Metern haelt, bevor
-   die Vorhersage-ID wechselt.
+1. **Fragmentlaengen** je Ground-Truth-Spieler-Track: der Lauf
+   zusammenhaengender Frames, in denen derselben Ground-Truth-Person
+   dieselbe Vorhersage-ID zugeordnet ist, in Frames, Sekunden und Metern.
+   Ein Lauf bricht an einem ID-Wechsel UND an jedem Frame ohne Treffer, die
+   Kennzahl mischt damit Identitaets-Wechsel und Detektions-Ausfall. Sie ist
+   die Untergrenze der Identitaets-Haltezeit, nicht die Haltezeit selbst.
 2. **Reprojektionsfehler nach Entfernung**: der ungeklemmte Abstand zwischen
    projiziertem Bildpunkt und Landmarke, aufgeschluesselt nach der
-   Entfernung der Landmarke vom gemessenen Kamera-Standpunkt.
+   Entfernung der Landmarke vom Bezugspunkt am unteren Bildmittelpunkt.
 3. **Team-Zuordnung**: unsere ``a``/``b``-Labels gegen das Team-Attribut der
    GSR-Annotation, getrennt nach GSR-Rolle.
 
@@ -32,6 +35,7 @@ erst im Aufruf importiert (AD-6), nie beim Modul-Import.
 
 from __future__ import annotations
 
+import ast
 import json
 import math
 import statistics
@@ -49,11 +53,38 @@ DAUER_KLASSEN_S = (0.5, 1.0, 2.0, 5.0, 10.0, 30.0)
 # Zahl der Entfernungs-Klassen des Reprojektions-Befunds (Dezile).
 ENTFERNUNGS_KLASSEN = 10
 
+# Rollen, die als Feld-Akteur in Befund 1 und 3 zaehlen. Alles andere
+# (Schiedsrichter, unbekannte oder fehlende Rolle) wird getrennt gefuehrt
+# statt still als Spieler mitgezaehlt.
+GSR_AKTEUR_ROLLEN = ("player", "goalkeeper")
+
 TEAM_UNGEMESSEN = (
     "Die GSR-Annotationen des Segments tragen kein Team-Attribut. Die "
     "Trefferquote der Team-Zuordnung ist damit ungemessen und bleibt null. "
     "Sie wird ausdruecklich NICHT als 0 berichtet: 0 hiesse gemessen und "
     "immer falsch."
+)
+
+TEAM_OHNE_ZUORDNUNG = (
+    "Keine einzige Ground-Truth-Instanz liess sich einer Vorhersage-Box "
+    "zuordnen. Die Ursache liegt in der Detektion oder im Fusspunkt-Radius, "
+    "nicht im GSR-Material. Die Trefferquote ist ungemessen und bleibt null."
+)
+
+TEAM_OHNE_EIGENE_LABELS = (
+    "Keine zugeordnete Instanz traegt ein eigenes Team-Label: die Torso-Farbe "
+    "lag durchgehend zu weit vom naechsten Cluster. Es gibt damit nichts "
+    "gegen die GSR-Teams zu halten, die Trefferquote ist ungemessen und "
+    "bleibt null."
+)
+
+TEAM_ZU_WENIG_TEAMS = (
+    "Auf mindestens einer Seite traegt das Segment weniger als zwei "
+    "verschiedene Team-Werte, oder es gibt weniger GSR-Teams als eigene "
+    "Labels: dann existiert entweder keine Permutation unserer Labels auf die "
+    "GSR-Teams, oder alle Instanzen fallen ohnehin in dasselbe Team. Eine "
+    "Quote gegen ein einzelnes Team misst keine Team-Trennung, sie zaehlt nur "
+    "Instanzen. Sie ist ungemessen und bleibt null, nie 0 und nie 1."
 )
 
 
@@ -71,8 +102,6 @@ def _attribute(roh) -> dict:
     in einem String (dieselbe Eigenart wie bei ``lines``, siehe
     ``auswahl_gate._pitch_polygon``). Beide Formen kommen vor.
     """
-    import ast
-
     if isinstance(roh, dict):
         return roh
     if isinstance(roh, str):
@@ -114,9 +143,15 @@ def _gsr_akteure(
             if box is None:
                 continue
             attribute = _attribute(ann.get("attributes"))
-            rolle = str(attribute.get("role") or "").strip().lower() or None
+            # Eine fehlende Rolle wird "unbekannt", nicht None: sonst taucht
+            # sie in der Rollen-Aufschluesselung als Schluessel "None" auf und
+            # liest sich wie eine echte GSR-Rolle.
+            rolle = str(attribute.get("role") or "").strip().lower() or "unbekannt"
+            # Das Team-Attribut wird stringifiziert, nicht auf str geprueft:
+            # ein Export mit team 0/1 statt "left"/"right" kippte den ganzen
+            # Befund 3 sonst still auf "ungemessen".
             team = attribute.get("team")
-            team = str(team).strip().lower() if isinstance(team, str) and team.strip() else None
+            team = str(team).strip().lower() or None if team is not None else None
             nach_frame.setdefault(frame, []).append(
                 {
                     "track_id": str(kennung),
@@ -154,21 +189,29 @@ def laeufe(folge: list[tuple[int, object]]) -> list[dict]:
     heisst "in diesem Frame kein Treffer". Ein ``None`` bricht den Lauf, und
     eine Rueckkehr zur alten ID danach beginnt einen NEUEN Lauf: dazwischen
     ist unbekannt, was passiert ist, und das wird nicht ueberbrueckt.
+
+    Eine LUECKE in der Frame-Nummer bricht den Lauf genauso. Fehlt die
+    Ground-Truth-Instanz in einem Frame ganz (vom Pitch-Polygon verworfen,
+    Person ausserhalb des Feldes), steht dafuer kein ``None`` in der Folge,
+    sondern gar kein Eintrag. Ohne diesen Bruch ueberbrueckte der Lauf das
+    Loch still, und ``frames`` passte nicht mehr zur Frame-Spanne. Damit
+    gilt: ``frames == frame_bis - frame_von + 1``.
     """
     gefunden: list[dict] = []
     vorher = None
+    letzter_frame = None
     for frame, kennung in folge:
         if kennung is None:
-            vorher = None
+            vorher, letzter_frame = None, None
             continue
-        if gefunden and vorher == kennung:
+        if gefunden and vorher == kennung and letzter_frame == frame - 1:
             gefunden[-1]["frame_bis"] = frame
             gefunden[-1]["frames"] += 1
         else:
             gefunden.append(
                 {"track_id": kennung, "frame_von": frame, "frame_bis": frame, "frames": 1}
             )
-        vorher = kennung
+        vorher, letzter_frame = kennung, frame
     return gefunden
 
 
@@ -231,28 +274,44 @@ def team_trefferquote(instanzen: list[dict]) -> dict:
     naechsten Cluster lag) zaehlt NIE als Fehler. Sie steht getrennt als
     Anteil daneben (AR-11).
 
-    Traegt keine Instanz ein GSR-Team, ist die Quote ``null`` mit
-    ``status: "ungemessen"`` und deutschem Grund, nie 0.
+    Ist die Quote nicht messbar, steht sie als ``null`` mit
+    ``status: "ungemessen"`` und deutschem Grund da, nie als 0. Der Grund
+    nennt die tatsaechliche Ursache: fehlendes Team-Attribut, ausgefallene
+    Zuordnung, zu wenige Teams auf einer Seite oder fehlende eigene Labels. Ein
+    pauschaler Grund beschuldigte sonst das GSR-Material fuer einen
+    Detektions-Ausfall.
     """
     bewertbar = [i for i in instanzen if i["gsr_team"] is not None]
-    if not bewertbar:
-        return {
-            "status": "ungemessen",
-            "grund": TEAM_UNGEMESSEN,
-            "trefferquote": None,
-            "zuordnung": None,
-            "instanzen_gesamt": len(instanzen),
-            "instanzen_mit_gsr_team": 0,
-            "instanzen_mit_beiden_teams": 0,
-            "ohne_unser_team_anteil": None,
-            "je_rolle": {},
-        }
     mit_beiden = [i for i in bewertbar if i["unser_team"] is not None]
     unsere = sorted({i["unser_team"] for i in mit_beiden})
     gsr = sorted({i["gsr_team"] for i in bewertbar})
-    kandidaten = [
-        dict(zip(unsere, folge)) for folge in permutations(gsr, len(unsere))
-    ] or [{}]
+
+    def ungemessen(grund: str) -> dict:
+        return {
+            "status": "ungemessen",
+            "grund": grund,
+            "trefferquote": None,
+            "zuordnung": None,
+            "instanzen_gesamt": len(instanzen),
+            "instanzen_mit_gsr_team": len(bewertbar),
+            "instanzen_mit_beiden_teams": len(mit_beiden),
+            "ohne_unser_team_anteil": None,
+            "je_rolle": {},
+        }
+
+    if not instanzen:
+        return ungemessen(TEAM_OHNE_ZUORDNUNG)
+    if not bewertbar:
+        return ungemessen(TEAM_UNGEMESSEN)
+    if not mit_beiden:
+        return ungemessen(TEAM_OHNE_EIGENE_LABELS)
+    # Zwei Teams je Seite sind das Minimum, unter dem die Quote nichts mehr
+    # aussagt: bei genau einem GSR-Team UND einem eigenen Label traefe die
+    # einzige Permutation jede Instanz, und 1.0 stuende als "gemessen" da,
+    # obwohl nichts getrennt wurde.
+    if len(unsere) < 2 or len(gsr) < 2 or len(gsr) < len(unsere):
+        return ungemessen(TEAM_ZU_WENIG_TEAMS)
+    kandidaten = [dict(zip(unsere, folge)) for folge in permutations(gsr, len(unsere))]
 
     def treffer(zuordnung: dict) -> int:
         return sum(1 for i in mit_beiden if zuordnung.get(i["unser_team"]) == i["gsr_team"])
@@ -292,7 +351,9 @@ def _zahl(wert, stellen: int = 3) -> str:
 def _kopf_zeilen(kopf: dict) -> list[str]:
     """Der gemeinsame Kopf jedes Artefakts (AR-22)."""
     return [
-        f"Erzeugt: {kopf['lauf_utc']} · `squadvector-pipeline cv-messbasis`",
+        f"Lauf gestartet: {kopf['lauf_utc']}, dieser Befund fertig: "
+        f"{kopf.get('fertig_utc') or 'unbekannt'} · "
+        "`squadvector-pipeline cv-messbasis`",
         "",
         "## Messbasis",
         "",
@@ -329,6 +390,7 @@ def _markdown_fragmente(bericht: dict) -> str:
         "## Ergebnis",
         "",
         f"- Ground-Truth-Spieler-Tracks: {werte['gt_tracks']}",
+        f"- Verarbeitete Frames: {werte['verarbeitete_frames']}",
         f"- Fragmente (maximale Laeufe derselben Vorhersage-ID): {werte['fragmente']}",
         f"- Frames mit Treffer: {werte['getroffene_frames']} von "
         f"{werte['gt_frame_instanzen']} GT-Frame-Instanzen",
@@ -358,6 +420,26 @@ def _markdown_fragmente(bericht: dict) -> str:
         "Feldkoordinaten-Haelfte des Befunds: wie weit eine Identitaet traegt, "
         "bevor sie wechselt.",
         "",
+        "> Was ein Fragment bricht: ein Wechsel der Vorhersage-ID, ein Frame "
+        "ohne Treffer UND eine Luecke in der Frame-Nummer. Die Zahl mischt "
+        "damit Identitaets-Wechsel und Detektions-Ausfall und ist die "
+        "UNTERGRENZE der Identitaets-Haltezeit, nicht die Haltezeit selbst. "
+        "Wer die beiden Ursachen trennen will, braucht den Grund je Grenze, "
+        "und den misst dieser Befund nicht.",
+        "",
+        f"> Ueber die Fragmentgrenze hinweg wird nichts summiert, und ein "
+        f"Schritt oberhalb von {werte['strecke_gate']['max_geschwindigkeit_m_s']} m/s "
+        f"faellt aus der Strecke heraus, statt als gelaufener Meter zu zaehlen "
+        f"(AR-11). Verworfen wurden "
+        f"{werte['strecke_gate']['verworfene_schritte']} Schritte in "
+        f"{werte['strecke_gate']['betroffene_fragmente']} Fragmenten.",
+        "",
+        "> Gemessen wird auf ROHEN Positionen und nur gegen den "
+        "Geschwindigkeits-Deckel. Die Glaettung und das Beschleunigungs-Gate, "
+        "die `track_kennzahlen` zusaetzlich faehrt, laufen hier nicht: diese "
+        "Strecke ist die Fragment-Laenge im Feld, nicht die Distanz-Kennzahl "
+        "des Voll-Laufs, und die beiden Zahlen sind nicht dieselben.",
+        "",
     ]
     return "\n".join(zeilen) + "\n"
 
@@ -372,11 +454,13 @@ def _markdown_reprojektion(bericht: dict) -> str:
         "",
         "## Ergebnis",
         "",
-        f"- Korrespondenzen: {werte['korrespondenzen']}",
-        f"- Kamera-Standpunkt im Pitch-Frame (Projektion des unteren "
+        f"- Korrespondenzen: {werte['korrespondenzen']} "
+        f"(Guard-Untergrenzen: {werte['min_korrespondenzen']} global, "
+        f"{werte['min_korrespondenzen_je_segment']} je Segment)",
+        f"- Bezugspunkt der Entfernung im Pitch-Frame (Projektion des unteren "
         f"Bildmittelpunkts {werte['kamera_bildpunkt_px']}, ungeklemmt): "
-        f"x = {_zahl(werte['kamera_pitch_m'][0], 2)} m, "
-        f"y = {_zahl(werte['kamera_pitch_m'][1], 2)} m",
+        f"x = {_zahl(werte['kamera_pitch_m'][0] if werte['kamera_pitch_m'] else None, 2)} m, "
+        f"y = {_zahl(werte['kamera_pitch_m'][1] if werte['kamera_pitch_m'] else None, 2)} m",
         f"- Mittlerer Fehler ueber alle Korrespondenzen: "
         f"{_zahl(werte['fehler_mittel_m'])} m, Median {_zahl(werte['fehler_median_m'])} m",
         "",
@@ -389,13 +473,30 @@ def _markdown_reprojektion(bericht: dict) -> str:
             f"{klasse['anzahl']} | {_zahl(klasse['fehler_median_m'])} | "
             f"{_zahl(klasse['fehler_mittel_m'])} |"
         )
+    if werte["bezugspunkt_grund"]:
+        # Ohne Bezugspunkt bleibt die Tabelle leer. Der Grund gehoert dorthin,
+        # wo ein Mensch liest, nicht nur ins JSON.
+        zeilen += ["", f"> {werte['bezugspunkt_grund']}"]
     zeilen += [
         "",
         "> Gemessen wird UNGEKLEMMT. Das Klemmen von ``projiziere`` zoege "
-        "einen groben Fehlfit auf den Feldrand und schoente die Guete. Der "
-        "Kamera-Standpunkt ist gemessen, nicht angenommen: er ist die "
-        "Pitch-Projektion des unteren Bildmittelpunkts aus derselben "
-        "Kalibrierung.",
+        "einen groben Fehlfit auf den Feldrand und schoente die Guete.",
+        "",
+        "> Der Bezugspunkt ist NICHT die Kamera-Position. Eine Homographie "
+        "der Bodenebene kann das Kamerazentrum gar nicht liefern. Berichtet "
+        "wird der Feldpunkt unter dem unteren Bildmittelpunkt, also der "
+        "naechste sichtbare Feldpunkt in Blickrichtung, aus derselben "
+        "Kalibrierung gemessen. Die Entfernungen sind Abstaende zu diesem "
+        "Punkt, kein Kamera-Abstand.",
+        "",
+        "> Der Fehler ist ein IN-SAMPLE-Residuum: gemessen wird auf genau den "
+        "Korrespondenzen, die die Homographie gefittet haben. Er beschreibt "
+        "die Passung des Fits, nicht die Genauigkeit auf ungesehenen Punkten, "
+        "und ist damit die optimistische Seite.",
+        "",
+        f"> Die Klassen sind Dezile ueber {werte['korrespondenzen']} "
+        f"Korrespondenzen, also wenige Werte je Klasse. Die Tabelle zeigt die "
+        f"Streuung, sie belegt bei diesem n keinen Entfernungs-Trend.",
         "",
     ]
     return "\n".join(zeilen) + "\n"
@@ -440,14 +541,30 @@ def _markdown_team(bericht: dict) -> str:
         "die gewaehlte steht oben. Eine Detektion ohne unser Team zaehlt nie "
         "als Fehler, ihr Anteil steht getrennt daneben (AR-11).",
         "",
+        "> Weil die bessere Permutation nachtraeglich gewaehlt wird, liegt der "
+        "Boden dieser Quote bei zwei Teams auf 0,5, nicht auf 0. Eine Quote "
+        "nahe 0,5 heisst: keine Team-Trennung. Der Abstand zu 0,5 ist die "
+        "Aussage, nicht der Absolutwert.",
+        "",
+        f"> Gewertet wird nur, was Detektion und Fusspunkt-Zuordnung getroffen "
+        f"haben: {werte['instanzen_gesamt']} von "
+        f"{bericht['segment']['gt_instanzen_im_feld']} Ground-Truth-Instanzen "
+        f"im Feld. Wie der In-Sample-Hinweis in Befund 2 ist das die "
+        f"optimistische Seite, eine Person, die der Detektor gar nicht findet, "
+        f"kann auch kein falsches Team bekommen.",
+        "",
     ]
     return "\n".join(zeilen) + "\n"
 
 
 def _schreibe(stamm: Path, schluessel: str, bericht: dict, markdown: str) -> tuple[Path, Path]:
+    # Endung anhaengen statt ``with_suffix``: das ersetzte alles hinter dem
+    # letzten Punkt, und ein Ausgabe-Stamm wie ``messbasis_10.0min`` liesse
+    # alle drei Befunde in dieselbe Datei ``messbasis_10.md`` laufen, zwei
+    # davon still ueberschrieben.
     ziel = stamm.with_name(f"{stamm.name}-{schluessel}")
-    md_pfad = ziel.with_suffix(".md")
-    json_pfad = ziel.with_suffix(".json")
+    md_pfad = ziel.parent / f"{ziel.name}.md"
+    json_pfad = ziel.parent / f"{ziel.name}.json"
     md_pfad.parent.mkdir(parents=True, exist_ok=True)
     json_pfad.write_text(
         json.dumps(bericht, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -471,6 +588,14 @@ def _parameterstand(config: VisionConfig) -> dict:
         "auswahl_gate": {
             "gewaehlt": gate.gewaehlt,
             "fusspunkt_radius_px": gate.fusspunkt_radius_px,
+        },
+        # Auch die Klassengrenzen des Berichts gehoeren zum Parameterstand:
+        # ohne sie liessen sich Histogramm und Entfernungs-Tabelle aus dem
+        # Artefakt allein nicht reproduzieren (AR-22).
+        "bericht": {
+            "dauer_klassen_s": list(DAUER_KLASSEN_S),
+            "entfernungs_klassen": ENTFERNUNGS_KLASSEN,
+            "gsr_akteur_rollen": list(GSR_AKTEUR_ROLLEN),
         },
     }
 
@@ -496,6 +621,7 @@ def run_messbasis(
     import random
 
     import cv2
+    import ijson
     import numpy as np
     import polars as pl
     import supervision as sv
@@ -529,6 +655,11 @@ def run_messbasis(
     seed = config.tracking.seed
     random.seed(seed)
     np.random.seed(seed)
+    # cv2 gehoert dazu: RANSAC in fitte_homographie, fitte_segmente und
+    # schaetze_drift zieht aus dem globalen cv2-RNG. Ohne diesen Seed waeren
+    # Befund 2 und die Fragment-Strecken nicht reproduzierbar (NFR-4, wie in
+    # tracking.py und heuristik_gate.py).
+    cv2.setRNGSeed(seed)
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
@@ -566,6 +697,14 @@ def run_messbasis(
                 "sich weder das Segment abgrenzen noch eine Fragment-Dauer in "
                 "Sekunden bilden."
             )
+        if config.tracking.frame_schritt != 1:
+            raise MessbasisFehler(
+                "Befund 1 zaehlt Laeufe benachbarter Frames und braucht dafuer "
+                f"vision.tracking.frame_schritt = 1, konfiguriert ist "
+                f"{config.tracking.frame_schritt}. Bei jedem zweiten Frame ohne "
+                "Vorhersage braeche jeder Lauf nach einem Frame, und die "
+                "Fragmentlaengen waeren durchgehend 1 statt gemessen."
+            )
         frames = int(round(minuten * 60.0 * fps))
         if gesamt > 0:
             frames = min(frames, gesamt)
@@ -590,6 +729,36 @@ def run_messbasis(
             for nummer, eintraege in gt_frames.items()
         }
         gt_feld = sum(len(v) for v in gt_frames.values())
+        if gt_feld == 0:
+            raise MessbasisFehler(
+                f"Von {gt_roh} Ground-Truth-Instanzen liegt keine einzige "
+                "innerhalb des aus der GSR-Annotation gelesenen Feld-Polygons. "
+                "Entweder passt das Polygon nicht zum Material oder die "
+                "Auflaesungs-Angleichung verschiebt die Boxen. Befund 1 und 3 "
+                "waeren leer, und eine leere Messung ist keine Messung."
+            )
+        gt_ohne_akteur_rolle = sum(
+            1
+            for eintraege in gt_frames.values()
+            for eintrag in eintraege
+            if eintrag["klasse"] == KLASSE_SPIELER
+            and eintrag["rolle"] not in GSR_AKTEUR_ROLLEN
+        )
+        gt_akteure = sum(
+            1
+            for eintraege in gt_frames.values()
+            for eintrag in eintraege
+            if eintrag["klasse"] == KLASSE_SPIELER
+            and eintrag["rolle"] in GSR_AKTEUR_ROLLEN
+        )
+        if gt_akteure == 0:
+            raise MessbasisFehler(
+                f"Keine der {gt_feld} Ground-Truth-Instanzen im Feld traegt "
+                f"eine Akteur-Rolle ({', '.join(GSR_AKTEUR_ROLLEN)}). Das "
+                "Material benennt seine Rollen offenbar anders. Befund 1 haette "
+                "0 Fragmente und Befund 3 keine Zuordnung, und eine leere "
+                "Messung ist keine Messung."
+            )
 
         kopf = {
             "lauf_utc": utc_now_iso(),
@@ -606,6 +775,7 @@ def run_messbasis(
                 "skalierung": {"x": sx, "y": sy},
                 "gt_instanzen_roh": gt_roh,
                 "gt_instanzen_im_feld": gt_feld,
+                "gt_instanzen_ohne_akteur_rolle": gt_ohne_akteur_rolle,
             },
             "hardware": _hardware(torch),
             "parameter": _parameterstand(config),
@@ -622,26 +792,54 @@ def run_messbasis(
         fehler = np.hypot(ist[:, 0] - soll[:, 0], ist[:, 1] - soll[:, 1])
         kamera_px = (video_breite / 2.0, float(video_hoehe))
         kamera = _projiziere([kamera_px], kalibrierung, np, klemmen=False)[0]
-        entfernung = np.hypot(soll[:, 0] - kamera[0], soll[:, 1] - kamera[1])
-        endlich = np.isfinite(fehler) & np.isfinite(entfernung)
-        paare = [
-            (float(e), float(f))
-            for e, f in zip(entfernung[endlich], fehler[endlich])
-        ]
+        # Steht der Bildpunkt nahe dem Fluchtpunkt, liefert die Homographie
+        # bewusst NaN (kalibrierung._anwenden). Dann gibt es keinen
+        # Bezugspunkt und damit keine Entfernungen: das wird berichtet, nicht
+        # als NaN-Literal ins JSON geschrieben, das kein strikter Parser liest.
+        kamera_endlich = bool(np.isfinite(kamera).all())
+        if kamera_endlich:
+            entfernung = np.hypot(soll[:, 0] - kamera[0], soll[:, 1] - kamera[1])
+            endlich = np.isfinite(fehler) & np.isfinite(entfernung)
+            paare = [
+                (float(e), float(f))
+                for e, f in zip(entfernung[endlich], fehler[endlich])
+            ]
+        else:
+            paare = []
+        # Der Reprojektionsfehler haengt NICHT am Bezugspunkt, nur seine
+        # Einteilung nach Entfernung tut das. Faellt der Bezugspunkt aus, ist
+        # die Klassen-Tabelle leer, Mittelwert und Median bleiben gemessen.
+        endliche_fehler = [float(f) for f in fehler if np.isfinite(f)]
         bericht_zwei = {
             **kopf,
             "befund": "reprojektion-nach-entfernung",
             "laufzeit_s": time.monotonic() - beginn,
+            "fertig_utc": utc_now_iso(),
             "reprojektion": {
                 "korrespondenzen": len(korrespondenzen),
+                "min_korrespondenzen": config.kalibrierung.min_korrespondenzen,
+                "min_korrespondenzen_je_segment": (
+                    config.kalibrierung.min_korrespondenzen_je_segment
+                ),
                 "linien_bilanz": linien_bilanz,
                 "kamera_bildpunkt_px": list(kamera_px),
-                "kamera_pitch_m": [float(kamera[0]), float(kamera[1])],
+                "kamera_pitch_m": (
+                    [float(kamera[0]), float(kamera[1])] if kamera_endlich else None
+                ),
+                "bezugspunkt_grund": (
+                    None
+                    if kamera_endlich
+                    else (
+                        "Der untere Bildmittelpunkt projiziert nicht auf die "
+                        "Feldebene (Fluchtpunkt-Naehe). Ohne Bezugspunkt gibt es "
+                        "keine Entfernungen, die Klassen-Tabelle bleibt leer."
+                    )
+                ),
                 "fehler_mittel_m": (
-                    float(statistics.fmean([f for _, f in paare])) if paare else None
+                    float(statistics.fmean(endliche_fehler)) if endliche_fehler else None
                 ),
                 "fehler_median_m": (
-                    float(statistics.median([f for _, f in paare])) if paare else None
+                    float(statistics.median(endliche_fehler)) if endliche_fehler else None
                 ),
                 "klassen": entfernungs_klassen(paare),
                 "paare_entfernung_fehler_m": paare,
@@ -691,7 +889,15 @@ def run_messbasis(
         verlauf: dict[str, list[tuple[int, object]]] = {}
         team_instanzen: list[dict] = []
         for nummer in sorted(set(gt_frames) | set(vorhersage)):
-            wahr = [g for g in gt_frames.get(nummer, ()) if g["klasse"] == KLASSE_SPIELER]
+            # Nur echte Feld-Akteure. Ein Schiedsrichter oder eine Instanz
+            # ohne Rolle liefe sonst als GT-Spieler-Track in Befund 1 und als
+            # Spieler-Instanz in Befund 3 mit, obwohl unser Detektor ihn nie
+            # als Spieler zaehlen soll.
+            wahr = [
+                g
+                for g in gt_frames.get(nummer, ())
+                if g["klasse"] == KLASSE_SPIELER and g["rolle"] in GSR_AKTEUR_ROLLEN
+            ]
             geschaetzt = [
                 p for p in vorhersage.get(nummer, ()) if p["klasse"] == KLASSE_SPIELER
             ]
@@ -712,13 +918,19 @@ def run_messbasis(
                     }
                 )
 
+        max_tempo = config.aggregation.max_geschwindigkeit_m_s
         alle_laeufe: list[dict] = []
         for gt_track, folge in verlauf.items():
             for lauf in laeufe(folge):
                 lauf["gt_track_id"] = gt_track
                 lauf["sekunden"] = lauf["frames"] / fps
-                lauf["strecke_m"] = _fragment_strecke(
-                    punkte, lauf["track_id"], lauf["frame_von"], lauf["frame_bis"]
+                lauf["strecke_m"], lauf["verworfene_schritte"] = _fragment_strecke(
+                    punkte,
+                    lauf["track_id"],
+                    lauf["frame_von"],
+                    lauf["frame_bis"],
+                    fps=fps,
+                    max_tempo_m_s=max_tempo,
                 )
                 alle_laeufe.append(lauf)
         frames_werte = [float(lauf["frames"]) for lauf in alle_laeufe]
@@ -728,8 +940,19 @@ def run_messbasis(
             **kopf,
             "befund": "fragmentlaengen",
             "laufzeit_s": time.monotonic() - beginn,
+            "fertig_utc": utc_now_iso(),
             "fragmentlaengen": {
                 "gt_tracks": len(verlauf),
+                "verarbeitete_frames": len(verarbeitet),
+                "strecke_gate": {
+                    "max_geschwindigkeit_m_s": max_tempo,
+                    "verworfene_schritte": sum(
+                        lauf["verworfene_schritte"] for lauf in alle_laeufe
+                    ),
+                    "betroffene_fragmente": sum(
+                        1 for lauf in alle_laeufe if lauf["verworfene_schritte"]
+                    ),
+                },
                 "gt_frame_instanzen": sum(len(f) for f in verlauf.values()),
                 "getroffene_frames": sum(
                     1 for f in verlauf.values() for _, k in f if k is not None
@@ -748,6 +971,7 @@ def run_messbasis(
                         "frames": lauf["frames"],
                         "sekunden": lauf["sekunden"],
                         "strecke_m": lauf["strecke_m"],
+                        "verworfene_schritte": lauf["verworfene_schritte"],
                     }
                     for lauf in alle_laeufe
                 ],
@@ -758,11 +982,18 @@ def run_messbasis(
         )
         print(f"Befund 1 geschrieben: {md_eins} und {json_eins}", flush=True)
 
+        # Eigene Uhr: mit dem Tracking-``beginn`` stuende hier die Laufzeit des
+        # Detektions-Durchlaufs, also rund eine Stunde fuer eine Auswertung,
+        # die Sekunden dauert. Die geteilte Tracking-Zeit steht daneben.
+        beginn_drei = time.monotonic()
+        team_zuordnung = team_trefferquote(team_instanzen)
         bericht_drei = {
             **kopf,
             "befund": "team-zuordnung",
-            "laufzeit_s": time.monotonic() - beginn,
-            "team_zuordnung": team_trefferquote(team_instanzen),
+            "laufzeit_s": time.monotonic() - beginn_drei,
+            "laufzeit_tracking_s": beginn_drei - beginn,
+            "fertig_utc": utc_now_iso(),
+            "team_zuordnung": team_zuordnung,
         }
         md_drei, json_drei = _schreibe(
             stamm, "team-zuordnung", bericht_drei, _markdown_team(bericht_drei)
@@ -771,25 +1002,63 @@ def run_messbasis(
     except fehlerarten as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    except ijson.JSONError as exc:
+        # Ein abgeschnittenes oder syntaktisch defektes GSR-JSON ist ein
+        # Materialfehler mit Grund, kein Traceback (Muster heuristik_gate,
+        # das json.JSONDecodeError seiner BAS-Datei faengt).
+        print(
+            f"Die GSR-Datei {gsr.name} laesst sich nicht bis zum Ende lesen: "
+            f"{exc}",
+            file=sys.stderr,
+        )
+        return 2
     except (OSError, cv2.error) as exc:
         print(f"Messbasis fehlgeschlagen: {exc}", file=sys.stderr)
         return 2
     return 0
 
 
-def _fragment_strecke(punkte: dict, track_id, frame_von: int, frame_bis: int) -> float:
+def _fragment_strecke(
+    punkte: dict,
+    track_id,
+    frame_von: int,
+    frame_bis: int,
+    *,
+    fps: float,
+    max_tempo_m_s: float,
+) -> tuple[float, int]:
     """Im Pitch-Frame zurueckgelegte Strecke eines Fragments, in Metern.
 
-    Gerechnet wird ueber die tatsaechlich vorhandenen Positionen des
-    Vorhersage-Tracks im Fragment-Fenster. Fehlt ein Frame (NaN-Projektion,
-    in ``positionen`` verworfen), wird er uebersprungen und nicht ersetzt.
+    Gezaehlt werden ausschliesslich Schritte zwischen zwei BENACHBARTEN
+    Frames. Fehlt ein Frame (NaN-Projektion, in ``positionen`` verworfen),
+    bricht die Kette: die Luftlinie ueber das Loch entsteht gar nicht erst.
+    Genau diese Luftlinie ist der Fehler, den Story 8.6 aus
+    ``track_kennzahlen`` entfernt, und ein Mess-Werkzeug darf ihn nicht in
+    der eigenen Zahl tragen.
+
+    Ein Schritt oberhalb von ``max_tempo_m_s`` faellt heraus und wird
+    gezaehlt, nicht ersetzt (AR-11). Innerhalb eines Fragments liegt dann ein
+    Sprung des Trackers auf eine andere Person, und ein Sprung ist keine
+    gelaufene Strecke.
+
+    Rueckgabe: ``(strecke_m, verworfene_schritte)``.
     """
-    folge = [
-        punkte[(track_id, nummer)]
-        for nummer in range(frame_von, frame_bis + 1)
-        if (track_id, nummer) in punkte
-    ]
-    return float(sum(math.dist(a, b) for a, b in zip(folge, folge[1:])))
+    strecke = 0.0
+    verworfen = 0
+    vorher = None
+    for nummer in range(frame_von, frame_bis + 1):
+        punkt = punkte.get((track_id, nummer))
+        if punkt is None:
+            vorher = None
+            continue
+        if vorher is not None:
+            schritt = math.dist(vorher, punkt)
+            if schritt * fps > max_tempo_m_s:
+                verworfen += 1
+            else:
+                strecke += schritt
+        vorher = punkt
+    return float(strecke), verworfen
 
 
 def _spanne(werte: list[float]) -> dict:

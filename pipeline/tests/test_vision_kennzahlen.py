@@ -202,6 +202,10 @@ def test_glaettung_wirkt_nicht_ueber_die_fragmentgrenze():
         beide["verworfene_schritte"]
         == allein["verworfene_schritte"] + ausreisser["verworfene_schritte"]
     )
+    assert beide["sprints"] == allein["sprints"] + ausreisser["sprints"]
+    assert beide["geschwindigkeit_spitze_m_s"] == max(
+        allein["geschwindigkeit_spitze_m_s"], ausreisser["geschwindigkeit_spitze_m_s"]
+    )
 
 
 def test_sprint_episode_laeuft_nicht_ueber_die_fragmentgrenze():
@@ -259,6 +263,45 @@ def test_fragmente_trennen_an_jeder_frame_luecke():
     assert kz._fragmente([0, 1, 2, 40, 41], 1) == [(0, 3), (3, 5)]
     assert kz._fragmente([0, 2, 4], 2) == [(0, 3)]
     assert kz._fragmente([], 1) == []
+
+
+def test_zweimal_gerechnet_ergibt_bit_identische_kennzahlen():
+    """NFR-4: gleiche Positionen und gleicher Parameterstand, gleiches Ergebnis.
+
+    Die Eingabe fasst absichtlich alle Pfade an, die Story 8.6 eingezogen hat:
+    zwei Fragmente ueber eine Luecke, ein verworfener Schritt und eine
+    Sprint-Episode. Ein spaeterer Umbau, der Zufall oder eine
+    Iterationsreihenfolge einschleppt, bricht hier.
+    """
+    positionen = _positionen(
+        _bahn(1, [10.0, 11.0, 12.0, 40.0, 41.0], dt=0.5)
+        + _bahn(1, [60.0, 63.0, 66.0, 69.0], dt=0.5, start=40)
+        + _bahn(2, [20.0 + i for i in range(9)], dt=0.5, team="b")
+    )
+    config = _config(glaettung_fenster_frames=1)
+    erst = kz.track_kennzahlen(positionen, config, 14, np, pl)
+    nochmal = kz.track_kennzahlen(positionen, config, 14, np, pl)
+    assert erst.equals(nochmal)
+    zeile = erst.row(0, named=True)
+    assert zeile["verworfene_schritte"] == 1
+    assert zeile["sprints"] == 1
+
+
+def test_produktionsstand_fenster_neun_rechnet_eine_gerade_bahn_unveraendert():
+    """Der Parameterstand aus configs/domain.yaml, nicht der der Fixture.
+
+    Die Fixture in test_vision_preflight.py haelt das Fenster bei 5 (Grund
+    steht dort), damit lief kein einziger Test mehr unter den 9 aus
+    ``configs/domain.yaml``. Eine gerade Bahn mit konstantem Tempo muss die
+    Glaettung unveraendert lassen: sie liegt exakt auf dem Polynom, das
+    Savitzky-Golay fittet.
+    """
+    config = _config(glaettung_fenster_frames=9, glaettung_ordnung=2)
+    positionen = _positionen(_bahn(1, [10.0 + i for i in range(20)]))
+    zeile = kz.track_kennzahlen(positionen, config, 20, np, pl).row(0, named=True)
+    assert zeile["distanz_m"] == pytest.approx(19.0)
+    assert zeile["geschwindigkeit_spitze_m_s"] == pytest.approx(2.0)
+    assert zeile["verworfene_schritte"] == 0
 
 
 def test_track_mit_einer_position_hat_null_geschwindigkeiten():

@@ -211,9 +211,14 @@ def test_cv_messbasis_ist_geparst_und_verdrahtet(monkeypatch):
     assert gesehen["ausgabe"] == "/tmp/messbasis"
 
 
-@pytest.mark.parametrize("minuten", ["0", "-1"])
+@pytest.mark.parametrize("minuten", ["0", "-1", "nan", "inf"])
 def test_cv_messbasis_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
-    """--minuten <= 0 endet mit Exit 2, statt einen Bericht ueber 0,0 min zu schreiben."""
+    """--minuten ohne endliche positive Dauer endet mit Exit 2.
+
+    nan und inf passieren jeden Groessenvergleich und brechen erst in der
+    Frame-Rechnung mit ValueError bzw. OverflowError, also mit Traceback
+    statt mit deutschem Grund.
+    """
     code = main(
         [
             "cv-messbasis",
@@ -228,7 +233,7 @@ def test_cv_messbasis_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
         ]
     )
     assert code == 2
-    assert "--minuten muss groesser 0 sein" in capsys.readouterr().err
+    assert "--minuten muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
 
 
 # --- Backfill (Story 10.1) ------------------------------------------------

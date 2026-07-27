@@ -47,8 +47,11 @@ generated: 2026-07-11
 # b bestanden, gewaehlt b. Drei Deferred-Eintraege. Gates core 157, pipeline 573, api 223.
 # Story 8.2 auf review, Epic 8 entblockt fuer 8.3. Beleg:
 # planning-artifacts/sprint-change-proposal-2026-07-22.md
-last_updated: 2026-07-26  # Correct Course: 8.2/8.3 auf done, fuenf neue Stories 8.6 bis 8.10;
-                          # Story 8.6 kontextualisiert (spec-8-6-...md), auf ready-for-dev
+last_updated: 2026-07-27  # Story 8.6 done (zwei Review-Durchgaenge, drei Messbasis-Artefakte).
+                          # Stories 8.7 bis 8.10 kontextualisiert (spec-8-7 bis spec-8-10),
+                          # alle auf ready-for-dev fuer einen Lauf ueber das ganze Rest-Epic.
+                          # Zuordnung der offenen Correct-Course-Edits: FR-42 und FR-43 im PRD
+                          # traegt 8.7, AR-15 und AR-21 in epics.md traegt 8.8.
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
@@ -132,10 +135,15 @@ development_status:
   8-4-cv-ergebnisansicht-mit-kennzahlen-heatmaps-und-2d-feld-replay: done
   8-5-qualitaets-kennzeichnung-und-manuelle-team-korrektur-mit-re-aggregation: done
   8-6-messbasis-und-physikalischer-plausibilitaets-filter: done
-  8-7-ehrliche-auslieferung-mit-verweigerung-statt-scheinpraezision: backlog
-  8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: backlog
-  8-9-metrische-assoziation-mit-kardinalitaets-grenze: backlog
-  8-10-ball-sonde-auf-den-bestehenden-kacheln: backlog
+  8-7-ehrliche-auslieferung-mit-verweigerung-statt-scheinpraezision: ready-for-dev
+  8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: ready-for-dev
+  # 8.9 laeuft nur bei bestandenem Gate aus 8.8. Der Orchestrator dispatcht sie blind,
+  # der Schutz sitzt als erster Execution-Punkt in spec-8-9-...md: er liest
+  # implementation-artifacts/nachtrainings-gate-cv-detektor.json und haelt mit
+  # status blocked an, wenn urteil nicht "bestanden" ist oder ein Wert seinen Boden
+  # reisst. Bei verfehltem Gate wird 8.9 gestrichen, nicht verschoben.
+  8-9-metrische-assoziation-mit-kardinalitaets-grenze: ready-for-dev
+  8-10-ball-sonde-auf-den-bestehenden-kacheln: ready-for-dev
   epic-8-retrospective: optional
   epic-9: backlog
   9-1-forecast-mvp-quickstart-und-review-paket: backlog

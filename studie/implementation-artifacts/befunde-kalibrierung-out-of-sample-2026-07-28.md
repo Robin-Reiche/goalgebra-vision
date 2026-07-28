@@ -97,6 +97,24 @@ Betroffen sind außerdem Laufdistanz, Sprintzahl, Ballbesitzdauer, Mannschaftsl�
 
 ---
 
+## 6b. Ursachensuche: was gefunden ist und was nicht
+
+**Gefunden: die dreistreifige Homographie ist in Wahrheit eine globale.** `fitte_segmente` nimmt die eigene Streifen-Matrix nur, wenn der Streifen mindestens `min_korrespondenzen_je_segment: 6` Belege hat und der Streifen-Fit auf ihnen nicht schlechter ist als die globale Matrix. Gemessen auf dem Referenzvideo:
+
+| Streifen | Bild-x | Korrespondenzen | benutzte Quelle |
+|---|---|---|---|
+| 0 | −174 bis 1227 | 10 | **global** |
+| 1 | 1227 bis 2628 | **2** | **global** |
+| 2 | 2628 bis 4029 | 10 | segment |
+
+Zwei von drei Streifen fallen auf die globale Matrix zurück, darunter der mittlere, in dem der größte Teil des Spiels stattfindet. Der mittlere Streifen hat 2 Belege gegen eine Untergrenze von 6, er kann gar nicht eigenständig fitten. Die Komponente, die laut Befund vom 2026-07-26 "den Stitch-Fehler des Panoramas auffängt", fängt ihn auf zwei Dritteln des Bildes nicht auf.
+
+**Und eine globale Homographie kann dieses Bild nicht abbilden.** Selbst auf 5.940 guten GSR-Paaren gefittet erreicht ein einzelner globaler Fit nur 2,39 m Median bei p90 18,7 m, und RANSAC hält nur 2.022 von 5.940 Punkten für Inlier. Das gestitchte Panorama ist keine Ebene-zu-Ebene-Perspektive. Genau deshalb hilft jeder weitere Streifen weiter, von 3 auf 6 fällt p90 von 2,16 m auf 1,09 m.
+
+**Nicht gefunden: der Fehler in der Korrespondenz-Gewinnung.** Eine naheliegende Hypothese wurde geprüft und ist widerlegt. `sammle_linienpunkte` liefert 7.072 Schnittpunkte, davon liegen 801 außerhalb des Bildes, und die 22 tragenden Korrespondenzen spannen Bild-y −78 bis 1821 bei einer Bildhöhe von 1906. Der Verdacht war, dass extrapolierte Schnittpunkte außerhalb des Bildes den Fit verziehen. Filtert man sie vor dem Fit weg, wird das Ergebnis nicht besser, sondern minimal schlechter (15,23 m statt 13,47 m out-of-sample). Die Ursache liegt also nicht dort.
+
+Wer hier weitersucht, hat es ab jetzt leichter: jeder Kandidat lässt sich in Sekunden gegen 11.880 GSR-Punkte bewerten, statt gegen sein eigenes Residuum.
+
 ## 7. Grenzen dieses Befunds
 
 - `bbox_pitch` ist selbst eine Rechnung der Datensatz-Autoren und keine Vermessung. Als Referenz taugt es, weil es unabhängig von unserer Pipeline entsteht, die Feldmaße reproduziert und die Torhüter an die Torlinien legt. Ein Restfehler der Referenz ist nicht ausgeschlossen und ginge in die 0,594 m ein.

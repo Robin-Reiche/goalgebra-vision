@@ -262,6 +262,24 @@ class NachtrainingConfig:
 
 
 @dataclass(frozen=True)
+class BallSondeConfig:
+    """Parameter der Ball-Sonde (Story 8.10), alle sieben Schwellen.
+
+    Kein Feld darf ``None`` sein: hier steht kein Messergebnis, sondern der
+    Parameterstand eines Laufs. Ein fehlender Wert waere eine Sonde, die auf
+    einer geratenen Schwelle misst.
+    """
+
+    abtast_fps: float
+    hintergrund_historie_frames: int
+    hintergrund_varianz_schwelle: float
+    min_flaeche_px: int
+    max_flaeche_px: int
+    max_seitenverhaeltnis: float
+    treffer_radius_px: int
+
+
+@dataclass(frozen=True)
 class VisionConfig:
     """vision-Sektion aus configs/domain.yaml (AR-13, genau eine Quelle)."""
 
@@ -281,6 +299,7 @@ class VisionConfig:
     aggregation: AggregationConfig
     heuristik_guete: HeuristikGueteConfig
     nachtraining: NachtrainingConfig
+    ball_sonde: BallSondeConfig
 
     @property
     def max_groesse_bytes(self) -> int:
@@ -623,6 +642,35 @@ def _load_nachtraining(vision: dict) -> NachtrainingConfig:
     )
 
 
+def _load_ball_sonde(vision: dict) -> BallSondeConfig:
+    parent = "vision.ball_sonde"
+    sonde = _section(vision, "ball_sonde", parent)
+    # Ein Verhaeltnis von 1 oder weniger verwirft per Konstruktion jeden Blob:
+    # die laengere Seite ist nie kuerzer als die kuerzere.
+    seitenverhaeltnis = _zahl(sonde, "max_seitenverhaeltnis", parent, minimum=1.0)
+    flaeche_min = _ganzzahl(sonde, "min_flaeche_px", parent, minimum=1)
+    flaeche_max = _ganzzahl(sonde, "max_flaeche_px", parent, minimum=1)
+    if flaeche_max <= flaeche_min:
+        raise VisionConfigError(
+            f"configs/domain.yaml: {parent}.max_flaeche_px ({flaeche_max}) muss "
+            f"ueber min_flaeche_px ({flaeche_min}) liegen. Vertauscht oder gleich "
+            "bleibt hoechstens eine einzige Flaeche uebrig, und die Sonde findet "
+            "per Konstruktion so gut wie nichts, ohne dass es irgendwo gemeldet "
+            "wuerde."
+        )
+    return BallSondeConfig(
+        abtast_fps=_zahl(sonde, "abtast_fps", parent),
+        hintergrund_historie_frames=_ganzzahl(
+            sonde, "hintergrund_historie_frames", parent, minimum=1
+        ),
+        hintergrund_varianz_schwelle=_zahl(sonde, "hintergrund_varianz_schwelle", parent),
+        min_flaeche_px=flaeche_min,
+        max_flaeche_px=flaeche_max,
+        max_seitenverhaeltnis=seitenverhaeltnis,
+        treffer_radius_px=_ganzzahl(sonde, "treffer_radius_px", parent, minimum=1),
+    )
+
+
 def load_vision_config() -> VisionConfig:
     """Laedt die vision-Sektion; jeder fehlende Wert ist ein harter Fehler.
 
@@ -688,6 +736,7 @@ def load_vision_config() -> VisionConfig:
         aggregation=_load_aggregation(vision),
         heuristik_guete=_load_heuristik_guete(vision),
         nachtraining=_load_nachtraining(vision),
+        ball_sonde=_load_ball_sonde(vision),
     )
 
 

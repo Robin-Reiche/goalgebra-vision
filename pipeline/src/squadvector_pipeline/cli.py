@@ -18,7 +18,9 @@ Referenz-Segment messen und den versionierten Entscheid schreiben),
 Team-Trefferquote gegen dasselbe Segment messen), ``cv-nachtraining``
 (Pseudo-Labels aus eigenem Material erzeugen und den Detektor lokal
 nachtrainieren), ``cv-nachtraining-gate`` (das nachtrainierte Gewicht gegen
-dieselbe Ground Truth messen und den Entscheid schreiben) und
+dieselbe Ground Truth messen und den Entscheid schreiben),
+``cv-ball-sonde`` (bewegungsbasierte Ball-Kandidaten auf den bestehenden
+Kacheln messen und den Befund schreiben) und
 ``jobs-cleanup`` (alte Job-Verzeichnisse raeumen).
 Meldungen deutsch, Code englisch.
 """
@@ -361,6 +363,36 @@ def build_parser() -> argparse.ArgumentParser:
         "--ausgabe",
         required=True,
         help="Stamm des Entscheid-Artefakts; daraus entstehen <stamm>.md und <stamm>.json",
+    )
+
+    ball_sonde = sub.add_parser(
+        "cv-ball-sonde",
+        help=(
+            "Ball-Sonde (Story 8.10): bewegungsbasierte Ball-Kandidaten auf den "
+            "bestehenden Kacheln gegen das annotierte Referenz-Segment messen "
+            "und den Befund schreiben (kein Job, kein Server, kein Gate)"
+        ),
+    )
+    ball_sonde.add_argument(
+        "--video",
+        required=True,
+        help="Video-Auszug des Referenzvideos (scripts/referenzvideo.py excerpt)",
+    )
+    ball_sonde.add_argument(
+        "--gsr",
+        required=True,
+        help="GSR-Ground-Truth desselben Auszugs (Boxen und Rolle)",
+    )
+    ball_sonde.add_argument(
+        "--minuten",
+        type=float,
+        default=10.0,
+        help="Laenge des abgetasteten Segments in Minuten (Default 10)",
+    )
+    ball_sonde.add_argument(
+        "--ausgabe",
+        required=True,
+        help="Stamm des Befund-Artefakts; daraus entstehen <stamm>.md und <stamm>.json",
     )
 
     cleanup = sub.add_parser(
@@ -1090,6 +1122,43 @@ def _cmd_cv_nachtraining_gate(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_ball_sonde(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_messbasis): die Sonde zieht
+    # cv2, numpy und ijson. Kein _resolve_data_dir: sie liest keine Gewichte
+    # und schreibt nie unter data/, ein data_dir waere ein ungenutzter
+    # Parameter, der genau dazu einlaedt.
+    import math
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.ball_sonde import run_ball_sonde
+
+    # isfinite mitgeprueft: nan und inf passieren jeden Groessenvergleich und
+    # brechen erst spaeter in der Frame-Rechnung mit ValueError bzw.
+    # OverflowError, also mit Traceback statt mit deutschem Grund.
+    if not math.isfinite(args.minuten) or args.minuten <= 0:
+        print(
+            f"--minuten muss eine endliche Zahl groesser 0 sein, angegeben war "
+            f"{args.minuten:g}. Ein Segment ohne Dauer misst einen Frame und "
+            "der Befund waere wertlos.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_ball_sonde(
+        vision_config,
+        video=Path(args.video),
+        gsr=Path(args.gsr),
+        minuten=args.minuten,
+        ausgabe=Path(args.ausgabe),
+    )
+
+
 def _cmd_cv_modelle_holen(args: argparse.Namespace) -> int:
     # Schwere Importe strikt lokal: huggingface_hub zieht requests und
     # transformers-Nachbarn, das kostet jeden anderen CLI-Aufruf Zeit.
@@ -1224,6 +1293,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_cv_nachtraining(args)
     if args.command == "cv-nachtraining-gate":
         return _cmd_cv_nachtraining_gate(args)
+    if args.command == "cv-ball-sonde":
+        return _cmd_cv_ball_sonde(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

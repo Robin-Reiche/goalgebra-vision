@@ -236,6 +236,61 @@ def test_cv_messbasis_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
     assert "--minuten muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
 
 
+def test_cv_ball_sonde_ist_geparst_und_verdrahtet(monkeypatch):
+    """Story 8.10: das Subkommando erreicht seinen Handler mit allen Argumenten.
+
+    Ein Subparser ohne Dispatch-Zeile faellt still auf die Hilfe zurueck und
+    gibt Exit 0, ohne je gemessen zu haben.
+    """
+    from squadvector_pipeline import cli
+
+    gesehen = {}
+
+    def fake(args):
+        gesehen.update(vars(args))
+        return 0
+
+    monkeypatch.setattr(cli, "_cmd_cv_ball_sonde", fake)
+    code = main(
+        [
+            "cv-ball-sonde",
+            "--video",
+            "/tmp/segment.mp4",
+            "--gsr",
+            "/tmp/segment_gsr.json",
+            "--minuten",
+            "2.5",
+            "--ausgabe",
+            "/tmp/ball-sonde",
+        ]
+    )
+    assert code == 0
+    assert gesehen["video"] == "/tmp/segment.mp4"
+    assert gesehen["gsr"] == "/tmp/segment_gsr.json"
+    assert gesehen["minuten"] == 2.5
+    assert gesehen["ausgabe"] == "/tmp/ball-sonde"
+
+
+@pytest.mark.parametrize("minuten", ["0", "-1", "nan", "inf"])
+def test_cv_ball_sonde_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
+    """--minuten ohne endliche positive Dauer endet mit Exit 2 und deutschem Grund."""
+    code = main(
+        [
+            "cv-ball-sonde",
+            "--video",
+            "/tmp/segment.mp4",
+            "--gsr",
+            "/tmp/segment_gsr.json",
+            "--minuten",
+            minuten,
+            "--ausgabe",
+            "/tmp/ball-sonde",
+        ]
+    )
+    assert code == 2
+    assert "--minuten muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
+
+
 def test_cv_nachtraining_ist_geparst_und_verdrahtet(monkeypatch):
     """Story 8.8: --video ist wiederholbar und erreicht den Handler als Liste."""
     from squadvector_pipeline import cli

@@ -102,6 +102,14 @@ vision:
     validierungs_anteil: 0.2
     gate_precision_min: 0.85
     gate_recall_min: 0.80
+  ball_sonde:
+    abtast_fps: 5.0
+    hintergrund_historie_frames: 250
+    hintergrund_varianz_schwelle: 16.0
+    min_flaeche_px: 4
+    max_flaeche_px: 300
+    max_seitenverhaeltnis: 4.0
+    treffer_radius_px: 24
   upload:
     formate: [mp4, mov]
     max_groesse_gb: 8
@@ -402,6 +410,15 @@ _NACHTRAINING_SCHLUESSEL = (
     "gate_precision_min",
     "gate_recall_min",
 )
+_BALL_SONDE_SCHLUESSEL = (
+    "abtast_fps",
+    "hintergrund_historie_frames",
+    "hintergrund_varianz_schwelle",
+    "min_flaeche_px",
+    "max_flaeche_px",
+    "max_seitenverhaeltnis",
+    "treffer_radius_px",
+)
 _QUALITAET_SCHLUESSEL = (
     "reprojektionsfehler_max_meter",
     "track_abdeckung_min",
@@ -438,7 +455,8 @@ def test_load_vision_config_reads_kalibrierung_aggregation_und_guete(tmp_path, m
     + [("aggregation", k) for k in _AGGREGATION_SCHLUESSEL]
     + [("heuristik_guete", k) for k in _HEURISTIK_GUETE_SCHLUESSEL]
     + [("qualitaet", k) for k in _QUALITAET_SCHLUESSEL]
-    + [("nachtraining", k) for k in _NACHTRAINING_SCHLUESSEL],
+    + [("nachtraining", k) for k in _NACHTRAINING_SCHLUESSEL]
+    + [("ball_sonde", k) for k in _BALL_SONDE_SCHLUESSEL],
 )
 def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sektion, schluessel):
     """Jeder fehlende Schluessel ist ein harter Fehler, der Sektion und Schluessel nennt."""
@@ -621,3 +639,47 @@ def test_repo_domain_yaml_carries_vision_qualitaet():
     qualitaet = data["vision"]["qualitaet"]
     assert set(qualitaet) == set(_QUALITAET_SCHLUESSEL)
     assert qualitaet["erwartete_personen"] == 22
+
+
+def test_load_vision_config_reads_ball_sonde(tmp_path, monkeypatch):
+    """Story 8.10: die sieben Schwellen der Sonde haengen als Dataclass am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    sonde = vision.load_vision_config().ball_sonde
+    assert sonde.abtast_fps == 5.0
+    assert sonde.hintergrund_historie_frames == 250
+    assert sonde.hintergrund_varianz_schwelle == 16.0
+    assert sonde.min_flaeche_px == 4
+    assert sonde.max_flaeche_px == 300
+    assert sonde.max_seitenverhaeltnis == 4.0
+    assert sonde.treffer_radius_px == 24
+
+
+def test_load_vision_config_rejects_max_flaeche_unter_min_flaeche(tmp_path, monkeypatch):
+    """Vertauschte Flaechen-Grenzen bauen eine Sonde, die per Konstruktion nichts findet."""
+    _geaendertes_domain(
+        tmp_path, monkeypatch, lambda v: v["ball_sonde"].update(max_flaeche_px=4)
+    )
+    with pytest.raises(vision.VisionConfigError, match="max_flaeche_px"):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_rejects_seitenverhaeltnis_unter_eins(tmp_path, monkeypatch):
+    """Ein Verhaeltnis <= 1 verwirft jeden Blob: die laengere Seite ist nie kuerzer."""
+    _geaendertes_domain(
+        tmp_path, monkeypatch, lambda v: v["ball_sonde"].update(max_seitenverhaeltnis=1.0)
+    )
+    with pytest.raises(vision.VisionConfigError, match="max_seitenverhaeltnis"):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_ball_sonde():
+    """Die versionierte configs/domain.yaml traegt die Sonden-Schwellen (Spec 8.10)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    sonde = data["vision"]["ball_sonde"]
+    assert set(sonde) == set(_BALL_SONDE_SCHLUESSEL)
+    # Die Abtastrate ist der einzige belegte Wert der sieben und traegt zugleich
+    # den Laufzeitschutz der Sonde (AC-1).
+    assert sonde["abtast_fps"] == 5.0

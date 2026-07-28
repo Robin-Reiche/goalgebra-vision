@@ -837,3 +837,47 @@ vision:
     # des Auswahl-Gates (0.60 und 0.55), die nach AR-21 eingefroren sind.
     gate_precision_min: 0.85
     gate_recall_min: 0.80
+  ball_sonde:
+    # Ball-Sonde (Story 8.10): ein klassisches Hintergrundmodell je Kachel auf
+    # denselben acht Kacheln, die der Detektionspfad ohnehin schneidet. Eine
+    # Sonde, kein Feature: sie laeuft nie im Job-Pfad und liefert genau ein
+    # Befund-Artefakt. Jeder der sieben Werte traegt seinen Beleg (AR-13).
+    #
+    # BELEGT: befunde-cv-genauigkeit-2026-07-26.md Abschnitt 4.1, "Laufzeit
+    # ohne Ballabtastung 12 bis 19 Stunden zusaetzlich, mit 5-fps-Abtastung
+    # tragbar". Die reduzierte Bildrate ist der Laufzeitschutz der Sonde.
+    abtast_fps: 5.0
+    # HERGELEITET, erste Annahme, nicht gemessen: MOG2-``history`` in
+    # ABGETASTETEN Frames, bei 5 fps rund 50 s. Lang genug, dass ein kurz
+    # stehender Spieler nicht Hintergrund wird, kurz genug fuer Lichtaenderungen
+    # ueber eine Halbzeit. Wird mit dem ersten Sonden-Lauf gegen die berichtete
+    # Kandidaten-Rate nachgezogen.
+    hintergrund_historie_frames: 250
+    # BIBLIOTHEKS-DEFAULT: ``varThreshold`` von
+    # cv2.createBackgroundSubtractorMOG2 (cv2 4.13.0), unveraendert uebernommen
+    # und bewusst nicht getunt. Steht trotzdem hier, weil es die
+    # Empfindlichkeits-Schraube des Verfahrens ist (AR-13).
+    hintergrund_varianz_schwelle: 16.0
+    # HERGELEITET, erste Annahme, nicht an diesem Material gemessen: der Ball
+    # ist nativ 6 bis 12 px Kantenlaenge, also rund 28 bis 113 px² Flaeche.
+    # Darunter ist ein Fleck Sensorrauschen. Wird mit dem ersten Sonden-Lauf
+    # nachgezogen.
+    min_flaeche_px: 4
+    # HERGELEITET, erste Annahme, nicht gemessen: ein Spieler-Blob liegt bei
+    # rund 3400 px² (reale GT-Boxen 44x78 px), die Reserve zwischen 113 und 300
+    # traegt die Belichtungs-Verschmierung eines schnellen Balls. Wird mit dem
+    # ersten Sonden-Lauf nachgezogen.
+    max_flaeche_px: 300
+    # HERGELEITET, erste Annahme: laengere durch kuerzere Seite. Bewusst nicht
+    # 2.0, weil die Bewegungs-Signatur eines schnellen Balls ein Strich ist und
+    # rund 8x21 px bereits 2,6 ergibt. Wird mit dem ersten Sonden-Lauf
+    # nachgezogen.
+    max_seitenverhaeltnis: 4.0
+    # HERGELEITET: Matching-Radius der Guete-Auswertung, bei rund 30 px je
+    # Meter etwa 0,8 m. Getrennt von auswahl_gate.fusspunkt_radius_px (48),
+    # weil der an der medianen Spieler-Boxhoehe verankert ist und kein
+    # Ball-Radius. Derselbe Wert ist bewusst AUCH die Kantenlaenge des
+    # Ortsfestigkeits-Rasters und wandert mit: "am selben Ort" ist damit genau
+    # einmal definiert. Wer den Matching-Radius nachzieht, verschiebt die
+    # Ortsfestigkeits-Kennzahl mit, und das ist gewollt.
+    treffer_radius_px: 24

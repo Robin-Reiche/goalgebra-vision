@@ -162,6 +162,18 @@ def vision_config(**overrides) -> vision.VisionConfig:
             gate_precision_min=0.85,
             gate_recall_min=0.80,
         ),
+        # Story 8.10 haengt die Sonden-Schwellen an; gelesen werden sie nur von
+        # ball_sonde.py, ohne sie liesse sich die Dataclass aber nicht bauen.
+        # Werte wie in configs/domain.yaml.
+        ball_sonde=vision.BallSondeConfig(
+            abtast_fps=5.0,
+            hintergrund_historie_frames=250,
+            hintergrund_varianz_schwelle=16.0,
+            min_flaeche_px=4,
+            max_flaeche_px=300,
+            max_seitenverhaeltnis=4.0,
+            treffer_radius_px=24,
+        ),
     )
     werte.update(overrides)
     return vision.VisionConfig(**werte)

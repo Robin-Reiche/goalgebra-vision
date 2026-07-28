@@ -533,6 +533,13 @@ def _hardware(torch) -> dict:
         len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
     )
     gpu = None
+    # ``torch=None`` ist zulaessig (Story 8.10): die Ball-Sonde rechnet
+    # ausschliesslich auf der CPU. Der torch-Import kostet gemessen 39,9 s, und
+    # ``_resolve_geraet`` meldete "cuda", sobald eine Karte da ist — also ein
+    # Geraet, an dem nie gerechnet wurde. Ein falsches Feld im Artefakt ist
+    # schlimmer als ein fehlendes.
+    if torch is None:
+        return {"cpu": modell, "kerne": kerne, "gpu": None, "geraet": "cpu"}
     if torch.cuda.is_available():
         gpu = torch.cuda.get_device_name(0)
     return {"cpu": modell, "kerne": kerne, "gpu": gpu, "geraet": _resolve_geraet(torch)}

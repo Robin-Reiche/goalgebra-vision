@@ -147,7 +147,7 @@ development_status:
   # spec-8-9-metrische-assoziation-mit-kardinalitaets-grenze.md bleibt als Beleg
   # liegen, sie traegt den gemessenen Blockierungs-Grund im Auto Run Result.
   # Bedingung fuer eine Wiedervorlage steht in deferred-work.md.
-  8-10-ball-sonde-auf-den-bestehenden-kacheln: ready-for-dev
+  8-10-ball-sonde-auf-den-bestehenden-kacheln: done
   epic-8-retrospective: optional
   epic-9: backlog
   9-1-forecast-mvp-quickstart-und-review-paket: backlog

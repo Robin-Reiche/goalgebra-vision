@@ -1,0 +1,8550 @@
+{
+ "beschreibung": "Ball-Ground-Truth aus dem Join von BAS-Ereignis und GSR-Spielerbox. Zum Kontaktzeitpunkt liegt der Ball am Fusspunkt des handelnden Spielers.",
+ "quelle": {
+  "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+  "bas": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_bas_excerpt.json",
+  "frame_offset": 30000,
+  "fps": 25.0
+ },
+ "verfahren": "BAS liefert Zeitstempel und handelnden Spieler, GSR liefert dessen Box im selben Frame. Der Zeitstempel wird auf die Framerate gerundet, gesucht wird im Korridor plus minus ein Frame, genommen wird der mittlere Treffer. player_id dient ausschliesslich dem Join und steht in keinem Feld dieser Datei (AR-5).",
+ "unsicherheit": {
+  "art": "Der Ball liegt am Fuss, nicht im Fusspunkt. Die Groessenordnung der Abweichung ist die halbe Spielerbreite plus Ballradius.",
+  "spielerbox_breite_px_median": 27.0,
+  "spielerbox_hoehe_px_median": 32.0,
+  "empfohlener_matching_radius_px": 50,
+  "begruendung_radius": "Rund 36 px je Meter auf diesem Material, 50 px sind also rund 1,4 m. Der Sonden-Radius treffer_radius_px 24 ist fuer diese Ground Truth zu eng, weil ihre eigene Unsicherheit in derselben Groessenordnung liegt."
+ },
+ "bilanz": {
+  "bas_ereignisse_mit_spielerbezug": 371,
+  "aufgeloest": 370,
+  "labels": {
+   "PASS": 150,
+   "DRIVE": 138,
+   "HIGH PASS": 24,
+   "OUT": 15,
+   "CROSS": 12,
+   "SHOT": 9,
+   "BALL PLAYER BLOCK": 7,
+   "PLAYER SUCCESSFUL TACKLE": 6,
+   "THROW IN": 4,
+   "FREE KICK": 3,
+   "HEADER": 1,
+   "GOAL": 1
+  },
+  "team_bas_gleich_team_gsr": 369,
+  "frame_erster": 24,
+  "frame_letzter": 26952
+ },
+ "punkte": [
+  {
+   "frame_absolut": 30024,
+   "frame_clip": 24,
+   "ms": 960,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1474.0,
+    653.0
+   ],
+   "ball_pitch_gsr_m": [
+    -19.95,
+    -6.799999999999999
+   ],
+   "spieler_box": [
+    1460.0,
+    621.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 30055,
+   "frame_clip": 55,
+   "ms": 2200,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1249.0,
+    741.0
+   ],
+   "ball_pitch_gsr_m": [
+    -24.15,
+    9.520000000000001
+   ],
+   "spieler_box": [
+    1235.0,
+    709.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 30127,
+   "frame_clip": 127,
+   "ms": 5080,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1055.5,
+    889.0
+   ],
+   "ball_pitch_gsr_m": [
+    -22.05,
+    25.16
+   ],
+   "spieler_box": [
+    1041.0,
+    856.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 30185,
+   "frame_clip": 185,
+   "ms": 7400,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    779.0,
+    871.0
+   ],
+   "ball_pitch_gsr_m": [
+    -39.9,
+    25.16
+   ],
+   "spieler_box": [
+    764.0,
+    838.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 30278,
+   "frame_clip": 278,
+   "ms": 11120,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    990.5,
+    792.0
+   ],
+   "ball_pitch_gsr_m": [
+    -34.65,
+    15.639999999999999
+   ],
+   "spieler_box": [
+    976.0,
+    760.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 30333,
+   "frame_clip": 333,
+   "ms": 13320,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    936.5,
+    733.0
+   ],
+   "ball_pitch_gsr_m": [
+    -49.349999999999994,
+    3.400000000000003
+   ],
+   "spieler_box": [
+    922.0,
+    701.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 30694,
+   "frame_clip": 694,
+   "ms": 27760,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1129.5,
+    702.0
+   ],
+   "ball_pitch_gsr_m": [
+    -36.75,
+    0.0
+   ],
+   "spieler_box": [
+    1115.0,
+    670.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 30763,
+   "frame_clip": 763,
+   "ms": 30520,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2017.5,
+    585.0
+   ],
+   "ball_pitch_gsr_m": [
+    3.150000000000003,
+    -23.799999999999997
+   ],
+   "spieler_box": [
+    2004.0,
+    554.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 30895,
+   "frame_clip": 895,
+   "ms": 35800,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2232.5,
+    590.0
+   ],
+   "ball_pitch_gsr_m": [
+    14.700000000000001,
+    -22.439999999999998
+   ],
+   "spieler_box": [
+    2219.0,
+    559.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 30924,
+   "frame_clip": 924,
+   "ms": 36960,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2393.5,
+    628.0
+   ],
+   "ball_pitch_gsr_m": [
+    19.949999999999996,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    2380.0,
+    597.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 31001,
+   "frame_clip": 1001,
+   "ms": 40040,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2644.5,
+    653.0
+   ],
+   "ball_pitch_gsr_m": [
+    31.500000000000004,
+    -8.84
+   ],
+   "spieler_box": [
+    2631.0,
+    621.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 31030,
+   "frame_clip": 1030,
+   "ms": 41200,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2724.5,
+    658.0
+   ],
+   "ball_pitch_gsr_m": [
+    35.699999999999996,
+    -8.84
+   ],
+   "spieler_box": [
+    2711.0,
+    626.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 32144,
+   "frame_clip": 2144,
+   "ms": 85760,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2758.5,
+    616.0
+   ],
+   "ball_pitch_gsr_m": [
+    48.3,
+    -26.52
+   ],
+   "spieler_box": [
+    2745.0,
+    585.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 32209,
+   "frame_clip": 2209,
+   "ms": 88360,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3021.0,
+    727.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    3007.0,
+    695.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 32236,
+   "frame_clip": 2236,
+   "ms": 89440,
+   "label": "SHOT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3049.0,
+    735.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    3.400000000000003
+   ],
+   "spieler_box": [
+    3035.0,
+    703.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 32264,
+   "frame_clip": 2264,
+   "ms": 90560,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3004.0,
+    719.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2990.0,
+    687.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 32926,
+   "frame_clip": 2926,
+   "ms": 117040,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2757.5,
+    616.0
+   ],
+   "ball_pitch_gsr_m": [
+    48.3,
+    -26.52
+   ],
+   "spieler_box": [
+    2744.0,
+    585.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 32971,
+   "frame_clip": 2971,
+   "ms": 118840,
+   "label": "HEADER",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    3058.0,
+    728.0
+   ],
+   "ball_pitch_gsr_m": [
+    49.349999999999994,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    3044.0,
+    696.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 33010,
+   "frame_clip": 3010,
+   "ms": 120400,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2967.0,
+    695.0
+   ],
+   "ball_pitch_gsr_m": [
+    48.3,
+    -4.760000000000001
+   ],
+   "spieler_box": [
+    2953.0,
+    663.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 33035,
+   "frame_clip": 3035,
+   "ms": 121400,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2955.0,
+    691.0
+   ],
+   "ball_pitch_gsr_m": [
+    47.24999999999999,
+    -6.120000000000002
+   ],
+   "spieler_box": [
+    2941.0,
+    659.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 33633,
+   "frame_clip": 3633,
+   "ms": 145320,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2754.5,
+    618.0
+   ],
+   "ball_pitch_gsr_m": [
+    47.24999999999999,
+    -25.16
+   ],
+   "spieler_box": [
+    2741.0,
+    587.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 33672,
+   "frame_clip": 3672,
+   "ms": 146880,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2997.0,
+    712.0
+   ],
+   "ball_pitch_gsr_m": [
+    47.24999999999999,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2983.0,
+    680.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 33890,
+   "frame_clip": 3890,
+   "ms": 155600,
+   "label": "OUT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2203.5,
+    863.0
+   ],
+   "ball_pitch_gsr_m": [
+    10.499999999999998,
+    31.279999999999998
+   ],
+   "spieler_box": [
+    2190.0,
+    831.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34371,
+   "frame_clip": 4371,
+   "ms": 174840,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    3015.0,
+    723.0
+   ],
+   "ball_pitch_gsr_m": [
+    45.150000000000006,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    3001.0,
+    691.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34399,
+   "frame_clip": 4399,
+   "ms": 175960,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2918.0,
+    708.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    0.0
+   ],
+   "spieler_box": [
+    2904.0,
+    676.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34508,
+   "frame_clip": 4508,
+   "ms": 180320,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2819.0,
+    697.0
+   ],
+   "ball_pitch_gsr_m": [
+    35.699999999999996,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2805.0,
+    665.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34533,
+   "frame_clip": 4533,
+   "ms": 181320,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2532.5,
+    653.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -6.120000000000002
+   ],
+   "spieler_box": [
+    2519.0,
+    621.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34550,
+   "frame_clip": 4550,
+   "ms": 182000,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2538.5,
+    649.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    -6.799999999999999
+   ],
+   "spieler_box": [
+    2525.0,
+    618.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 34592,
+   "frame_clip": 4592,
+   "ms": 183680,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2068.5,
+    593.0
+   ],
+   "ball_pitch_gsr_m": [
+    6.300000000000006,
+    -19.720000000000002
+   ],
+   "spieler_box": [
+    2055.0,
+    562.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 34719,
+   "frame_clip": 4719,
+   "ms": 188757,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2134.5,
+    652.0
+   ],
+   "ball_pitch_gsr_m": [
+    6.300000000000006,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    2121.0,
+    620.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34756,
+   "frame_clip": 4756,
+   "ms": 190239,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1943.5,
+    798.0
+   ],
+   "ball_pitch_gsr_m": [
+    0.0,
+    17.0
+   ],
+   "spieler_box": [
+    1930.0,
+    766.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 34842,
+   "frame_clip": 4842,
+   "ms": 193679,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2349.5,
+    909.0
+   ],
+   "ball_pitch_gsr_m": [
+    7.349999999999995,
+    25.16
+   ],
+   "spieler_box": [
+    2336.0,
+    876.0,
+    27.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 34898,
+   "frame_clip": 4898,
+   "ms": 195920,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1300.0,
+    819.0
+   ],
+   "ball_pitch_gsr_m": [
+    -17.849999999999998,
+    19.040000000000003
+   ],
+   "spieler_box": [
+    1286.0,
+    787.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 35001,
+   "frame_clip": 5001,
+   "ms": 200040,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1838.5,
+    879.0
+   ],
+   "ball_pitch_gsr_m": [
+    -2.100000000000002,
+    23.799999999999997
+   ],
+   "spieler_box": [
+    1825.0,
+    846.0,
+    27.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 35182,
+   "frame_clip": 5182,
+   "ms": 207280,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3613.0,
+    994.0
+   ],
+   "ball_pitch_gsr_m": [
+    49.349999999999994,
+    33.32
+   ],
+   "spieler_box": [
+    3598.0,
+    961.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 35210,
+   "frame_clip": 5210,
+   "ms": 208400,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3601.0,
+    986.0
+   ],
+   "ball_pitch_gsr_m": [
+    49.349999999999994,
+    32.64
+   ],
+   "spieler_box": [
+    3586.0,
+    953.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 35218,
+   "frame_clip": 5218,
+   "ms": 208719,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3553.5,
+    984.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    31.959999999999997
+   ],
+   "spieler_box": [
+    3539.0,
+    951.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 35243,
+   "frame_clip": 5243,
+   "ms": 209719,
+   "label": "OUT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3599.0,
+    998.0
+   ],
+   "ball_pitch_gsr_m": [
+    47.24999999999999,
+    34.0
+   ],
+   "spieler_box": [
+    3584.0,
+    965.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 35381,
+   "frame_clip": 5381,
+   "ms": 215239,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    3097.0,
+    747.0
+   ],
+   "ball_pitch_gsr_m": [
+    48.3,
+    4.759999999999996
+   ],
+   "spieler_box": [
+    3083.0,
+    715.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 35425,
+   "frame_clip": 5425,
+   "ms": 217000,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2813.0,
+    669.0
+   ],
+   "ball_pitch_gsr_m": [
+    39.9,
+    -8.16
+   ],
+   "spieler_box": [
+    2799.0,
+    637.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 35449,
+   "frame_clip": 5449,
+   "ms": 217960,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2783.5,
+    662.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    -8.84
+   ],
+   "spieler_box": [
+    2770.0,
+    630.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 35489,
+   "frame_clip": 5489,
+   "ms": 219560,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2463.5,
+    598.0
+   ],
+   "ball_pitch_gsr_m": [
+    27.3,
+    -23.119999999999997
+   ],
+   "spieler_box": [
+    2450.0,
+    567.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35546,
+   "frame_clip": 5546,
+   "ms": 221840,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2452.5,
+    607.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    -19.040000000000003
+   ],
+   "spieler_box": [
+    2439.0,
+    576.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35578,
+   "frame_clip": 5578,
+   "ms": 223120,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2710.5,
+    639.0
+   ],
+   "ball_pitch_gsr_m": [
+    37.8,
+    -14.280000000000001
+   ],
+   "spieler_box": [
+    2697.0,
+    608.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35635,
+   "frame_clip": 5635,
+   "ms": 225400,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2644.5,
+    627.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    -17.0
+   ],
+   "spieler_box": [
+    2631.0,
+    596.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35670,
+   "frame_clip": 5670,
+   "ms": 226800,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2492.5,
+    617.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    -16.32
+   ],
+   "spieler_box": [
+    2479.0,
+    586.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35714,
+   "frame_clip": 5714,
+   "ms": 228560,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2500.5,
+    611.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -19.040000000000003
+   ],
+   "spieler_box": [
+    2487.0,
+    580.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35735,
+   "frame_clip": 5735,
+   "ms": 229400,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2368.5,
+    585.0
+   ],
+   "ball_pitch_gsr_m": [
+    23.099999999999998,
+    -26.52
+   ],
+   "spieler_box": [
+    2355.0,
+    554.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35753,
+   "frame_clip": 5753,
+   "ms": 230120,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2299.5,
+    598.0
+   ],
+   "ball_pitch_gsr_m": [
+    17.850000000000005,
+    -19.720000000000002
+   ],
+   "spieler_box": [
+    2286.0,
+    567.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35811,
+   "frame_clip": 5811,
+   "ms": 232426,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2453.5,
+    618.0
+   ],
+   "ball_pitch_gsr_m": [
+    23.099999999999998,
+    -15.639999999999999
+   ],
+   "spieler_box": [
+    2440.0,
+    587.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35870,
+   "frame_clip": 5870,
+   "ms": 234817,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1955.5,
+    643.0
+   ],
+   "ball_pitch_gsr_m": [
+    0.0,
+    -4.760000000000001
+   ],
+   "spieler_box": [
+    1942.0,
+    612.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 35891,
+   "frame_clip": 5891,
+   "ms": 235639,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1956.5,
+    656.0
+   ],
+   "ball_pitch_gsr_m": [
+    1.050000000000001,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    1943.0,
+    624.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 35965,
+   "frame_clip": 5965,
+   "ms": 238600,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1233.0,
+    854.0
+   ],
+   "ball_pitch_gsr_m": [
+    -17.849999999999998,
+    23.119999999999997
+   ],
+   "spieler_box": [
+    1219.0,
+    822.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36023,
+   "frame_clip": 6023,
+   "ms": 240920,
+   "label": "CROSS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    976.5,
+    837.0
+   ],
+   "ball_pitch_gsr_m": [
+    -30.450000000000003,
+    20.400000000000002
+   ],
+   "spieler_box": [
+    962.0,
+    805.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36066,
+   "frame_clip": 6066,
+   "ms": 242657,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1087.5,
+    709.0
+   ],
+   "ball_pitch_gsr_m": [
+    -38.85,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    1073.0,
+    677.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36098,
+   "frame_clip": 6098,
+   "ms": 243920,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1038.5,
+    718.0
+   ],
+   "ball_pitch_gsr_m": [
+    -42.0,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    1024.0,
+    686.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36119,
+   "frame_clip": 6119,
+   "ms": 244760,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1061.5,
+    703.0
+   ],
+   "ball_pitch_gsr_m": [
+    -43.050000000000004,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    1047.0,
+    671.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36213,
+   "frame_clip": 6213,
+   "ms": 248520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1231.0,
+    759.0
+   ],
+   "ball_pitch_gsr_m": [
+    -24.15,
+    12.240000000000004
+   ],
+   "spieler_box": [
+    1217.0,
+    727.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36247,
+   "frame_clip": 6247,
+   "ms": 249880,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    914.5,
+    823.0
+   ],
+   "ball_pitch_gsr_m": [
+    -35.699999999999996,
+    19.040000000000003
+   ],
+   "spieler_box": [
+    900.0,
+    791.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36307,
+   "frame_clip": 6307,
+   "ms": 252280,
+   "label": "PLAYER SUCCESSFUL TACKLE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1856.5,
+    733.0
+   ],
+   "ball_pitch_gsr_m": [
+    -3.150000000000003,
+    10.880000000000003
+   ],
+   "spieler_box": [
+    1843.0,
+    701.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36363,
+   "frame_clip": 6363,
+   "ms": 254510,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2018.5,
+    726.0
+   ],
+   "ball_pitch_gsr_m": [
+    2.100000000000002,
+    10.200000000000001
+   ],
+   "spieler_box": [
+    2005.0,
+    694.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36395,
+   "frame_clip": 6395,
+   "ms": 255796,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2186.5,
+    668.0
+   ],
+   "ball_pitch_gsr_m": [
+    8.399999999999995,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2173.0,
+    636.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36475,
+   "frame_clip": 6475,
+   "ms": 259000,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2163.5,
+    646.0
+   ],
+   "ball_pitch_gsr_m": [
+    8.399999999999995,
+    -4.08
+   ],
+   "spieler_box": [
+    2150.0,
+    615.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 36514,
+   "frame_clip": 6514,
+   "ms": 260573,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2417.5,
+    676.0
+   ],
+   "ball_pitch_gsr_m": [
+    16.800000000000004,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2404.0,
+    644.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36577,
+   "frame_clip": 6577,
+   "ms": 263078,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2433.5,
+    677.0
+   ],
+   "ball_pitch_gsr_m": [
+    16.800000000000004,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    2420.0,
+    645.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36610,
+   "frame_clip": 6610,
+   "ms": 264400,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2667.5,
+    798.0
+   ],
+   "ball_pitch_gsr_m": [
+    18.900000000000006,
+    16.32
+   ],
+   "spieler_box": [
+    2654.0,
+    766.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36635,
+   "frame_clip": 6635,
+   "ms": 265400,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2681.5,
+    804.0
+   ],
+   "ball_pitch_gsr_m": [
+    18.900000000000006,
+    17.0
+   ],
+   "spieler_box": [
+    2668.0,
+    772.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36686,
+   "frame_clip": 6686,
+   "ms": 267440,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2621.5,
+    662.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -4.760000000000001
+   ],
+   "spieler_box": [
+    2608.0,
+    630.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 36764,
+   "frame_clip": 6764,
+   "ms": 270560,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2500.5,
+    631.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    2487.0,
+    600.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 36829,
+   "frame_clip": 6829,
+   "ms": 273159,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1673.0,
+    599.0
+   ],
+   "ball_pitch_gsr_m": [
+    -13.65,
+    -21.08
+   ],
+   "spieler_box": [
+    1659.0,
+    568.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 36860,
+   "frame_clip": 6860,
+   "ms": 274400,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1643.0,
+    604.0
+   ],
+   "ball_pitch_gsr_m": [
+    -15.750000000000002,
+    -19.040000000000003
+   ],
+   "spieler_box": [
+    1629.0,
+    573.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 36903,
+   "frame_clip": 6903,
+   "ms": 276120,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1761.5,
+    629.0
+   ],
+   "ball_pitch_gsr_m": [
+    -7.3500000000000005,
+    -8.84
+   ],
+   "spieler_box": [
+    1748.0,
+    598.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 36938,
+   "frame_clip": 6938,
+   "ms": 277520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1757.5,
+    635.0
+   ],
+   "ball_pitch_gsr_m": [
+    -7.3500000000000005,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    1744.0,
+    604.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 36980,
+   "frame_clip": 6980,
+   "ms": 279199,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1970.5,
+    701.0
+   ],
+   "ball_pitch_gsr_m": [
+    1.050000000000001,
+    6.799999999999999
+   ],
+   "spieler_box": [
+    1957.0,
+    669.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 37119,
+   "frame_clip": 7119,
+   "ms": 284760,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2217.5,
+    646.0
+   ],
+   "ball_pitch_gsr_m": [
+    9.449999999999998,
+    -4.08
+   ],
+   "spieler_box": [
+    2204.0,
+    615.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 37183,
+   "frame_clip": 7183,
+   "ms": 287320,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3053.0,
+    966.0
+   ],
+   "ball_pitch_gsr_m": [
+    23.099999999999998,
+    28.560000000000002
+   ],
+   "spieler_box": [
+    3039.0,
+    933.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37206,
+   "frame_clip": 7206,
+   "ms": 288240,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3072.0,
+    960.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    28.560000000000002
+   ],
+   "spieler_box": [
+    3058.0,
+    927.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37272,
+   "frame_clip": 7272,
+   "ms": 290880,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3367.5,
+    920.0
+   ],
+   "ball_pitch_gsr_m": [
+    42.0,
+    26.52
+   ],
+   "spieler_box": [
+    3353.0,
+    887.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37290,
+   "frame_clip": 7290,
+   "ms": 291600,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3438.5,
+    947.0
+   ],
+   "ball_pitch_gsr_m": [
+    42.0,
+    28.560000000000002
+   ],
+   "spieler_box": [
+    3424.0,
+    914.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37301,
+   "frame_clip": 7301,
+   "ms": 292040,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3412.5,
+    954.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    29.240000000000002
+   ],
+   "spieler_box": [
+    3398.0,
+    921.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37367,
+   "frame_clip": 7367,
+   "ms": 294681,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3424.5,
+    1022.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    34.0
+   ],
+   "spieler_box": [
+    3410.0,
+    989.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37524,
+   "frame_clip": 7524,
+   "ms": 300960,
+   "label": "THROW IN",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3407.5,
+    1028.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    34.0
+   ],
+   "spieler_box": [
+    3393.0,
+    995.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37582,
+   "frame_clip": 7582,
+   "ms": 303280,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3013.0,
+    983.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    30.599999999999998
+   ],
+   "spieler_box": [
+    2999.0,
+    950.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37624,
+   "frame_clip": 7624,
+   "ms": 304960,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2706.5,
+    918.0
+   ],
+   "ball_pitch_gsr_m": [
+    14.700000000000001,
+    25.84
+   ],
+   "spieler_box": [
+    2693.0,
+    885.0,
+    27.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37666,
+   "frame_clip": 7666,
+   "ms": 306640,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1690.5,
+    858.0
+   ],
+   "ball_pitch_gsr_m": [
+    -5.249999999999999,
+    22.439999999999998
+   ],
+   "spieler_box": [
+    1677.0,
+    826.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 37696,
+   "frame_clip": 7696,
+   "ms": 307840,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1699.5,
+    839.0
+   ],
+   "ball_pitch_gsr_m": [
+    -5.249999999999999,
+    21.080000000000005
+   ],
+   "spieler_box": [
+    1686.0,
+    807.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 37756,
+   "frame_clip": 7756,
+   "ms": 310240,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1742.5,
+    624.0
+   ],
+   "ball_pitch_gsr_m": [
+    -8.400000000000002,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    1729.0,
+    593.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 37839,
+   "frame_clip": 7839,
+   "ms": 313560,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1784.5,
+    631.0
+   ],
+   "ball_pitch_gsr_m": [
+    -6.3,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    1771.0,
+    600.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 37878,
+   "frame_clip": 7878,
+   "ms": 315120,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1579.0,
+    723.0
+   ],
+   "ball_pitch_gsr_m": [
+    -11.549999999999999,
+    8.16
+   ],
+   "spieler_box": [
+    1565.0,
+    691.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 37898,
+   "frame_clip": 7898,
+   "ms": 315920,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1559.0,
+    730.0
+   ],
+   "ball_pitch_gsr_m": [
+    -11.549999999999999,
+    10.200000000000001
+   ],
+   "spieler_box": [
+    1545.0,
+    698.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 37933,
+   "frame_clip": 7933,
+   "ms": 317320,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1964.5,
+    914.0
+   ],
+   "ball_pitch_gsr_m": [
+    1.050000000000001,
+    25.84
+   ],
+   "spieler_box": [
+    1951.0,
+    881.0,
+    27.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 37985,
+   "frame_clip": 7985,
+   "ms": 319400,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2168.5,
+    837.0
+   ],
+   "ball_pitch_gsr_m": [
+    5.250000000000004,
+    21.080000000000005
+   ],
+   "spieler_box": [
+    2155.0,
+    805.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38008,
+   "frame_clip": 8008,
+   "ms": 320320,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2654.5,
+    842.0
+   ],
+   "ball_pitch_gsr_m": [
+    15.750000000000002,
+    19.720000000000002
+   ],
+   "spieler_box": [
+    2641.0,
+    810.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38085,
+   "frame_clip": 8085,
+   "ms": 323400,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2183.5,
+    880.0
+   ],
+   "ball_pitch_gsr_m": [
+    5.250000000000004,
+    23.119999999999997
+   ],
+   "spieler_box": [
+    2170.0,
+    847.0,
+    27.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 38287,
+   "frame_clip": 8287,
+   "ms": 331499,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1127.5,
+    845.0
+   ],
+   "ball_pitch_gsr_m": [
+    -22.05,
+    21.759999999999998
+   ],
+   "spieler_box": [
+    1113.0,
+    813.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38319,
+   "frame_clip": 8319,
+   "ms": 332760,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    899.5,
+    958.0
+   ],
+   "ball_pitch_gsr_m": [
+    -25.2,
+    31.279999999999998
+   ],
+   "spieler_box": [
+    885.0,
+    925.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 38359,
+   "frame_clip": 8359,
+   "ms": 334365,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    829.0,
+    951.0
+   ],
+   "ball_pitch_gsr_m": [
+    -28.35,
+    30.599999999999998
+   ],
+   "spieler_box": [
+    814.0,
+    918.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 38399,
+   "frame_clip": 8399,
+   "ms": 335960,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1039.5,
+    769.0
+   ],
+   "ball_pitch_gsr_m": [
+    -33.6,
+    12.240000000000004
+   ],
+   "spieler_box": [
+    1025.0,
+    737.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38433,
+   "frame_clip": 8433,
+   "ms": 337320,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1092.5,
+    741.0
+   ],
+   "ball_pitch_gsr_m": [
+    -32.55,
+    8.16
+   ],
+   "spieler_box": [
+    1078.0,
+    709.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38459,
+   "frame_clip": 8459,
+   "ms": 338360,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1260.0,
+    700.0
+   ],
+   "ball_pitch_gsr_m": [
+    -27.3,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    1246.0,
+    668.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38493,
+   "frame_clip": 8493,
+   "ms": 339720,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1260.0,
+    710.0
+   ],
+   "ball_pitch_gsr_m": [
+    -27.3,
+    4.080000000000004
+   ],
+   "spieler_box": [
+    1246.0,
+    678.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38523,
+   "frame_clip": 8523,
+   "ms": 340920,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1024.5,
+    754.0
+   ],
+   "ball_pitch_gsr_m": [
+    -36.75,
+    9.520000000000001
+   ],
+   "spieler_box": [
+    1010.0,
+    722.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38546,
+   "frame_clip": 8546,
+   "ms": 341840,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1036.5,
+    753.0
+   ],
+   "ball_pitch_gsr_m": [
+    -35.699999999999996,
+    9.520000000000001
+   ],
+   "spieler_box": [
+    1022.0,
+    721.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38576,
+   "frame_clip": 8576,
+   "ms": 343040,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1290.0,
+    777.0
+   ],
+   "ball_pitch_gsr_m": [
+    -19.95,
+    14.959999999999997
+   ],
+   "spieler_box": [
+    1276.0,
+    745.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38624,
+   "frame_clip": 8624,
+   "ms": 344960,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1416.0,
+    813.0
+   ],
+   "ball_pitch_gsr_m": [
+    -12.6,
+    19.040000000000003
+   ],
+   "spieler_box": [
+    1402.0,
+    781.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38679,
+   "frame_clip": 8679,
+   "ms": 347160,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2575.5,
+    757.0
+   ],
+   "ball_pitch_gsr_m": [
+    18.900000000000006,
+    12.240000000000004
+   ],
+   "spieler_box": [
+    2562.0,
+    725.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38724,
+   "frame_clip": 8724,
+   "ms": 348960,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2679.5,
+    769.0
+   ],
+   "ball_pitch_gsr_m": [
+    20.999999999999996,
+    13.599999999999998
+   ],
+   "spieler_box": [
+    2666.0,
+    737.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38756,
+   "frame_clip": 8756,
+   "ms": 350240,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2506.5,
+    686.0
+   ],
+   "ball_pitch_gsr_m": [
+    19.949999999999996,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    2493.0,
+    654.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38788,
+   "frame_clip": 8788,
+   "ms": 351520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2588.5,
+    675.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2575.0,
+    643.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38821,
+   "frame_clip": 8821,
+   "ms": 352840,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2623.5,
+    632.0
+   ],
+   "ball_pitch_gsr_m": [
+    32.550000000000004,
+    -14.280000000000001
+   ],
+   "spieler_box": [
+    2610.0,
+    601.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 38872,
+   "frame_clip": 8872,
+   "ms": 354880,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2765.5,
+    654.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    2752.0,
+    622.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 38936,
+   "frame_clip": 8936,
+   "ms": 357440,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3101.0,
+    762.0
+   ],
+   "ball_pitch_gsr_m": [
+    45.150000000000006,
+    8.16
+   ],
+   "spieler_box": [
+    3087.0,
+    730.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39083,
+   "frame_clip": 9083,
+   "ms": 363320,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3377.5,
+    1004.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    32.64
+   ],
+   "spieler_box": [
+    3363.0,
+    971.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 39107,
+   "frame_clip": 9107,
+   "ms": 364280,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3074.0,
+    784.0
+   ],
+   "ball_pitch_gsr_m": [
+    39.9,
+    12.240000000000004
+   ],
+   "spieler_box": [
+    3060.0,
+    752.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39161,
+   "frame_clip": 9161,
+   "ms": 366440,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2720.5,
+    696.0
+   ],
+   "ball_pitch_gsr_m": [
+    29.400000000000002,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2707.0,
+    664.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39427,
+   "frame_clip": 9427,
+   "ms": 377090,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2987.0,
+    720.0
+   ],
+   "ball_pitch_gsr_m": [
+    44.1,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    2973.0,
+    688.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39461,
+   "frame_clip": 9461,
+   "ms": 378440,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3110.0,
+    793.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    12.919999999999996
+   ],
+   "spieler_box": [
+    3096.0,
+    761.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39492,
+   "frame_clip": 9492,
+   "ms": 379680,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3091.0,
+    798.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    14.279999999999998
+   ],
+   "spieler_box": [
+    3077.0,
+    766.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39514,
+   "frame_clip": 9514,
+   "ms": 380560,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2966.0,
+    822.0
+   ],
+   "ball_pitch_gsr_m": [
+    29.400000000000002,
+    17.68
+   ],
+   "spieler_box": [
+    2952.0,
+    790.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39543,
+   "frame_clip": 9543,
+   "ms": 381720,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3147.0,
+    828.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    17.68
+   ],
+   "spieler_box": [
+    3133.0,
+    796.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39570,
+   "frame_clip": 9570,
+   "ms": 382792,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3152.0,
+    823.0
+   ],
+   "ball_pitch_gsr_m": [
+    39.9,
+    17.0
+   ],
+   "spieler_box": [
+    3138.0,
+    791.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39612,
+   "frame_clip": 9612,
+   "ms": 384480,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2989.0,
+    714.0
+   ],
+   "ball_pitch_gsr_m": [
+    45.150000000000006,
+    0.0
+   ],
+   "spieler_box": [
+    2975.0,
+    682.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39710,
+   "frame_clip": 9710,
+   "ms": 388408,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2929.0,
+    705.0
+   ],
+   "ball_pitch_gsr_m": [
+    42.0,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2915.0,
+    673.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39747,
+   "frame_clip": 9747,
+   "ms": 389880,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3112.0,
+    796.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    13.599999999999998
+   ],
+   "spieler_box": [
+    3098.0,
+    764.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39798,
+   "frame_clip": 9798,
+   "ms": 391920,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3098.0,
+    786.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    12.240000000000004
+   ],
+   "spieler_box": [
+    3084.0,
+    754.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39851,
+   "frame_clip": 9851,
+   "ms": 394040,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2982.0,
+    714.0
+   ],
+   "ball_pitch_gsr_m": [
+    45.150000000000006,
+    0.0
+   ],
+   "spieler_box": [
+    2968.0,
+    682.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39881,
+   "frame_clip": 9881,
+   "ms": 395240,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2966.0,
+    709.0
+   ],
+   "ball_pitch_gsr_m": [
+    44.1,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2952.0,
+    677.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 39920,
+   "frame_clip": 9920,
+   "ms": 396805,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2626.5,
+    625.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    -17.0
+   ],
+   "spieler_box": [
+    2613.0,
+    594.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40043,
+   "frame_clip": 10043,
+   "ms": 401720,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2547.5,
+    615.0
+   ],
+   "ball_pitch_gsr_m": [
+    29.400000000000002,
+    -18.36
+   ],
+   "spieler_box": [
+    2534.0,
+    584.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40086,
+   "frame_clip": 10086,
+   "ms": 403440,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2967.0,
+    708.0
+   ],
+   "ball_pitch_gsr_m": [
+    45.150000000000006,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2953.0,
+    676.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40199,
+   "frame_clip": 10199,
+   "ms": 407960,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2919.0,
+    708.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    0.0
+   ],
+   "spieler_box": [
+    2905.0,
+    676.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40225,
+   "frame_clip": 10225,
+   "ms": 409000,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2728.5,
+    687.0
+   ],
+   "ball_pitch_gsr_m": [
+    31.500000000000004,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2715.0,
+    655.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40254,
+   "frame_clip": 10254,
+   "ms": 410160,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2741.5,
+    690.0
+   ],
+   "ball_pitch_gsr_m": [
+    31.500000000000004,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2728.0,
+    658.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40283,
+   "frame_clip": 10283,
+   "ms": 411320,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2496.5,
+    667.0
+   ],
+   "ball_pitch_gsr_m": [
+    20.999999999999996,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    2483.0,
+    635.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40331,
+   "frame_clip": 10331,
+   "ms": 413240,
+   "label": "OUT",
+   "team_bas": "left",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2414.5,
+    646.0
+   ],
+   "ball_pitch_gsr_m": [
+    18.900000000000006,
+    -5.440000000000001
+   ],
+   "spieler_box": [
+    2401.0,
+    615.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40509,
+   "frame_clip": 10509,
+   "ms": 420360,
+   "label": "FREE KICK",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2705.5,
+    718.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    5.439999999999998
+   ],
+   "spieler_box": [
+    2692.0,
+    686.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40534,
+   "frame_clip": 10534,
+   "ms": 421360,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2564.5,
+    669.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -2.719999999999999
+   ],
+   "spieler_box": [
+    2551.0,
+    637.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40587,
+   "frame_clip": 10587,
+   "ms": 423472,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2512.5,
+    660.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    -3.3999999999999995
+   ],
+   "spieler_box": [
+    2499.0,
+    628.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 40619,
+   "frame_clip": 10619,
+   "ms": 424760,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2331.5,
+    611.0
+   ],
+   "ball_pitch_gsr_m": [
+    17.850000000000005,
+    -15.639999999999999
+   ],
+   "spieler_box": [
+    2318.0,
+    580.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40651,
+   "frame_clip": 10651,
+   "ms": 426040,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2295.5,
+    603.0
+   ],
+   "ball_pitch_gsr_m": [
+    16.800000000000004,
+    -17.68
+   ],
+   "spieler_box": [
+    2282.0,
+    572.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40706,
+   "frame_clip": 10706,
+   "ms": 428240,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1706.5,
+    579.0
+   ],
+   "ball_pitch_gsr_m": [
+    -13.65,
+    -29.24
+   ],
+   "spieler_box": [
+    1693.0,
+    548.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40729,
+   "frame_clip": 10729,
+   "ms": 429160,
+   "label": "PLAYER SUCCESSFUL TACKLE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1663.0,
+    584.0
+   ],
+   "ball_pitch_gsr_m": [
+    -15.750000000000002,
+    -27.200000000000003
+   ],
+   "spieler_box": [
+    1649.0,
+    553.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40834,
+   "frame_clip": 10834,
+   "ms": 433360,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1931.5,
+    566.0
+   ],
+   "ball_pitch_gsr_m": [
+    0.0,
+    -32.64
+   ],
+   "spieler_box": [
+    1918.0,
+    535.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40863,
+   "frame_clip": 10863,
+   "ms": 434520,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1982.5,
+    583.0
+   ],
+   "ball_pitch_gsr_m": [
+    2.100000000000002,
+    -23.799999999999997
+   ],
+   "spieler_box": [
+    1969.0,
+    552.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40864,
+   "frame_clip": 10864,
+   "ms": 434560,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1985.5,
+    583.0
+   ],
+   "ball_pitch_gsr_m": [
+    3.150000000000003,
+    -23.799999999999997
+   ],
+   "spieler_box": [
+    1972.0,
+    552.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40939,
+   "frame_clip": 10939,
+   "ms": 437560,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2397.5,
+    587.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    -26.52
+   ],
+   "spieler_box": [
+    2384.0,
+    556.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 40964,
+   "frame_clip": 10964,
+   "ms": 438560,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2467.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -24.48
+   ],
+   "spieler_box": [
+    2454.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 41006,
+   "frame_clip": 11006,
+   "ms": 440240,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2629.5,
+    669.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -4.08
+   ],
+   "spieler_box": [
+    2616.0,
+    637.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41051,
+   "frame_clip": 11051,
+   "ms": 442040,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2727.5,
+    689.0
+   ],
+   "ball_pitch_gsr_m": [
+    30.450000000000003,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2714.0,
+    657.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41106,
+   "frame_clip": 11106,
+   "ms": 444240,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3116.0,
+    845.0
+   ],
+   "ball_pitch_gsr_m": [
+    35.699999999999996,
+    19.720000000000002
+   ],
+   "spieler_box": [
+    3102.0,
+    813.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41140,
+   "frame_clip": 11140,
+   "ms": 445600,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3144.0,
+    844.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    19.040000000000003
+   ],
+   "spieler_box": [
+    3130.0,
+    812.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41158,
+   "frame_clip": 11158,
+   "ms": 446320,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2992.0,
+    740.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    5.439999999999998
+   ],
+   "spieler_box": [
+    2978.0,
+    708.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41183,
+   "frame_clip": 11183,
+   "ms": 447320,
+   "label": "OUT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3000.0,
+    736.0
+   ],
+   "ball_pitch_gsr_m": [
+    42.0,
+    4.080000000000004
+   ],
+   "spieler_box": [
+    2986.0,
+    704.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41463,
+   "frame_clip": 11463,
+   "ms": 458520,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2995.0,
+    711.0
+   ],
+   "ball_pitch_gsr_m": [
+    47.24999999999999,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2981.0,
+    679.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41501,
+   "frame_clip": 11501,
+   "ms": 460053,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2764.5,
+    667.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    2751.0,
+    635.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41518,
+   "frame_clip": 11518,
+   "ms": 460720,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2768.5,
+    668.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    -6.799999999999999
+   ],
+   "spieler_box": [
+    2755.0,
+    636.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41565,
+   "frame_clip": 11565,
+   "ms": 462600,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2986.0,
+    723.0
+   ],
+   "ball_pitch_gsr_m": [
+    43.050000000000004,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    2972.0,
+    691.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41685,
+   "frame_clip": 11685,
+   "ms": 467399,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2944.0,
+    719.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    2930.0,
+    687.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41713,
+   "frame_clip": 11713,
+   "ms": 468520,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2895.0,
+    720.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    3.400000000000003
+   ],
+   "spieler_box": [
+    2881.0,
+    688.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41742,
+   "frame_clip": 11742,
+   "ms": 469680,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2888.0,
+    715.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    2874.0,
+    683.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 41787,
+   "frame_clip": 11787,
+   "ms": 471480,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2225.5,
+    613.0
+   ],
+   "ball_pitch_gsr_m": [
+    12.6,
+    -13.600000000000001
+   ],
+   "spieler_box": [
+    2212.0,
+    582.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 41931,
+   "frame_clip": 11931,
+   "ms": 477240,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1923.5,
+    589.0
+   ],
+   "ball_pitch_gsr_m": [
+    -1.050000000000001,
+    -21.76
+   ],
+   "spieler_box": [
+    1910.0,
+    558.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 42155,
+   "frame_clip": 12155,
+   "ms": 486200,
+   "label": "THROW IN",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1902.5,
+    569.0
+   ],
+   "ball_pitch_gsr_m": [
+    -2.100000000000002,
+    -30.6
+   ],
+   "spieler_box": [
+    1889.0,
+    538.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 42195,
+   "frame_clip": 12195,
+   "ms": 487800,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2193.5,
+    577.0
+   ],
+   "ball_pitch_gsr_m": [
+    13.65,
+    -28.56
+   ],
+   "spieler_box": [
+    2180.0,
+    546.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 42212,
+   "frame_clip": 12212,
+   "ms": 488480,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2125.5,
+    582.0
+   ],
+   "ball_pitch_gsr_m": [
+    9.449999999999998,
+    -24.48
+   ],
+   "spieler_box": [
+    2112.0,
+    551.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 42257,
+   "frame_clip": 12257,
+   "ms": 490280,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2344.5,
+    619.0
+   ],
+   "ball_pitch_gsr_m": [
+    17.850000000000005,
+    -13.600000000000001
+   ],
+   "spieler_box": [
+    2331.0,
+    588.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 42342,
+   "frame_clip": 12342,
+   "ms": 493680,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2634.5,
+    660.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -5.440000000000001
+   ],
+   "spieler_box": [
+    2621.0,
+    628.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 42385,
+   "frame_clip": 12385,
+   "ms": 495400,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2991.0,
+    782.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    12.919999999999996
+   ],
+   "spieler_box": [
+    2977.0,
+    750.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 42406,
+   "frame_clip": 12406,
+   "ms": 496240,
+   "label": "GOAL",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3036.0,
+    789.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    13.599999999999998
+   ],
+   "spieler_box": [
+    3022.0,
+    757.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43090,
+   "frame_clip": 13090,
+   "ms": 523600,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1929.5,
+    654.0
+   ],
+   "ball_pitch_gsr_m": [
+    0.0,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    1916.0,
+    622.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43128,
+   "frame_clip": 13128,
+   "ms": 525120,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2344.5,
+    682.0
+   ],
+   "ball_pitch_gsr_m": [
+    13.65,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    2331.0,
+    650.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43142,
+   "frame_clip": 13142,
+   "ms": 525682,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2341.5,
+    680.0
+   ],
+   "ball_pitch_gsr_m": [
+    13.65,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    2328.0,
+    648.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43177,
+   "frame_clip": 13177,
+   "ms": 527080,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2162.5,
+    635.0
+   ],
+   "ball_pitch_gsr_m": [
+    8.399999999999995,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    2149.0,
+    604.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43196,
+   "frame_clip": 13196,
+   "ms": 527840,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2196.5,
+    635.0
+   ],
+   "ball_pitch_gsr_m": [
+    9.449999999999998,
+    -6.799999999999999
+   ],
+   "spieler_box": [
+    2183.0,
+    604.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43221,
+   "frame_clip": 13221,
+   "ms": 528840,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2466.5,
+    643.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    2453.0,
+    612.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43261,
+   "frame_clip": 13261,
+   "ms": 530455,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2480.5,
+    646.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    -6.799999999999999
+   ],
+   "spieler_box": [
+    2467.0,
+    615.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43287,
+   "frame_clip": 13287,
+   "ms": 531480,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2308.5,
+    659.0
+   ],
+   "ball_pitch_gsr_m": [
+    13.65,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    2295.0,
+    627.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43325,
+   "frame_clip": 13325,
+   "ms": 533000,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2282.5,
+    662.0
+   ],
+   "ball_pitch_gsr_m": [
+    12.6,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2269.0,
+    630.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43444,
+   "frame_clip": 13444,
+   "ms": 537760,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1546.0,
+    637.0
+   ],
+   "ball_pitch_gsr_m": [
+    -17.849999999999998,
+    -9.520000000000001
+   ],
+   "spieler_box": [
+    1532.0,
+    606.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43498,
+   "frame_clip": 13498,
+   "ms": 539920,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1325.0,
+    628.0
+   ],
+   "ball_pitch_gsr_m": [
+    -33.6,
+    -18.36
+   ],
+   "spieler_box": [
+    1311.0,
+    597.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43523,
+   "frame_clip": 13523,
+   "ms": 540920,
+   "label": "OUT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1281.0,
+    627.0
+   ],
+   "ball_pitch_gsr_m": [
+    -38.85,
+    -21.08
+   ],
+   "spieler_box": [
+    1267.0,
+    596.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43643,
+   "frame_clip": 13643,
+   "ms": 545720,
+   "label": "THROW IN",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1390.0,
+    601.0
+   ],
+   "ball_pitch_gsr_m": [
+    -34.65,
+    -29.24
+   ],
+   "spieler_box": [
+    1376.0,
+    570.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43694,
+   "frame_clip": 13694,
+   "ms": 547760,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1613.0,
+    586.0
+   ],
+   "ball_pitch_gsr_m": [
+    -18.9,
+    -28.56
+   ],
+   "spieler_box": [
+    1599.0,
+    555.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43769,
+   "frame_clip": 13769,
+   "ms": 550753,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1655.0,
+    595.0
+   ],
+   "ball_pitch_gsr_m": [
+    -14.700000000000001,
+    -22.439999999999998
+   ],
+   "spieler_box": [
+    1641.0,
+    564.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43817,
+   "frame_clip": 13817,
+   "ms": 552680,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2037.5,
+    595.0
+   ],
+   "ball_pitch_gsr_m": [
+    4.200000000000004,
+    -19.040000000000003
+   ],
+   "spieler_box": [
+    2024.0,
+    564.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43848,
+   "frame_clip": 13848,
+   "ms": 553920,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2062.5,
+    598.0
+   ],
+   "ball_pitch_gsr_m": [
+    5.250000000000004,
+    -17.0
+   ],
+   "spieler_box": [
+    2049.0,
+    567.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 43906,
+   "frame_clip": 13906,
+   "ms": 556240,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2311.5,
+    732.0
+   ],
+   "ball_pitch_gsr_m": [
+    10.499999999999998,
+    10.200000000000001
+   ],
+   "spieler_box": [
+    2298.0,
+    700.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43955,
+   "frame_clip": 13955,
+   "ms": 558200,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2416.5,
+    785.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    15.639999999999999
+   ],
+   "spieler_box": [
+    2403.0,
+    753.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 43996,
+   "frame_clip": 13996,
+   "ms": 559840,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2632.5,
+    682.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2619.0,
+    650.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44048,
+   "frame_clip": 14048,
+   "ms": 561920,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1792.5,
+    578.0
+   ],
+   "ball_pitch_gsr_m": [
+    -8.400000000000002,
+    -28.56
+   ],
+   "spieler_box": [
+    1779.0,
+    547.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44073,
+   "frame_clip": 14073,
+   "ms": 562920,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2591.5,
+    662.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    -4.760000000000001
+   ],
+   "spieler_box": [
+    2578.0,
+    630.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44453,
+   "frame_clip": 14453,
+   "ms": 578120,
+   "label": "FREE KICK",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1748.5,
+    582.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    -26.52
+   ],
+   "spieler_box": [
+    1735.0,
+    551.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44483,
+   "frame_clip": 14483,
+   "ms": 579320,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1494.0,
+    599.0
+   ],
+   "ball_pitch_gsr_m": [
+    -25.2,
+    -25.84
+   ],
+   "spieler_box": [
+    1480.0,
+    568.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44588,
+   "frame_clip": 14588,
+   "ms": 583520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1492.0,
+    614.0
+   ],
+   "ball_pitch_gsr_m": [
+    -22.05,
+    -17.68
+   ],
+   "spieler_box": [
+    1478.0,
+    583.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44642,
+   "frame_clip": 14642,
+   "ms": 585680,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1165.5,
+    691.0
+   ],
+   "ball_pitch_gsr_m": [
+    -35.699999999999996,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    1151.0,
+    659.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44675,
+   "frame_clip": 14675,
+   "ms": 587000,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1158.5,
+    694.0
+   ],
+   "ball_pitch_gsr_m": [
+    -34.65,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    1144.0,
+    662.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44713,
+   "frame_clip": 14713,
+   "ms": 588520,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1171.5,
+    754.0
+   ],
+   "ball_pitch_gsr_m": [
+    -27.3,
+    10.880000000000003
+   ],
+   "spieler_box": [
+    1157.0,
+    722.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44760,
+   "frame_clip": 14760,
+   "ms": 590400,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1152.5,
+    772.0
+   ],
+   "ball_pitch_gsr_m": [
+    -26.25,
+    13.599999999999998
+   ],
+   "spieler_box": [
+    1138.0,
+    740.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44810,
+   "frame_clip": 14810,
+   "ms": 592400,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1304.0,
+    653.0
+   ],
+   "ball_pitch_gsr_m": [
+    -31.5,
+    -9.520000000000001
+   ],
+   "spieler_box": [
+    1290.0,
+    621.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44828,
+   "frame_clip": 14828,
+   "ms": 593120,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1298.0,
+    652.0
+   ],
+   "ball_pitch_gsr_m": [
+    -31.5,
+    -10.200000000000001
+   ],
+   "spieler_box": [
+    1284.0,
+    620.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 44879,
+   "frame_clip": 14879,
+   "ms": 595160,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1545.0,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    -22.05,
+    -25.84
+   ],
+   "spieler_box": [
+    1531.0,
+    563.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44909,
+   "frame_clip": 14909,
+   "ms": 596360,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1752.5,
+    575.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    -29.92
+   ],
+   "spieler_box": [
+    1739.0,
+    544.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44918,
+   "frame_clip": 14918,
+   "ms": 596720,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1764.5,
+    575.0
+   ],
+   "ball_pitch_gsr_m": [
+    -9.450000000000003,
+    -29.24
+   ],
+   "spieler_box": [
+    1751.0,
+    544.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44940,
+   "frame_clip": 14940,
+   "ms": 597600,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1717.5,
+    586.0
+   ],
+   "ball_pitch_gsr_m": [
+    -11.549999999999999,
+    -25.16
+   ],
+   "spieler_box": [
+    1704.0,
+    555.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44960,
+   "frame_clip": 14960,
+   "ms": 598400,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1806.5,
+    585.0
+   ],
+   "ball_pitch_gsr_m": [
+    -7.3500000000000005,
+    -24.48
+   ],
+   "spieler_box": [
+    1793.0,
+    554.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 44994,
+   "frame_clip": 14994,
+   "ms": 599760,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2142.5,
+    573.0
+   ],
+   "ball_pitch_gsr_m": [
+    10.499999999999998,
+    -29.24
+   ],
+   "spieler_box": [
+    2129.0,
+    542.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45167,
+   "frame_clip": 15167,
+   "ms": 606680,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2685.5,
+    648.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    2672.0,
+    617.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45191,
+   "frame_clip": 15191,
+   "ms": 607640,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2599.5,
+    652.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    2586.0,
+    620.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45257,
+   "frame_clip": 15257,
+   "ms": 610280,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2476.5,
+    626.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -12.92
+   ],
+   "spieler_box": [
+    2463.0,
+    595.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45293,
+   "frame_clip": 15293,
+   "ms": 611720,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2481.5,
+    597.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -23.799999999999997
+   ],
+   "spieler_box": [
+    2468.0,
+    566.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45347,
+   "frame_clip": 15347,
+   "ms": 613880,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2440.5,
+    592.0
+   ],
+   "ball_pitch_gsr_m": [
+    27.3,
+    -25.16
+   ],
+   "spieler_box": [
+    2427.0,
+    561.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45388,
+   "frame_clip": 15388,
+   "ms": 615520,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2433.5,
+    636.0
+   ],
+   "ball_pitch_gsr_m": [
+    20.999999999999996,
+    -9.520000000000001
+   ],
+   "spieler_box": [
+    2420.0,
+    605.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45439,
+   "frame_clip": 15439,
+   "ms": 617560,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2549.5,
+    636.0
+   ],
+   "ball_pitch_gsr_m": [
+    27.3,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    2536.0,
+    605.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45450,
+   "frame_clip": 15450,
+   "ms": 618000,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2634.5,
+    649.0
+   ],
+   "ball_pitch_gsr_m": [
+    30.450000000000003,
+    -8.84
+   ],
+   "spieler_box": [
+    2621.0,
+    618.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45495,
+   "frame_clip": 15495,
+   "ms": 619800,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2644.5,
+    665.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -4.760000000000001
+   ],
+   "spieler_box": [
+    2631.0,
+    633.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45529,
+   "frame_clip": 15529,
+   "ms": 621160,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2711.5,
+    735.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    8.16
+   ],
+   "spieler_box": [
+    2698.0,
+    703.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45548,
+   "frame_clip": 15548,
+   "ms": 621920,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2781.5,
+    752.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    10.200000000000001
+   ],
+   "spieler_box": [
+    2768.0,
+    720.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45586,
+   "frame_clip": 15586,
+   "ms": 623440,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3187.0,
+    937.0
+   ],
+   "ball_pitch_gsr_m": [
+    30.450000000000003,
+    27.200000000000003
+   ],
+   "spieler_box": [
+    3173.0,
+    904.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 45602,
+   "frame_clip": 15602,
+   "ms": 624080,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3174.0,
+    943.0
+   ],
+   "ball_pitch_gsr_m": [
+    29.400000000000002,
+    27.880000000000003
+   ],
+   "spieler_box": [
+    3160.0,
+    910.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 45666,
+   "frame_clip": 15666,
+   "ms": 626640,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3250.0,
+    826.0
+   ],
+   "ball_pitch_gsr_m": [
+    47.24999999999999,
+    16.32
+   ],
+   "spieler_box": [
+    3236.0,
+    794.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45701,
+   "frame_clip": 15701,
+   "ms": 628040,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2843.0,
+    679.0
+   ],
+   "ball_pitch_gsr_m": [
+    39.9,
+    -5.440000000000001
+   ],
+   "spieler_box": [
+    2829.0,
+    647.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45829,
+   "frame_clip": 15829,
+   "ms": 633160,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2489.5,
+    628.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -12.24
+   ],
+   "spieler_box": [
+    2476.0,
+    597.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 45891,
+   "frame_clip": 15891,
+   "ms": 635640,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2846.0,
+    861.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    22.439999999999998
+   ],
+   "spieler_box": [
+    2832.0,
+    829.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 45921,
+   "frame_clip": 15921,
+   "ms": 636840,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2955.0,
+    889.0
+   ],
+   "ball_pitch_gsr_m": [
+    23.099999999999998,
+    23.799999999999997
+   ],
+   "spieler_box": [
+    2941.0,
+    856.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 45954,
+   "frame_clip": 15954,
+   "ms": 638160,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3300.5,
+    967.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    29.919999999999995
+   ],
+   "spieler_box": [
+    3286.0,
+    934.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 45975,
+   "frame_clip": 15975,
+   "ms": 639000,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    3314.5,
+    966.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    29.919999999999995
+   ],
+   "spieler_box": [
+    3300.0,
+    933.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 46058,
+   "frame_clip": 16058,
+   "ms": 642320,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3053.0,
+    810.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    16.32
+   ],
+   "spieler_box": [
+    3039.0,
+    778.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46083,
+   "frame_clip": 16083,
+   "ms": 643320,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2818.0,
+    827.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    19.040000000000003
+   ],
+   "spieler_box": [
+    2804.0,
+    795.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46147,
+   "frame_clip": 16147,
+   "ms": 645875,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2201.5,
+    736.0
+   ],
+   "ball_pitch_gsr_m": [
+    7.349999999999995,
+    11.560000000000002
+   ],
+   "spieler_box": [
+    2188.0,
+    704.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46201,
+   "frame_clip": 16201,
+   "ms": 648040,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1294.0,
+    915.0
+   ],
+   "ball_pitch_gsr_m": [
+    -13.65,
+    26.52
+   ],
+   "spieler_box": [
+    1280.0,
+    882.0,
+    28.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 46221,
+   "frame_clip": 16221,
+   "ms": 648840,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1166.5,
+    924.0
+   ],
+   "ball_pitch_gsr_m": [
+    -16.799999999999997,
+    27.880000000000003
+   ],
+   "spieler_box": [
+    1152.0,
+    891.0,
+    29.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 46326,
+   "frame_clip": 16326,
+   "ms": 653037,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1136.5,
+    783.0
+   ],
+   "ball_pitch_gsr_m": [
+    -26.25,
+    14.959999999999997
+   ],
+   "spieler_box": [
+    1122.0,
+    751.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46459,
+   "frame_clip": 16459,
+   "ms": 658360,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1292.0,
+    707.0
+   ],
+   "ball_pitch_gsr_m": [
+    -25.2,
+    3.400000000000003
+   ],
+   "spieler_box": [
+    1278.0,
+    675.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46655,
+   "frame_clip": 16655,
+   "ms": 666200,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    940.5,
+    727.0
+   ],
+   "ball_pitch_gsr_m": [
+    -50.4,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    926.0,
+    695.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46686,
+   "frame_clip": 16686,
+   "ms": 667440,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1078.5,
+    676.0
+   ],
+   "ball_pitch_gsr_m": [
+    -47.25,
+    -9.520000000000001
+   ],
+   "spieler_box": [
+    1064.0,
+    644.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 46841,
+   "frame_clip": 16841,
+   "ms": 673640,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1283.0,
+    644.0
+   ],
+   "ball_pitch_gsr_m": [
+    -33.6,
+    -12.92
+   ],
+   "spieler_box": [
+    1269.0,
+    613.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 46890,
+   "frame_clip": 16890,
+   "ms": 675600,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1040.5,
+    699.0
+   ],
+   "ball_pitch_gsr_m": [
+    -46.2,
+    -3.3999999999999995
+   ],
+   "spieler_box": [
+    1026.0,
+    667.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 47060,
+   "frame_clip": 17060,
+   "ms": 682400,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1150.5,
+    696.0
+   ],
+   "ball_pitch_gsr_m": [
+    -35.699999999999996,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    1136.0,
+    664.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 47117,
+   "frame_clip": 17117,
+   "ms": 684680,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1753.5,
+    573.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    -31.28
+   ],
+   "spieler_box": [
+    1740.0,
+    542.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47136,
+   "frame_clip": 17136,
+   "ms": 685440,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1748.5,
+    573.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    -31.28
+   ],
+   "spieler_box": [
+    1735.0,
+    542.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47197,
+   "frame_clip": 17197,
+   "ms": 687880,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1457.0,
+    603.0
+   ],
+   "ball_pitch_gsr_m": [
+    -27.3,
+    -25.16
+   ],
+   "spieler_box": [
+    1443.0,
+    572.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47224,
+   "frame_clip": 17224,
+   "ms": 688960,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1437.0,
+    606.0
+   ],
+   "ball_pitch_gsr_m": [
+    -28.35,
+    -23.799999999999997
+   ],
+   "spieler_box": [
+    1423.0,
+    575.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47279,
+   "frame_clip": 17279,
+   "ms": 691160,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1085.5,
+    680.0
+   ],
+   "ball_pitch_gsr_m": [
+    -46.2,
+    -8.16
+   ],
+   "spieler_box": [
+    1071.0,
+    648.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 47413,
+   "frame_clip": 17413,
+   "ms": 696520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1090.5,
+    707.0
+   ],
+   "ball_pitch_gsr_m": [
+    -38.85,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    1076.0,
+    675.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 47452,
+   "frame_clip": 17452,
+   "ms": 698080,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1385.0,
+    619.0
+   ],
+   "ball_pitch_gsr_m": [
+    -30.450000000000003,
+    -19.720000000000002
+   ],
+   "spieler_box": [
+    1371.0,
+    588.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47593,
+   "frame_clip": 17593,
+   "ms": 703720,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1661.0,
+    595.0
+   ],
+   "ball_pitch_gsr_m": [
+    -14.700000000000001,
+    -21.76
+   ],
+   "spieler_box": [
+    1647.0,
+    564.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47628,
+   "frame_clip": 17628,
+   "ms": 705120,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2101.5,
+    622.0
+   ],
+   "ball_pitch_gsr_m": [
+    6.300000000000006,
+    -10.200000000000001
+   ],
+   "spieler_box": [
+    2088.0,
+    591.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 47912,
+   "frame_clip": 17912,
+   "ms": 716480,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2838.0,
+    660.0
+   ],
+   "ball_pitch_gsr_m": [
+    44.1,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    2824.0,
+    628.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 47934,
+   "frame_clip": 17934,
+   "ms": 717360,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2989.0,
+    719.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2975.0,
+    687.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48062,
+   "frame_clip": 18062,
+   "ms": 722498,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2901.0,
+    712.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    2887.0,
+    680.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48098,
+   "frame_clip": 18098,
+   "ms": 723920,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2675.5,
+    677.0
+   ],
+   "ball_pitch_gsr_m": [
+    29.400000000000002,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    2662.0,
+    645.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48112,
+   "frame_clip": 18112,
+   "ms": 724489,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2672.5,
+    680.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2659.0,
+    648.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48153,
+   "frame_clip": 18153,
+   "ms": 726120,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2977.0,
+    770.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    10.880000000000003
+   ],
+   "spieler_box": [
+    2963.0,
+    738.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48222,
+   "frame_clip": 18222,
+   "ms": 728860,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2908.0,
+    779.0
+   ],
+   "ball_pitch_gsr_m": [
+    30.450000000000003,
+    12.919999999999996
+   ],
+   "spieler_box": [
+    2894.0,
+    747.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48266,
+   "frame_clip": 18266,
+   "ms": 730653,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2886.0,
+    711.0
+   ],
+   "ball_pitch_gsr_m": [
+    37.8,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    2872.0,
+    679.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48386,
+   "frame_clip": 18386,
+   "ms": 735440,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2771.5,
+    688.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    2758.0,
+    656.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48413,
+   "frame_clip": 18413,
+   "ms": 736520,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2649.5,
+    642.0
+   ],
+   "ball_pitch_gsr_m": [
+    32.550000000000004,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    2636.0,
+    611.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 48449,
+   "frame_clip": 18449,
+   "ms": 737960,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2612.5,
+    633.0
+   ],
+   "ball_pitch_gsr_m": [
+    31.500000000000004,
+    -13.600000000000001
+   ],
+   "spieler_box": [
+    2599.0,
+    602.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 48486,
+   "frame_clip": 18486,
+   "ms": 739424,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2164.5,
+    577.0
+   ],
+   "ball_pitch_gsr_m": [
+    12.6,
+    -27.200000000000003
+   ],
+   "spieler_box": [
+    2151.0,
+    546.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 48495,
+   "frame_clip": 18495,
+   "ms": 739800,
+   "label": "PLAYER SUCCESSFUL TACKLE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2146.5,
+    578.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    -26.52
+   ],
+   "spieler_box": [
+    2133.0,
+    547.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 48546,
+   "frame_clip": 18546,
+   "ms": 741840,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2258.5,
+    579.0
+   ],
+   "ball_pitch_gsr_m": [
+    16.800000000000004,
+    -27.200000000000003
+   ],
+   "spieler_box": [
+    2245.0,
+    548.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 48592,
+   "frame_clip": 18592,
+   "ms": 743680,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2762.5,
+    679.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    -4.08
+   ],
+   "spieler_box": [
+    2749.0,
+    647.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48619,
+   "frame_clip": 18619,
+   "ms": 744760,
+   "label": "SHOT",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2795.0,
+    675.0
+   ],
+   "ball_pitch_gsr_m": [
+    37.8,
+    -5.440000000000001
+   ],
+   "spieler_box": [
+    2781.0,
+    643.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48852,
+   "frame_clip": 18852,
+   "ms": 754075,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2934.0,
+    711.0
+   ],
+   "ball_pitch_gsr_m": [
+    42.0,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2920.0,
+    679.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48891,
+   "frame_clip": 18891,
+   "ms": 755640,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2767.5,
+    662.0
+   ],
+   "ball_pitch_gsr_m": [
+    37.8,
+    -8.84
+   ],
+   "spieler_box": [
+    2754.0,
+    630.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48964,
+   "frame_clip": 18964,
+   "ms": 758562,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2702.5,
+    654.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    -9.520000000000001
+   ],
+   "spieler_box": [
+    2689.0,
+    622.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 48987,
+   "frame_clip": 18987,
+   "ms": 759480,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2421.5,
+    627.0
+   ],
+   "ball_pitch_gsr_m": [
+    20.999999999999996,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    2408.0,
+    596.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49021,
+   "frame_clip": 19021,
+   "ms": 760840,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2481.5,
+    606.0
+   ],
+   "ball_pitch_gsr_m": [
+    27.3,
+    -20.4
+   ],
+   "spieler_box": [
+    2468.0,
+    575.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49085,
+   "frame_clip": 19085,
+   "ms": 763413,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2443.5,
+    603.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    -20.4
+   ],
+   "spieler_box": [
+    2430.0,
+    572.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49144,
+   "frame_clip": 19144,
+   "ms": 765760,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2741.5,
+    662.0
+   ],
+   "ball_pitch_gsr_m": [
+    35.699999999999996,
+    -8.16
+   ],
+   "spieler_box": [
+    2728.0,
+    630.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 49161,
+   "frame_clip": 19161,
+   "ms": 766455,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2770.5,
+    667.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    -6.799999999999999
+   ],
+   "spieler_box": [
+    2757.0,
+    635.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 49206,
+   "frame_clip": 19206,
+   "ms": 768236,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    3102.0,
+    773.0
+   ],
+   "ball_pitch_gsr_m": [
+    44.1,
+    9.520000000000001
+   ],
+   "spieler_box": [
+    3088.0,
+    741.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 49377,
+   "frame_clip": 19377,
+   "ms": 775099,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2896.0,
+    687.0
+   ],
+   "ball_pitch_gsr_m": [
+    44.1,
+    -5.440000000000001
+   ],
+   "spieler_box": [
+    2882.0,
+    655.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 49444,
+   "frame_clip": 19444,
+   "ms": 777760,
+   "label": "PLAYER SUCCESSFUL TACKLE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2175.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    -19.720000000000002
+   ],
+   "spieler_box": [
+    2162.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49487,
+   "frame_clip": 19487,
+   "ms": 779480,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2067.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    6.300000000000006,
+    -19.040000000000003
+   ],
+   "spieler_box": [
+    2054.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49536,
+   "frame_clip": 19536,
+   "ms": 781440,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1748.5,
+    617.0
+   ],
+   "ball_pitch_gsr_m": [
+    -8.400000000000002,
+    -12.24
+   ],
+   "spieler_box": [
+    1735.0,
+    586.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49574,
+   "frame_clip": 19574,
+   "ms": 782960,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1742.5,
+    624.0
+   ],
+   "ball_pitch_gsr_m": [
+    -8.400000000000002,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    1729.0,
+    593.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49603,
+   "frame_clip": 19603,
+   "ms": 784120,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1927.5,
+    614.0
+   ],
+   "ball_pitch_gsr_m": [
+    -1.050000000000001,
+    -12.92
+   ],
+   "spieler_box": [
+    1914.0,
+    583.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49631,
+   "frame_clip": 19631,
+   "ms": 785240,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1905.5,
+    614.0
+   ],
+   "ball_pitch_gsr_m": [
+    -1.050000000000001,
+    -12.92
+   ],
+   "spieler_box": [
+    1892.0,
+    583.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49662,
+   "frame_clip": 19662,
+   "ms": 786480,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1688.5,
+    607.0
+   ],
+   "ball_pitch_gsr_m": [
+    -11.549999999999999,
+    -17.0
+   ],
+   "spieler_box": [
+    1675.0,
+    576.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49754,
+   "frame_clip": 19754,
+   "ms": 790160,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1692.5,
+    618.0
+   ],
+   "ball_pitch_gsr_m": [
+    -11.549999999999999,
+    -13.600000000000001
+   ],
+   "spieler_box": [
+    1679.0,
+    587.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49782,
+   "frame_clip": 19782,
+   "ms": 791280,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1872.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    -3.150000000000003,
+    -20.4
+   ],
+   "spieler_box": [
+    1859.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49798,
+   "frame_clip": 19798,
+   "ms": 791920,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1872.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    -4.1999999999999975,
+    -19.720000000000002
+   ],
+   "spieler_box": [
+    1859.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49838,
+   "frame_clip": 19838,
+   "ms": 793520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2110.5,
+    571.0
+   ],
+   "ball_pitch_gsr_m": [
+    8.399999999999995,
+    -29.92
+   ],
+   "spieler_box": [
+    2097.0,
+    540.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49862,
+   "frame_clip": 19862,
+   "ms": 794480,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2261.5,
+    595.0
+   ],
+   "ball_pitch_gsr_m": [
+    15.750000000000002,
+    -20.4
+   ],
+   "spieler_box": [
+    2248.0,
+    564.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 49959,
+   "frame_clip": 19959,
+   "ms": 798360,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2253.5,
+    584.0
+   ],
+   "ball_pitch_gsr_m": [
+    16.800000000000004,
+    -25.16
+   ],
+   "spieler_box": [
+    2240.0,
+    553.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50012,
+   "frame_clip": 20012,
+   "ms": 800480,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2293.5,
+    591.0
+   ],
+   "ball_pitch_gsr_m": [
+    17.850000000000005,
+    -22.439999999999998
+   ],
+   "spieler_box": [
+    2280.0,
+    560.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50036,
+   "frame_clip": 20036,
+   "ms": 801440,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2402.5,
+    595.0
+   ],
+   "ball_pitch_gsr_m": [
+    24.15,
+    -22.439999999999998
+   ],
+   "spieler_box": [
+    2389.0,
+    564.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50109,
+   "frame_clip": 20109,
+   "ms": 804360,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2233.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    14.700000000000001,
+    -20.4
+   ],
+   "spieler_box": [
+    2220.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50266,
+   "frame_clip": 20266,
+   "ms": 810640,
+   "label": "FREE KICK",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2245.5,
+    598.0
+   ],
+   "ball_pitch_gsr_m": [
+    14.700000000000001,
+    -19.040000000000003
+   ],
+   "spieler_box": [
+    2232.0,
+    567.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50303,
+   "frame_clip": 20303,
+   "ms": 812120,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2196.5,
+    608.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    -14.959999999999997
+   ],
+   "spieler_box": [
+    2183.0,
+    577.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50310,
+   "frame_clip": 20310,
+   "ms": 812400,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2195.5,
+    608.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    -14.959999999999997
+   ],
+   "spieler_box": [
+    2182.0,
+    577.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50336,
+   "frame_clip": 20336,
+   "ms": 813440,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2166.5,
+    583.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    -25.16
+   ],
+   "spieler_box": [
+    2153.0,
+    552.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50364,
+   "frame_clip": 20364,
+   "ms": 814560,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2118.5,
+    584.0
+   ],
+   "ball_pitch_gsr_m": [
+    8.399999999999995,
+    -23.119999999999997
+   ],
+   "spieler_box": [
+    2105.0,
+    553.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50474,
+   "frame_clip": 20474,
+   "ms": 818960,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1415.0,
+    687.0
+   ],
+   "ball_pitch_gsr_m": [
+    -19.95,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    1401.0,
+    655.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 50503,
+   "frame_clip": 20503,
+   "ms": 820120,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1443.0,
+    689.0
+   ],
+   "ball_pitch_gsr_m": [
+    -17.849999999999998,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    1429.0,
+    657.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 50578,
+   "frame_clip": 20578,
+   "ms": 823120,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2465.5,
+    615.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    -16.32
+   ],
+   "spieler_box": [
+    2452.0,
+    584.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 50655,
+   "frame_clip": 20655,
+   "ms": 826200,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2461.5,
+    608.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    -20.4
+   ],
+   "spieler_box": [
+    2448.0,
+    577.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 51536,
+   "frame_clip": 21536,
+   "ms": 861440,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2749.5,
+    619.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    -24.48
+   ],
+   "spieler_box": [
+    2736.0,
+    588.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 51568,
+   "frame_clip": 21568,
+   "ms": 862720,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2930.0,
+    703.0
+   ],
+   "ball_pitch_gsr_m": [
+    43.050000000000004,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2916.0,
+    671.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 51578,
+   "frame_clip": 21578,
+   "ms": 863120,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2956.0,
+    712.0
+   ],
+   "ball_pitch_gsr_m": [
+    44.1,
+    0.0
+   ],
+   "spieler_box": [
+    2942.0,
+    680.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 51613,
+   "frame_clip": 21613,
+   "ms": 864520,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2988.0,
+    710.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2974.0,
+    678.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 51717,
+   "frame_clip": 21717,
+   "ms": 868680,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2413.5,
+    649.0
+   ],
+   "ball_pitch_gsr_m": [
+    17.850000000000005,
+    -4.760000000000001
+   ],
+   "spieler_box": [
+    2400.0,
+    618.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 51779,
+   "frame_clip": 21779,
+   "ms": 871160,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2977.0,
+    815.0
+   ],
+   "ball_pitch_gsr_m": [
+    30.450000000000003,
+    17.0
+   ],
+   "spieler_box": [
+    2963.0,
+    783.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 51803,
+   "frame_clip": 21803,
+   "ms": 872120,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2942.0,
+    757.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    9.520000000000001
+   ],
+   "spieler_box": [
+    2928.0,
+    725.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 51863,
+   "frame_clip": 21863,
+   "ms": 874520,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2550.5,
+    683.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    0.6800000000000006
+   ],
+   "spieler_box": [
+    2537.0,
+    651.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 52032,
+   "frame_clip": 22032,
+   "ms": 881282,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1987.5,
+    569.0
+   ],
+   "ball_pitch_gsr_m": [
+    3.150000000000003,
+    -30.6
+   ],
+   "spieler_box": [
+    1974.0,
+    538.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 52071,
+   "frame_clip": 22071,
+   "ms": 882840,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1937.5,
+    600.0
+   ],
+   "ball_pitch_gsr_m": [
+    1.050000000000001,
+    -17.68
+   ],
+   "spieler_box": [
+    1924.0,
+    569.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 52165,
+   "frame_clip": 22165,
+   "ms": 886613,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1770.5,
+    618.0
+   ],
+   "ball_pitch_gsr_m": [
+    -7.3500000000000005,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    1757.0,
+    587.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 52290,
+   "frame_clip": 22290,
+   "ms": 891600,
+   "label": "OUT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1445.0,
+    649.0
+   ],
+   "ball_pitch_gsr_m": [
+    -22.05,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    1431.0,
+    618.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 52534,
+   "frame_clip": 22534,
+   "ms": 901360,
+   "label": "THROW IN",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    647.0,
+    994.0
+   ],
+   "ball_pitch_gsr_m": [
+    -34.65,
+    34.68
+   ],
+   "spieler_box": [
+    632.0,
+    961.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 52559,
+   "frame_clip": 22559,
+   "ms": 902360,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    805.0,
+    916.0
+   ],
+   "ball_pitch_gsr_m": [
+    -32.55,
+    28.560000000000002
+   ],
+   "spieler_box": [
+    790.0,
+    883.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 52575,
+   "frame_clip": 22575,
+   "ms": 903000,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    654.0,
+    984.0
+   ],
+   "ball_pitch_gsr_m": [
+    -34.65,
+    34.0
+   ],
+   "spieler_box": [
+    639.0,
+    951.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 52601,
+   "frame_clip": 22601,
+   "ms": 904040,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    642.0,
+    966.0
+   ],
+   "ball_pitch_gsr_m": [
+    -37.8,
+    32.64
+   ],
+   "spieler_box": [
+    627.0,
+    933.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 52632,
+   "frame_clip": 22632,
+   "ms": 905280,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    673.0,
+    875.0
+   ],
+   "ball_pitch_gsr_m": [
+    -47.25,
+    25.84
+   ],
+   "spieler_box": [
+    658.0,
+    842.0,
+    30.0,
+    33.0
+   ]
+  },
+  {
+   "frame_absolut": 52715,
+   "frame_clip": 22715,
+   "ms": 908600,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1860.5,
+    803.0
+   ],
+   "ball_pitch_gsr_m": [
+    -2.100000000000002,
+    18.36
+   ],
+   "spieler_box": [
+    1847.0,
+    771.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 52807,
+   "frame_clip": 22807,
+   "ms": 912287,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2007.5,
+    654.0
+   ],
+   "ball_pitch_gsr_m": [
+    2.100000000000002,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    1994.0,
+    622.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 52883,
+   "frame_clip": 22883,
+   "ms": 915313,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2727.5,
+    676.0
+   ],
+   "ball_pitch_gsr_m": [
+    32.550000000000004,
+    -4.08
+   ],
+   "spieler_box": [
+    2714.0,
+    644.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 52964,
+   "frame_clip": 22964,
+   "ms": 918572,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2711.5,
+    670.0
+   ],
+   "ball_pitch_gsr_m": [
+    32.550000000000004,
+    -5.440000000000001
+   ],
+   "spieler_box": [
+    2698.0,
+    638.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53004,
+   "frame_clip": 23004,
+   "ms": 920160,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2532.5,
+    627.0
+   ],
+   "ball_pitch_gsr_m": [
+    27.3,
+    -13.600000000000001
+   ],
+   "spieler_box": [
+    2519.0,
+    596.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53041,
+   "frame_clip": 23041,
+   "ms": 921633,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2777.5,
+    684.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    -2.719999999999999
+   ],
+   "spieler_box": [
+    2764.0,
+    652.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53102,
+   "frame_clip": 23102,
+   "ms": 924073,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2782.5,
+    693.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2769.0,
+    661.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53150,
+   "frame_clip": 23150,
+   "ms": 926000,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2888.0,
+    819.0
+   ],
+   "ball_pitch_gsr_m": [
+    26.25,
+    17.68
+   ],
+   "spieler_box": [
+    2874.0,
+    787.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53174,
+   "frame_clip": 23174,
+   "ms": 926956,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2878.0,
+    824.0
+   ],
+   "ball_pitch_gsr_m": [
+    25.2,
+    18.36
+   ],
+   "spieler_box": [
+    2864.0,
+    792.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53209,
+   "frame_clip": 23209,
+   "ms": 928376,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2861.0,
+    721.0
+   ],
+   "ball_pitch_gsr_m": [
+    34.65,
+    4.080000000000004
+   ],
+   "spieler_box": [
+    2847.0,
+    689.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53458,
+   "frame_clip": 23458,
+   "ms": 938305,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2603.5,
+    658.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    -6.120000000000002
+   ],
+   "spieler_box": [
+    2590.0,
+    626.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53538,
+   "frame_clip": 23538,
+   "ms": 941520,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1630.0,
+    627.0
+   ],
+   "ball_pitch_gsr_m": [
+    -13.65,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    1616.0,
+    596.0,
+    28.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53632,
+   "frame_clip": 23632,
+   "ms": 945283,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2060.5,
+    592.0
+   ],
+   "ball_pitch_gsr_m": [
+    6.300000000000006,
+    -19.720000000000002
+   ],
+   "spieler_box": [
+    2047.0,
+    561.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53687,
+   "frame_clip": 23687,
+   "ms": 947480,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1775.5,
+    577.0
+   ],
+   "ball_pitch_gsr_m": [
+    -8.400000000000002,
+    -29.24
+   ],
+   "spieler_box": [
+    1762.0,
+    546.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53709,
+   "frame_clip": 23709,
+   "ms": 948360,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1760.5,
+    579.0
+   ],
+   "ball_pitch_gsr_m": [
+    -9.450000000000003,
+    -27.880000000000003
+   ],
+   "spieler_box": [
+    1747.0,
+    548.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53738,
+   "frame_clip": 23738,
+   "ms": 949520,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1733.5,
+    591.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    -23.119999999999997
+   ],
+   "spieler_box": [
+    1720.0,
+    560.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53775,
+   "frame_clip": 23775,
+   "ms": 951012,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1729.5,
+    594.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    -21.08
+   ],
+   "spieler_box": [
+    1716.0,
+    563.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53811,
+   "frame_clip": 23811,
+   "ms": 952440,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1862.5,
+    602.0
+   ],
+   "ball_pitch_gsr_m": [
+    -3.150000000000003,
+    -16.32
+   ],
+   "spieler_box": [
+    1849.0,
+    571.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 53918,
+   "frame_clip": 23918,
+   "ms": 956720,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1104.5,
+    691.0
+   ],
+   "ball_pitch_gsr_m": [
+    -40.95,
+    -4.08
+   ],
+   "spieler_box": [
+    1090.0,
+    659.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 53952,
+   "frame_clip": 23952,
+   "ms": 958080,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1234.0,
+    655.0
+   ],
+   "ball_pitch_gsr_m": [
+    -36.75,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    1220.0,
+    623.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54007,
+   "frame_clip": 24007,
+   "ms": 960280,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1261.0,
+    655.0
+   ],
+   "ball_pitch_gsr_m": [
+    -33.6,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    1247.0,
+    623.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54168,
+   "frame_clip": 24168,
+   "ms": 966720,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2639.5,
+    609.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    -25.16
+   ],
+   "spieler_box": [
+    2626.0,
+    578.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 54271,
+   "frame_clip": 24271,
+   "ms": 970840,
+   "label": "CROSS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2709.5,
+    634.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    -16.32
+   ],
+   "spieler_box": [
+    2696.0,
+    603.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 54304,
+   "frame_clip": 24304,
+   "ms": 972160,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    3023.0,
+    728.0
+   ],
+   "ball_pitch_gsr_m": [
+    46.199999999999996,
+    2.040000000000002
+   ],
+   "spieler_box": [
+    3009.0,
+    696.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54506,
+   "frame_clip": 24506,
+   "ms": 980258,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2929.0,
+    724.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    3.400000000000003
+   ],
+   "spieler_box": [
+    2915.0,
+    692.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54554,
+   "frame_clip": 24554,
+   "ms": 982153,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3061.0,
+    805.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    14.959999999999997
+   ],
+   "spieler_box": [
+    3047.0,
+    773.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54670,
+   "frame_clip": 24670,
+   "ms": 986793,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3043.0,
+    826.0
+   ],
+   "ball_pitch_gsr_m": [
+    32.550000000000004,
+    17.68
+   ],
+   "spieler_box": [
+    3029.0,
+    794.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54718,
+   "frame_clip": 24718,
+   "ms": 988729,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2887.0,
+    705.0
+   ],
+   "ball_pitch_gsr_m": [
+    38.85,
+    0.0
+   ],
+   "spieler_box": [
+    2873.0,
+    673.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54784,
+   "frame_clip": 24784,
+   "ms": 991367,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2811.0,
+    692.0
+   ],
+   "ball_pitch_gsr_m": [
+    35.699999999999996,
+    -1.3600000000000012
+   ],
+   "spieler_box": [
+    2797.0,
+    660.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54814,
+   "frame_clip": 24814,
+   "ms": 992576,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2672.5,
+    646.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    2659.0,
+    615.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 54842,
+   "frame_clip": 24842,
+   "ms": 993692,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2672.5,
+    646.0
+   ],
+   "ball_pitch_gsr_m": [
+    33.599999999999994,
+    -10.879999999999999
+   ],
+   "spieler_box": [
+    2659.0,
+    615.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 54874,
+   "frame_clip": 24874,
+   "ms": 994965,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2909.0,
+    705.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    -0.6800000000000006
+   ],
+   "spieler_box": [
+    2895.0,
+    673.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54917,
+   "frame_clip": 24917,
+   "ms": 996696,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2938.0,
+    716.0
+   ],
+   "ball_pitch_gsr_m": [
+    40.95,
+    1.3600000000000012
+   ],
+   "spieler_box": [
+    2924.0,
+    684.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54955,
+   "frame_clip": 24955,
+   "ms": 998200,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3160.0,
+    833.0
+   ],
+   "ball_pitch_gsr_m": [
+    39.9,
+    18.36
+   ],
+   "spieler_box": [
+    3146.0,
+    801.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 54997,
+   "frame_clip": 24997,
+   "ms": 999880,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    3186.0,
+    859.0
+   ],
+   "ball_pitch_gsr_m": [
+    36.75,
+    21.080000000000005
+   ],
+   "spieler_box": [
+    3172.0,
+    827.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55051,
+   "frame_clip": 25051,
+   "ms": 1002040,
+   "label": "PLAYER SUCCESSFUL TACKLE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2444.5,
+    820.0
+   ],
+   "ball_pitch_gsr_m": [
+    11.549999999999999,
+    19.040000000000003
+   ],
+   "spieler_box": [
+    2431.0,
+    788.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55133,
+   "frame_clip": 25133,
+   "ms": 1005320,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    2712.5,
+    774.0
+   ],
+   "ball_pitch_gsr_m": [
+    22.049999999999997,
+    13.599999999999998
+   ],
+   "spieler_box": [
+    2699.0,
+    742.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55154,
+   "frame_clip": 25154,
+   "ms": 1006160,
+   "label": "PLAYER SUCCESSFUL TACKLE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2748.5,
+    715.0
+   ],
+   "ball_pitch_gsr_m": [
+    28.35,
+    4.759999999999996
+   ],
+   "spieler_box": [
+    2735.0,
+    683.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55243,
+   "frame_clip": 25243,
+   "ms": 1009717,
+   "label": "HIGH PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    2851.0,
+    702.0
+   ],
+   "ball_pitch_gsr_m": [
+    35.699999999999996,
+    0.0
+   ],
+   "spieler_box": [
+    2837.0,
+    670.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55330,
+   "frame_clip": 25330,
+   "ms": 1013200,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1531.0,
+    702.0
+   ],
+   "ball_pitch_gsr_m": [
+    -13.65,
+    5.439999999999998
+   ],
+   "spieler_box": [
+    1517.0,
+    670.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55393,
+   "frame_clip": 25393,
+   "ms": 1015720,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1519.0,
+    809.0
+   ],
+   "ball_pitch_gsr_m": [
+    -10.499999999999998,
+    18.36
+   ],
+   "spieler_box": [
+    1505.0,
+    777.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55433,
+   "frame_clip": 25433,
+   "ms": 1017320,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1097.5,
+    822.0
+   ],
+   "ball_pitch_gsr_m": [
+    -25.2,
+    19.720000000000002
+   ],
+   "spieler_box": [
+    1083.0,
+    790.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55494,
+   "frame_clip": 25494,
+   "ms": 1019760,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1930.5,
+    771.0
+   ],
+   "ball_pitch_gsr_m": [
+    -1.050000000000001,
+    15.639999999999999
+   ],
+   "spieler_box": [
+    1917.0,
+    739.0,
+    27.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55565,
+   "frame_clip": 25565,
+   "ms": 1022600,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1597.0,
+    835.0
+   ],
+   "ball_pitch_gsr_m": [
+    -7.3500000000000005,
+    21.080000000000005
+   ],
+   "spieler_box": [
+    1583.0,
+    803.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55654,
+   "frame_clip": 25654,
+   "ms": 1026160,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1343.0,
+    739.0
+   ],
+   "ball_pitch_gsr_m": [
+    -18.9,
+    10.200000000000001
+   ],
+   "spieler_box": [
+    1329.0,
+    707.0,
+    28.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 55712,
+   "frame_clip": 25712,
+   "ms": 1028480,
+   "label": "SHOT",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1132.5,
+    719.0
+   ],
+   "ball_pitch_gsr_m": [
+    -33.6,
+    4.080000000000004
+   ],
+   "spieler_box": [
+    1118.0,
+    687.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 56373,
+   "frame_clip": 26373,
+   "ms": 1054920,
+   "label": "PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1066.5,
+    683.0
+   ],
+   "ball_pitch_gsr_m": [
+    -47.25,
+    -7.479999999999999
+   ],
+   "spieler_box": [
+    1052.0,
+    651.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 56401,
+   "frame_clip": 26401,
+   "ms": 1056040,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    975.5,
+    708.0
+   ],
+   "ball_pitch_gsr_m": [
+    -51.449999999999996,
+    -2.719999999999999
+   ],
+   "spieler_box": [
+    961.0,
+    676.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 56582,
+   "frame_clip": 26582,
+   "ms": 1063280,
+   "label": "HIGH PASS",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "goalkeeper",
+   "ball_px": [
+    1079.5,
+    699.0
+   ],
+   "ball_pitch_gsr_m": [
+    -42.0,
+    -2.040000000000002
+   ],
+   "spieler_box": [
+    1065.0,
+    667.0,
+    29.0,
+    32.0
+   ]
+  },
+  {
+   "frame_absolut": 56653,
+   "frame_clip": 26653,
+   "ms": 1066120,
+   "label": "DRIVE",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1964.5,
+    572.0
+   ],
+   "ball_pitch_gsr_m": [
+    2.100000000000002,
+    -29.24
+   ],
+   "spieler_box": [
+    1951.0,
+    541.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 56674,
+   "frame_clip": 26674,
+   "ms": 1066960,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1977.5,
+    577.0
+   ],
+   "ball_pitch_gsr_m": [
+    2.100000000000002,
+    -26.52
+   ],
+   "spieler_box": [
+    1964.0,
+    546.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 56746,
+   "frame_clip": 26746,
+   "ms": 1069840,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    1961.5,
+    609.0
+   ],
+   "ball_pitch_gsr_m": [
+    1.050000000000001,
+    -14.959999999999997
+   ],
+   "spieler_box": [
+    1948.0,
+    578.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 56754,
+   "frame_clip": 26754,
+   "ms": 1070160,
+   "label": "BALL PLAYER BLOCK",
+   "team_bas": "left",
+   "team_gsr": "left",
+   "rolle": "player",
+   "ball_px": [
+    1898.5,
+    608.0
+   ],
+   "ball_pitch_gsr_m": [
+    -2.100000000000002,
+    -14.280000000000001
+   ],
+   "spieler_box": [
+    1885.0,
+    577.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 56927,
+   "frame_clip": 26927,
+   "ms": 1077080,
+   "label": "PASS",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2045.5,
+    610.0
+   ],
+   "ball_pitch_gsr_m": [
+    5.250000000000004,
+    -13.600000000000001
+   ],
+   "spieler_box": [
+    2032.0,
+    579.0,
+    27.0,
+    31.0
+   ]
+  },
+  {
+   "frame_absolut": 56952,
+   "frame_clip": 26952,
+   "ms": 1078080,
+   "label": "DRIVE",
+   "team_bas": "right",
+   "team_gsr": "right",
+   "rolle": "player",
+   "ball_px": [
+    2244.5,
+    621.0
+   ],
+   "ball_pitch_gsr_m": [
+    12.6,
+    -11.559999999999999
+   ],
+   "spieler_box": [
+    2231.0,
+    590.0,
+    27.0,
+    31.0
+   ]
+  }
+ ]
+}

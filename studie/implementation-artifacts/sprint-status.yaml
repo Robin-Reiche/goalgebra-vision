@@ -129,6 +129,8 @@ development_status:
   # Reihenfolge 8.6 bis 8.10: 8.6 und 8.7 unabhaengig (parallel moeglich) -> 8.8 mit hartem
   # Gate (Recall >= 0.80, Precision >= 0.85) -> 8.9 NUR bei bestandenem Gate, sonst
   # streichen statt verschieben -> 8.10 nach 8.7.
+  # Stand 2026-07-28: 8.8 done mit gerissenem Gate, 8.9 daraufhin gestrichen.
+  # Rest-Epic ist damit 8.10 als einzige offene Story.
   8-1-video-upload-mit-aufnahme-anforderungen-und-pre-flight-eignungs-check: done
   8-2-modell-wahl-und-tracking-lauf-objekterkennung-team-zuordnung-und-tracking-als-asynchroner-job-mit-fortschritt-und-abbruch: done
   8-3-feldkalibrierung-kamerabewegungs-kompensation-und-kennzahlen-aggregation-mit-persistenten-ergebnissen: done
@@ -137,12 +139,14 @@ development_status:
   8-6-messbasis-und-physikalischer-plausibilitaets-filter: done
   8-7-ehrliche-auslieferung-mit-verweigerung-statt-scheinpraezision: done
   8-8-selbst-etikettiertes-detektor-nachtraining-mit-herkunftsvertrag: done
-  # 8.9 laeuft nur bei bestandenem Gate aus 8.8. Der Orchestrator dispatcht sie blind,
-  # der Schutz sitzt als erster Execution-Punkt in spec-8-9-...md: er liest
-  # implementation-artifacts/nachtrainings-gate-cv-detektor.json und haelt mit
-  # status blocked an, wenn urteil nicht "bestanden" ist oder ein Wert seinen Boden
-  # reisst. Bei verfehltem Gate wird 8.9 gestrichen, nicht verschoben.
-  8-9-metrische-assoziation-mit-kardinalitaets-grenze: ready-for-dev
+  # 8.9 GESTRICHEN am 2026-07-28, Entscheid Robin. Das Gate aus 8.8 ist gemessen
+  # gerissen (Recall 0.128 gegen Boden 0.80, Precision 0.531 gegen 0.85, Artefakt
+  # nachtrainings-gate-cv-detektor.json). Die Streichungs-Regel des Correct Course
+  # vom 2026-07-26 greift damit: streichen statt verschieben. Der Eintrag ist
+  # entfernt, damit kein Loop-Lauf ihn wieder aufgreift. Die Spec-Datei
+  # spec-8-9-metrische-assoziation-mit-kardinalitaets-grenze.md bleibt als Beleg
+  # liegen, sie traegt den gemessenen Blockierungs-Grund im Auto Run Result.
+  # Bedingung fuer eine Wiedervorlage steht in deferred-work.md.
   8-10-ball-sonde-auf-den-bestehenden-kacheln: ready-for-dev
   epic-8-retrospective: optional
   epic-9: backlog

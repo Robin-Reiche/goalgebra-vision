@@ -2,7 +2,7 @@
 title: 'Story 8.9: Metrische Assoziation mit Kardinalitäts-Grenze'
 type: 'feature'
 created: '2026-07-27'
-status: 'ready-for-dev'
+status: 'blocked'
 review_loop_iteration: 1
 followup_review_recommended: false
 context: []
@@ -287,3 +287,33 @@ Lesehilfe für die Verweise im Rest des Dokuments: "Epic-AC n" meint die n-te AC
 - Ein Voll-Lauf über ein Video ohne kalibrierbares Feld: die Analyse erscheint als fertig, das Qualitäts-Panel nennt im Klartext, dass die Feldkalibrierung nicht getragen hat und die Zuordnung deshalb in Bildpixeln lief, an der Zeile "Kalibrierungsgüte" steht der Tag "Eingeschränkt belastbar" mit genau diesem Backend-Text als Tooltip, `ball_abdeckung_anteil` ist `null` in `guete.json` und in `metrics/team_kennzahlen.json`, das Team-Panel zeigt an dieser Zeile deshalb einen Strich statt "0 %", Heatmap und Replay zeigen den Leerzustand "Keine Positionsdaten" statt einer erfundenen Bahn.
 - Ein regulärer Voll-Lauf: das Qualitäts-Panel zeigt keinen Einschränkungs-Satz, `tracks/lauf.json` trägt `assoziation.raum: "meter"` und `manifest.json` den vollen Parameterstand unter `parameter.assoziation`.
 - Das Vergleichs-Artefakt wird gelesen: es nennt den gemessenen Kandidaten im Kopf, beide Varianten auf denselben Detektionen, weist die Slot-Verluste getrennt aus und sagt in seiner Fußnote, dass ein Teil der Verbesserung aus dem zusätzlich genutzten Konfidenzband 0,50 bis 0,60 stammt und nicht aus dem Meter-Raum.
+
+## Auto Run Result
+
+Status: blocked
+Blockierende Bedingung: Das Gate aus Story 8.8 ist gemessen nicht bestanden.
+
+**Gelesene Datei:** [nachtrainings-gate-cv-detektor.json](nachtrainings-gate-cv-detektor.json), Block `gate`.
+
+**Verletzte Bedingungen** (alle drei, jede für sich blockierend):
+
+| Schlüssel | Gemessen | Boden | Urteil |
+|-----------|----------|-------|--------|
+| `urteil` | `"nicht bestanden"` | `"bestanden"` | verfehlt |
+| `recall` | 0,1276 | 0,80 | verfehlt |
+| `precision` | 0,5310 | 0,85 | verfehlt |
+
+Der erste Befehl der Story wurde gefahren und endet mit Exit 1:
+
+```
+gate NICHT bestanden {'precision': 0.5310290652003142, 'recall': 0.12760134019159078,
+ 'precision_min': 0.85, 'recall_min': 0.8, 'urteil': 'nicht bestanden'}
+```
+
+**Fall A der Zwei-Fall-Regel des Block If.** Der `gate`-Block ließ sich parsen und `urteil` trägt einen der beiden erlaubten Werte. Es liegt also ein gemessenes Urteil vor, der Lauf vom 2026-07-27T18:04:32Z hat gemessen, das Ergebnis ist nur negativ. Damit greift die Streichungs-Regel: laut Correct Course vom 2026-07-26 (`planning-artifacts/sprint-change-proposal-2026-07-26.md`) und dem Gate-Text in `planning-artifacts/epics.md` wird **Story 8.9 bei verfehltem Gate gestrichen und nicht verschoben**. Der zero-shot-Detektor bleibt in Betrieb, `vision.auswahl_gate.gewaehlt` bleibt unverändert auf `b`.
+
+Die beiden weiteren Block Ifs wurden nicht mehr geprüft, weil das erste bereits fail-closed blockiert. Die zweite Bedingung wäre ohnehin nur bei bestandenem Gate anwendbar.
+
+**Verändert wurde nichts.** Kein Code, keine Config, kein Test, kein Artefakt. Der Arbeitsbaum trägt allein diese Ergebnis-Notiz und das Frontmatter-Feld `status`. Das ist die beabsichtigte Wirkung des Execution-Task 0: zuerst prüfen, dann bauen.
+
+**Nächster Schritt für den Menschen:** Entscheiden, ob `sprint-status.yaml` den Eintrag `8-9-metrische-assoziation-mit-kardinalitaets-grenze` auf gestrichen setzt und ob Story 8.10 als Nachfolger direkt an 8.7 anschließt. Diese Entscheidung gehört nicht in einen unbeaufsichtigten Lauf.

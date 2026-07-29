@@ -1,0 +1,58 @@
+{
+  "paare": 11880,
+  "fit": 5940,
+  "test": 5940,
+  "modelle": {
+    "global (1 Homographie)": {
+      "median": 2.827,
+      "p90": 13.8987,
+      "p99": 20.7057,
+      "anzahl": 5940
+    },
+    "streifen x3": {
+      "median": 0.6224,
+      "p90": 1.8677,
+      "p99": 5.7195,
+      "anzahl": 5940
+    },
+    "streifen x6": {
+      "median": 0.497,
+      "p90": 1.0681,
+      "p99": 1.8622,
+      "anzahl": 5940
+    },
+    "streifen x8": {
+      "median": 0.4104,
+      "p90": 0.9424,
+      "p99": 1.4745,
+      "anzahl": 5940
+    },
+    "radial (Division) + 1 Homographie": {
+      "median": 0.6271,
+      "p90": 4.6372,
+      "p99": 12.1513,
+      "anzahl": 5940,
+      "parameter": {
+        "lambda": -0.77156
+      }
+    },
+    "fisheye (wie SoccerTrack) + 1 Homogr.": {
+      "median": 1.9349,
+      "p90": 5.6747,
+      "p99": 70.0032,
+      "anzahl": 5940
+    },
+    "radial + streifen x3": {
+      "median": 0.4622,
+      "p90": 1.0337,
+      "p99": 1.8214,
+      "anzahl": 5940
+    },
+    "radial + streifen x6": {
+      "median": 0.3856,
+      "p90": 0.9028,
+      "p99": 1.4455,
+      "anzahl": 5940
+    }
+  }
+}

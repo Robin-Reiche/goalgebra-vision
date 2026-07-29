@@ -1,0 +1,39 @@
+{
+  "schwellen": {
+    "pass_min_distanz_m": 5.0,
+    "pass_max_dauer_s": 4.0
+  },
+  "kontakte": 370,
+  "messungen": [
+    {
+      "skala": "wahr (GSR-Platzmeter)",
+      "gt_paesse": 186,
+      "regel_feuert": 140,
+      "decke_recall": 0.7527,
+      "gruende": {
+        "anderes_team": 34,
+        "zu_kurz": 6,
+        "zu_lang_in_zeit": 6,
+        "kein_nachfolger": 0
+      },
+      "pass_weg_median_m": 14.54,
+      "pass_weg_unter_schwelle": 6,
+      "pass_weg_n": 152
+    },
+    {
+      "skala": "gestaucht (heutige Kalibrierung)",
+      "gt_paesse": 186,
+      "regel_feuert": 110,
+      "decke_recall": 0.5914,
+      "gruende": {
+        "anderes_team": 34,
+        "zu_kurz": 36,
+        "zu_lang_in_zeit": 6,
+        "kein_nachfolger": 0
+      },
+      "pass_weg_median_m": 7.13,
+      "pass_weg_unter_schwelle": 37,
+      "pass_weg_n": 152
+    }
+  ]
+}

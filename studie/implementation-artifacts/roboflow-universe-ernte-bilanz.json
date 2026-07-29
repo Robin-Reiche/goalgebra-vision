@@ -1,0 +1,454 @@
+{
+ "projekte": 3431,
+ "bilanz": [
+  {
+   "anfrage": "like-tag:sports/soccer",
+   "status": "fertig",
+   "neu": 105,
+   "bestand": 105,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer",
+   "status": "fertig",
+   "neu": 105,
+   "bestand": 210,
+   "fehler": null
+  },
+  {
+   "anfrage": "football",
+   "status": "fertig",
+   "neu": 106,
+   "bestand": 316,
+   "fehler": null
+  },
+  {
+   "anfrage": "fussball",
+   "status": "fertig",
+   "neu": 95,
+   "bestand": 411,
+   "fehler": null
+  },
+  {
+   "anfrage": "futbol",
+   "status": "fertig",
+   "neu": 52,
+   "bestand": 463,
+   "fehler": null
+  },
+  {
+   "anfrage": "futebol",
+   "status": "fertig",
+   "neu": 37,
+   "bestand": 500,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer player",
+   "status": "fertig",
+   "neu": 34,
+   "bestand": 534,
+   "fehler": null
+  },
+  {
+   "anfrage": "football player",
+   "status": "fertig",
+   "neu": 107,
+   "bestand": 641,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer players detection",
+   "status": "fertig",
+   "neu": 31,
+   "bestand": 672,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer ball",
+   "status": "fertig",
+   "neu": 65,
+   "bestand": 737,
+   "fehler": null
+  },
+  {
+   "anfrage": "football ball",
+   "status": "fertig",
+   "neu": 89,
+   "bestand": 826,
+   "fehler": null
+  },
+  {
+   "anfrage": "ball detection",
+   "status": "fertig",
+   "neu": 101,
+   "bestand": 927,
+   "fehler": null
+  },
+  {
+   "anfrage": "small ball",
+   "status": "fertig",
+   "neu": 92,
+   "bestand": 1019,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer field",
+   "status": "fertig",
+   "neu": 20,
+   "bestand": 1039,
+   "fehler": null
+  },
+  {
+   "anfrage": "football field",
+   "status": "fertig",
+   "neu": 97,
+   "bestand": 1136,
+   "fehler": null
+  },
+  {
+   "anfrage": "pitch",
+   "status": "fertig",
+   "neu": 103,
+   "bestand": 1239,
+   "fehler": null
+  },
+  {
+   "anfrage": "field keypoints",
+   "status": "fertig",
+   "neu": 77,
+   "bestand": 1316,
+   "fehler": null
+  },
+  {
+   "anfrage": "pitch keypoints",
+   "status": "fertig",
+   "neu": 3,
+   "bestand": 1319,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer field lines",
+   "status": "fertig",
+   "neu": 25,
+   "bestand": 1344,
+   "fehler": null
+  },
+  {
+   "anfrage": "football pitch segmentation",
+   "status": "fertig",
+   "neu": 18,
+   "bestand": 1362,
+   "fehler": null
+  },
+  {
+   "anfrage": "field lines",
+   "status": "fertig",
+   "neu": 53,
+   "bestand": 1415,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:goalkeeper",
+   "status": "fertig",
+   "neu": 92,
+   "bestand": 1507,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:referee",
+   "status": "fertig",
+   "neu": 55,
+   "bestand": 1562,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:player",
+   "status": "fertig",
+   "neu": 70,
+   "bestand": 1632,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:ball",
+   "status": "fertig",
+   "neu": 69,
+   "bestand": 1701,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:pitch",
+   "status": "fertig",
+   "neu": 86,
+   "bestand": 1787,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:field",
+   "status": "fertig",
+   "neu": 97,
+   "bestand": 1884,
+   "fehler": null
+  },
+  {
+   "anfrage": "tactical camera",
+   "status": "fertig",
+   "neu": 106,
+   "bestand": 1990,
+   "fehler": null
+  },
+  {
+   "anfrage": "wide angle football",
+   "status": "fertig",
+   "neu": 102,
+   "bestand": 2092,
+   "fehler": null
+  },
+  {
+   "anfrage": "panorama football",
+   "status": "fertig",
+   "neu": 27,
+   "bestand": 2119,
+   "fehler": null
+  },
+  {
+   "anfrage": "panoramic soccer",
+   "status": "fertig",
+   "neu": 2,
+   "bestand": 2121,
+   "fehler": null
+  },
+  {
+   "anfrage": "veo",
+   "status": "fertig",
+   "neu": 71,
+   "bestand": 2192,
+   "fehler": null
+  },
+  {
+   "anfrage": "pixellot",
+   "status": "fertig",
+   "neu": 51,
+   "bestand": 2243,
+   "fehler": null
+  },
+  {
+   "anfrage": "spiideo",
+   "status": "fertig",
+   "neu": 26,
+   "bestand": 2269,
+   "fehler": null
+  },
+  {
+   "anfrage": "trace football",
+   "status": "fertig",
+   "neu": 24,
+   "bestand": 2293,
+   "fehler": null
+  },
+  {
+   "anfrage": "hudl",
+   "status": "fertig",
+   "neu": 38,
+   "bestand": 2331,
+   "fehler": null
+  },
+  {
+   "anfrage": "amateur football",
+   "status": "fertig",
+   "neu": 12,
+   "bestand": 2343,
+   "fehler": null
+  },
+  {
+   "anfrage": "grassroots football",
+   "status": "fertig",
+   "neu": 2,
+   "bestand": 2345,
+   "fehler": null
+  },
+  {
+   "anfrage": "team classification",
+   "status": "fertig",
+   "neu": 0,
+   "bestand": 2350,
+   "fehler": null
+  },
+  {
+   "anfrage": "jersey",
+   "status": "fertig",
+   "neu": 0,
+   "bestand": 2350,
+   "fehler": null
+  },
+  {
+   "anfrage": "offside",
+   "status": "fertig",
+   "neu": 0,
+   "bestand": 2350,
+   "fehler": null
+  },
+  {
+   "anfrage": "drone soccer",
+   "status": "fertig",
+   "neu": 6,
+   "bestand": 2356,
+   "fehler": null
+  },
+  {
+   "anfrage": "aerial football",
+   "status": "fertig",
+   "neu": 59,
+   "bestand": 2415,
+   "fehler": null
+  },
+  {
+   "anfrage": "top view soccer",
+   "status": "fertig",
+   "neu": 105,
+   "bestand": 2520,
+   "fehler": null
+  },
+  {
+   "anfrage": "birds eye soccer",
+   "status": "fertig",
+   "neu": 57,
+   "bestand": 2577,
+   "fehler": null
+  },
+  {
+   "anfrage": "full pitch",
+   "status": "fertig",
+   "neu": 56,
+   "bestand": 2633,
+   "fehler": null
+  },
+  {
+   "anfrage": "whole field soccer",
+   "status": "fertig",
+   "neu": 29,
+   "bestand": 2662,
+   "fehler": null
+  },
+  {
+   "anfrage": "long shot soccer",
+   "status": "fertig",
+   "neu": 25,
+   "bestand": 2687,
+   "fehler": null
+  },
+  {
+   "anfrage": "stadium camera",
+   "status": "fertig",
+   "neu": 21,
+   "bestand": 2708,
+   "fehler": null
+  },
+  {
+   "anfrage": "youth soccer",
+   "status": "fertig",
+   "neu": 0,
+   "bestand": 2708,
+   "fehler": null
+  },
+  {
+   "anfrage": "sunday league",
+   "status": "fertig",
+   "neu": 106,
+   "bestand": 2814,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:goalkeeper images>1000",
+   "status": "fertig",
+   "neu": 48,
+   "bestand": 2862,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:referee images>1000",
+   "status": "fertig",
+   "neu": 17,
+   "bestand": 2879,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccer images>5000",
+   "status": "fertig",
+   "neu": 55,
+   "bestand": 2934,
+   "fehler": null
+  },
+  {
+   "anfrage": "football images>5000",
+   "status": "fertig",
+   "neu": 47,
+   "bestand": 2981,
+   "fehler": null
+  },
+  {
+   "anfrage": "class:ball images>2000",
+   "status": "fertig",
+   "neu": 35,
+   "bestand": 3016,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccertrack",
+   "status": "fertig",
+   "neu": 16,
+   "bestand": 3032,
+   "fehler": null
+  },
+  {
+   "anfrage": "soccernet",
+   "status": "fertig",
+   "neu": 16,
+   "bestand": 3048,
+   "fehler": null
+  },
+  {
+   "anfrage": "dfl bundesliga",
+   "status": "fertig",
+   "neu": 69,
+   "bestand": 3117,
+   "fehler": null
+  },
+  {
+   "anfrage": "football tracking",
+   "status": "fertig",
+   "neu": 100,
+   "bestand": 3217,
+   "fehler": null
+  },
+  {
+   "anfrage": "player tracking",
+   "status": "fertig",
+   "neu": 32,
+   "bestand": 3249,
+   "fehler": null
+  },
+  {
+   "anfrage": "futsal",
+   "status": "fertig",
+   "neu": 89,
+   "bestand": 3338,
+   "fehler": null
+  },
+  {
+   "anfrage": "sports field registration",
+   "status": "fertig",
+   "neu": 80,
+   "bestand": 3418,
+   "fehler": null
+  },
+  {
+   "anfrage": "homography soccer",
+   "status": "fertig",
+   "neu": 13,
+   "bestand": 3431,
+   "fehler": null
+  }
+ ],
+ "ungemessen": []
+}

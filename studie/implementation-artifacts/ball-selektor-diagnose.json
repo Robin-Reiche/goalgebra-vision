@@ -1,0 +1,27 @@
+{
+  "frage_1_erreichbarkeit": {
+    "ground_truth_auf_raster": 77,
+    "davon_von_der_sonde_gefunden": 70,
+    "davon_ueber_den_nachbar_deckel_erreichbar": 70,
+    "anteil_erreichbar": 1.0,
+    "bester_rang_median": 0.0,
+    "nachbar_deckel": 16,
+    "deutung": "Liegt der Anteil deutlich unter 1, misst der Selektor den Deckel und nicht die Bewegung."
+  },
+  "frage_2_dichte": {
+    "kandidaten_im_gatter_um_den_ball_median": 25.5,
+    "p90": 102.4,
+    "maximum": 293,
+    "gatter_px": 150.0,
+    "vorframe_kandidaten_im_gatter_median": 29.5
+  },
+  "frage_3_pfad": {
+    "frames_mit_wahl": 5399,
+    "brueche": 0,
+    "anteil_am_nachbar_deckel": 0.7958,
+    "schritt_px_median": 22.9,
+    "schritt_px_p90": 33.21,
+    "anteil_schritte_unter_5px": 0.0031,
+    "deutung": "Ein Median nahe 0 heisst, der Pfad steht: ortsfester Fehlfund. Ein Median im Bereich der Ballbewegung heisst, er laeuft auf etwas anderem Bewegten."
+  }
+}

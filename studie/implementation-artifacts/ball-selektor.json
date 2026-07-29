@@ -1,0 +1,444 @@
+{
+  "beschreibung": "Ball-Selektor: Viterbi ueber Paar-Zustaende auf den Kandidaten der Sonde. Obergrenze ist der Kandidaten-Recall (0,909 exakt und 0,932 naechster, bei 50 px), nicht 1,0.",
+  "dump": "kandidaten.f32",
+  "dump_meta": {
+    "video": "117092_excerpt.mp4",
+    "video_pfad": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+    "breite": 3840,
+    "hoehe": 1906,
+    "fps": 25.0,
+    "frames_gesamt": 27000,
+    "abtast_schritt": 5,
+    "frames_ausgewertet": 5400,
+    "kandidaten_gesamt": 8484062,
+    "kandidaten_je_frame_median": 969.0,
+    "spalten": [
+      "frame",
+      "mitte_x",
+      "mitte_y",
+      "flaeche",
+      "breite",
+      "hoehe"
+    ],
+    "dtype": "float32",
+    "laufzeit_s": 7076.56,
+    "sonde": {
+      "abtast_fps": 5.0,
+      "min_flaeche_px": 4,
+      "max_flaeche_px": 300,
+      "max_seitenverhaeltnis": 4.0,
+      "hintergrund_historie_frames": 250,
+      "hintergrund_varianz_schwelle": 16.0
+    },
+    "kachelung": {
+      "spalten": 4,
+      "zeilen": 2,
+      "ueberlappung_px": 128
+    }
+  },
+  "obergrenze_recall_50px": {
+    "exakt": 0.909,
+    "naechster": 0.932
+  },
+  "zufalls_erwartung": 0.00103,
+  "laeufe": [
+    {
+      "parameter": {
+        "gatter_px": 150.0,
+        "kappung_px": 60.0,
+        "min_schritt_px": 0.0,
+        "stillstand_gewicht": 0.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.7958,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 277.7,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.0,
+            "200.0": 0.0
+          },
+          "abstand_px": {
+            "median": 1234.0,
+            "p90": 2466.6,
+            "min": 414.3,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.0,
+            "200.0": 0.0
+          },
+          "abstand_px": {
+            "median": 1406.6,
+            "p90": 2523.0,
+            "min": 230.6,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 150.0,
+        "kappung_px": 60.0,
+        "min_schritt_px": 20.0,
+        "stillstand_gewicht": 1.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.7958,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 274.2,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.026,
+            "200.0": 0.039
+          },
+          "abstand_px": {
+            "median": 1161.2,
+            "p90": 2243.1,
+            "min": 62.4,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.0054,
+            "200.0": 0.0243
+          },
+          "abstand_px": {
+            "median": 1285.6,
+            "p90": 2375.0,
+            "min": 62.4,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 150.0,
+        "kappung_px": 60.0,
+        "min_schritt_px": 40.0,
+        "stillstand_gewicht": 1.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.7958,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 282.7,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.013,
+            "200.0": 0.026
+          },
+          "abstand_px": {
+            "median": 1211.3,
+            "p90": 2355.5,
+            "min": 86.7,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.0081,
+            "200.0": 0.0378
+          },
+          "abstand_px": {
+            "median": 1358.4,
+            "p90": 2366.9,
+            "min": 86.7,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 100.0,
+        "kappung_px": 40.0,
+        "min_schritt_px": 30.0,
+        "stillstand_gewicht": 1.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.6305,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 218.5,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.013,
+            "50.0": 0.013,
+            "100.0": 0.013,
+            "200.0": 0.013
+          },
+          "abstand_px": {
+            "median": 1192.5,
+            "p90": 2061.5,
+            "min": 15.0,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0027,
+            "50.0": 0.0027,
+            "100.0": 0.0027,
+            "200.0": 0.0108
+          },
+          "abstand_px": {
+            "median": 1317.2,
+            "p90": 2330.1,
+            "min": 15.0,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 200.0,
+        "kappung_px": 80.0,
+        "min_schritt_px": 30.0,
+        "stillstand_gewicht": 2.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.8833,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 341.2,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.0,
+            "200.0": 0.0
+          },
+          "abstand_px": {
+            "median": 1344.5,
+            "p90": 2438.5,
+            "min": 326.0,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0,
+            "100.0": 0.0,
+            "200.0": 0.0108
+          },
+          "abstand_px": {
+            "median": 1457.4,
+            "p90": 2418.2,
+            "min": 138.3,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 150.0,
+        "kappung_px": 60.0,
+        "min_schritt_px": 20.0,
+        "stillstand_gewicht": 1.0,
+        "groessen_gewicht": 10.0,
+        "ziel_flaeche_px": 24.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.7958,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 326.2,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.013,
+            "100.0": 0.013,
+            "200.0": 0.026
+          },
+          "abstand_px": {
+            "median": 1710.6,
+            "p90": 2362.4,
+            "min": 45.3,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0027,
+            "50.0": 0.0189,
+            "100.0": 0.0378,
+            "200.0": 0.0757
+          },
+          "abstand_px": {
+            "median": 1533.6,
+            "p90": 2380.0,
+            "min": 20.9,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 150.0,
+        "kappung_px": 60.0,
+        "min_schritt_px": 20.0,
+        "stillstand_gewicht": 1.0,
+        "groessen_gewicht": 40.0,
+        "ziel_flaeche_px": 24.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.7958,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 320.2,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.013,
+            "100.0": 0.013,
+            "200.0": 0.026
+          },
+          "abstand_px": {
+            "median": 2111.7,
+            "p90": 2676.0,
+            "min": 45.3,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0108,
+            "100.0": 0.0162,
+            "200.0": 0.0243
+          },
+          "abstand_px": {
+            "median": 1934.1,
+            "p90": 2629.6,
+            "min": 28.9,
+            "anzahl": 370
+          }
+        }
+      ]
+    },
+    {
+      "parameter": {
+        "gatter_px": 150.0,
+        "kappung_px": 60.0,
+        "min_schritt_px": 20.0,
+        "stillstand_gewicht": 1.0,
+        "groessen_gewicht": 150.0,
+        "ziel_flaeche_px": 24.0
+      },
+      "brueche": 0,
+      "nachbar_deckel": 16,
+      "anteil_am_deckel": 0.7958,
+      "frames_mit_wahl": 5399,
+      "laufzeit_s": 339.3,
+      "messungen": [
+        {
+          "name": "exakt auf dem Abtastraster",
+          "ground_truth_punkte": 77,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.013,
+            "100.0": 0.013,
+            "200.0": 0.013
+          },
+          "abstand_px": {
+            "median": 2136.5,
+            "p90": 2691.6,
+            "min": 27.1,
+            "anzahl": 77
+          }
+        },
+        {
+          "name": "naechster ausgewerteter Frame",
+          "ground_truth_punkte": 370,
+          "frames_ohne_wahl": 0,
+          "recall_je_radius": {
+            "24.0": 0.0,
+            "50.0": 0.0054,
+            "100.0": 0.0081,
+            "200.0": 0.0243
+          },
+          "abstand_px": {
+            "median": 1993.7,
+            "p90": 2645.7,
+            "min": 27.1,
+            "anzahl": 370
+          }
+        }
+      ]
+    }
+  ]
+}

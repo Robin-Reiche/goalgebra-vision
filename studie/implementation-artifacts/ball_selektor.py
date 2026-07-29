@@ -76,6 +76,9 @@ def viterbi(
     kappung_px: float,
     min_schritt_px: float,
     stillstand_gewicht: float,
+    log_flaechen: dict[int, np.ndarray] | None = None,
+    ziel_log_flaeche: float = 0.0,
+    groessen_gewicht: float = 0.0,
 ) -> tuple[dict[int, int], int, float]:
     """Der billigste Pfad durch die Kandidaten. Gibt Frame -> Kandidatenindex.
 
@@ -189,6 +192,13 @@ def viterbi(
         # Stillstand kostet, sonst gewinnt der ortsfeste Fehlfund mit Kosten 0.
         tempo = np.hypot(*schritt_vektor.T)
         kosten = kosten + stillstand_gewicht * np.maximum(0.0, min_schritt_px - tempo)
+        if groessen_gewicht and log_flaechen is not None:
+            # Groessen-Prior auf den Zielkandidaten. Log-Skala, weil die
+            # gemessene Ball-Flaeche ueber zwei Groessenordnungen streut
+            # (4 bis 242 px): am Kontakt verschmilzt der Ball mit dem Fuss-Blob.
+            kosten = kosten + groessen_gewicht * np.abs(
+                log_flaechen[b][neu_k] - ziel_log_flaeche
+            )
         neu_kosten = sk[zustand] + kosten
 
         # Je Zielzustand (j,k) nur den billigsten Vorgaenger behalten.
@@ -291,6 +301,10 @@ def main() -> int:
     daten, spannen = lade_kandidaten(dump)
     frames = sorted(spannen)
     punkte = {f: daten[s:e, 1:3].astype(np.float64) for f, (s, e) in spannen.items()}
+    log_flaechen = {
+        f: np.log(np.maximum(daten[s:e, 3].astype(np.float64), 1.0))
+        for f, (s, e) in spannen.items()
+    }
     kandidaten_gesamt = len(daten)
     kandidaten_median = int(np.median([e - s for s, e in spannen.values()]))
     del daten  # die Kopien in punkte reichen, das Rohband nicht mehr halten
@@ -324,12 +338,26 @@ def main() -> int:
         {"gatter_px": 150.0, "kappung_px": 60.0, "min_schritt_px": 40.0, "stillstand_gewicht": 1.0},
         {"gatter_px": 100.0, "kappung_px": 40.0, "min_schritt_px": 30.0, "stillstand_gewicht": 1.0},
         {"gatter_px": 200.0, "kappung_px": 80.0, "min_schritt_px": 30.0, "stillstand_gewicht": 2.0},
+        # Mit Groessen-Prior. Die Zielflaeche ist gemessen, nicht hergeleitet:
+        # Median der 70 Ball-Kandidaten auf dem Abtastraster ist 24 px, gegen
+        # 6 px ueber alle 8.484.062 Kandidaten.
+        {"gatter_px": 150.0, "kappung_px": 60.0, "min_schritt_px": 20.0,
+         "stillstand_gewicht": 1.0, "groessen_gewicht": 10.0, "ziel_flaeche_px": 24.0},
+        {"gatter_px": 150.0, "kappung_px": 60.0, "min_schritt_px": 20.0,
+         "stillstand_gewicht": 1.0, "groessen_gewicht": 40.0, "ziel_flaeche_px": 24.0},
+        {"gatter_px": 150.0, "kappung_px": 60.0, "min_schritt_px": 20.0,
+         "stillstand_gewicht": 1.0, "groessen_gewicht": 150.0, "ziel_flaeche_px": 24.0},
     ]
 
     laeufe = []
     for nummer, parameter in enumerate(varianten, 1):
+        argumente = dict(parameter)
+        ziel_flaeche = argumente.pop("ziel_flaeche_px", None)
+        if argumente.get("groessen_gewicht"):
+            argumente["log_flaechen"] = log_flaechen
+            argumente["ziel_log_flaeche"] = float(np.log(ziel_flaeche))
         beginn = time.monotonic()
-        wahl, brueche, saettigung = viterbi(frames, punkte, **parameter)
+        wahl, brueche, saettigung = viterbi(frames, punkte, **argumente)
         dauer = time.monotonic() - beginn
         lauf = {
             "parameter": parameter,

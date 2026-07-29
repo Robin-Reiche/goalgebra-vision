@@ -1,0 +1,60 @@
+{
+  "beschreibung": "Zeitliche Stabilitaet eines Overlays auf den vorhandenen Tracks, je Halte-Fenster. GT-frei, weil fuer diesen Lauf keine Ground Truth existiert.",
+  "lauf": "20260725T164213Z_d6683c",
+  "fps": 25.0,
+  "tracks": 79,
+  "frames": 374,
+  "hinweis": "boxen_je_frame_median ist eine Zaehlung gegen die erwartete Spielerzahl, KEIN Recall. Ob die gezeichneten Boxen verschiedene richtige Spieler sind, ist ohne Ground Truth nicht belegbar.",
+  "messungen": [
+    {
+      "halte_fenster_frames": 0,
+      "halte_fenster_s": 0.0,
+      "boxen_je_frame_median": 15.0,
+      "erwartete_spieler": 22,
+      "sichtbarkeit_median_frames": 6.0,
+      "sichtbarkeit_median_s": 0.24,
+      "anteil_abschnitte_unter_halbe_sekunde": 0.6622,
+      "flackern_je_frame": 0.1048
+    },
+    {
+      "halte_fenster_frames": 5,
+      "halte_fenster_s": 0.2,
+      "boxen_je_frame_median": 16.0,
+      "erwartete_spieler": 22,
+      "sichtbarkeit_median_frames": 18.5,
+      "sichtbarkeit_median_s": 0.74,
+      "anteil_abschnitte_unter_halbe_sekunde": 0.4,
+      "flackern_je_frame": 0.0527
+    },
+    {
+      "halte_fenster_frames": 12,
+      "halte_fenster_s": 0.48,
+      "boxen_je_frame_median": 17.0,
+      "erwartete_spieler": 22,
+      "sichtbarkeit_median_frames": 37.0,
+      "sichtbarkeit_median_s": 1.48,
+      "anteil_abschnitte_unter_halbe_sekunde": 0.3211,
+      "flackern_je_frame": 0.0294
+    },
+    {
+      "halte_fenster_frames": 25,
+      "halte_fenster_s": 1.0,
+      "boxen_je_frame_median": 19.0,
+      "erwartete_spieler": 22,
+      "sichtbarkeit_median_frames": 51.0,
+      "sichtbarkeit_median_s": 2.04,
+      "anteil_abschnitte_unter_halbe_sekunde": 0.2022,
+      "flackern_je_frame": 0.022
+    },
+    {
+      "halte_fenster_frames": 50,
+      "halte_fenster_s": 2.0,
+      "boxen_je_frame_median": 20.0,
+      "erwartete_spieler": 22,
+      "sichtbarkeit_median_frames": 51.5,
+      "sichtbarkeit_median_s": 2.06,
+      "anteil_abschnitte_unter_halbe_sekunde": 0.2,
+      "flackern_je_frame": 0.0186
+    }
+  ]
+}

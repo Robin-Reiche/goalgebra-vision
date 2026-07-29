@@ -1,0 +1,28 @@
+{
+  "sonden": {
+    "100": {
+      "bester_referenzframe": 7291,
+      "versatz": 7191,
+      "mittlerer_abstand_px": 55.38,
+      "zweitbester_abstand_px": 55.41,
+      "median_abstand_ueber_alle_frames_px": 120.82
+    },
+    "200": {
+      "bester_referenzframe": 7860,
+      "versatz": 7660,
+      "mittlerer_abstand_px": 114.47,
+      "zweitbester_abstand_px": 114.57,
+      "median_abstand_ueber_alle_frames_px": 182.06
+    },
+    "300": {
+      "bester_referenzframe": 22824,
+      "versatz": 22524,
+      "mittlerer_abstand_px": 51.64,
+      "zweitbester_abstand_px": 51.72,
+      "median_abstand_ueber_alle_frames_px": 108.58
+    }
+  },
+  "versatz_eindeutig": false,
+  "versatz": null,
+  "deutung": "Ein fuer alle Sonden gleicher Versatz mit einem Abstand deutlich unter dem Median belegt die Herkunft. Sonst stammt der Klipp nicht aus diesem Referenzvideo und es gibt fuer den Dashboard-Lauf keine Ground Truth."
+}

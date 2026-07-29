@@ -1,5 +1,13 @@
 # Deferred Work
 
+- source_spec: `{project-root}/studie/planning-artifacts/sprint-change-proposal-2026-07-29.md`
+  summary: Eine feste globale Kachelung kann die vier Videoformate nicht zugleich bedienen. 8x2 ist der richtige Hebel fuer die 14 Dateien mit 4096x1080 und der falsche fuer das Referenzvideo 3840x1906, auf dem alle Kennzahlen gemessen wurden.
+  evidence: Nachgerechnet ueber `tracking.kachel_grenzen` am 2026-07-29. Seitenverhaeltnisse je Material: 4096x1080 traegt bei 4x2 1,725 bis 1,916 und bei 8x2 0,958 bis 1,150, das Referenzvideo 3840x1906 dagegen bei 4x2 1,006 bis 1,125 und bei 8x2 0,562 bis 0,681. Eine Umstellung auf 8x2 fuehrt die 14 Hauptdateien nahe an quadratisch und das Referenzvideo aus dem Optimum heraus. Damit ist jede auf dem Referenzvideo gemessene Gate-Zahl nach einer Umstellung nicht mehr vergleichbar. Faellig, sobald die Kachelung angefasst wird: dann die Kachelung aus dem gemessenen Seitenverhaeltnis je Datei ableiten statt sie global zu setzen, und das Auswahl-Gate auf demselben Material fahren wie den Job.
+
+- source_spec: `{project-root}/studie/implementation-artifacts/ledger-triage-2026-07-29.md`
+  summary: Das Ledger steht im Alt-Format. Von 62 Eintraegen traegt genau einer das `### DW-<n>:`-Format, das `Ledger-Sweep` als einziges erkennt. Jeder kuenftige Sweep sieht 61 Eintraege nicht und haelt ein leeres Ergebnis fuer sauber.
+  evidence: `grep -c "^### DW-"` liefert 1, `grep -c "^- source_spec:"` liefert 61. Schritt 1 des Sweep-Skills liest ausschliesslich `### DW-<n>:`-Bloecke mit `status: open`. Der Migrationsmodus (`--migrate`) des Skills setzt `LOOP_MODE=1` und einen Manifest-Pfad aus einem Loop-Lauf voraus, beides liegt nicht vor, und ein Umsetzungs-Lauf-Orchestrator ist im Repo nicht installiert. Die Umformung ist mechanisch und betrifft 61 Eintraege. Faellig nach der Abgabe, nicht in dieser Timebox: bis dahin ersetzt `ledger-triage-2026-07-29.md` den Sweep.
+
 - source_spec: `{project-root}/studie/implementation-artifacts/spec-1-1-projekt-fundament.md`
   summary: Das Projekt-Fundament hat außer Drift-Check und pytest kein Qualitäts-Gate — kein Lint (ruff/ESLint), kein Typecheck-Script (mypy/tsc standalone) auf beiden Sprachseiten.
   evidence: create-next-app-Scaffold ohne ESLint übernommen, web/package.json hat weder lint- noch typecheck-Script, kein ruff/mypy in den pyproject.toml — jede Folge-Story baut ungeprüft darauf auf.
@@ -216,6 +224,7 @@ status: open
   evidence: `vision.qualitaet.reprojektionsfehler_max_meter: 2.0` wird gegen `kalibrierung.reprojektionsfehler` auf genau den Korrespondenzen geprueft, die `fitte_homographie` behalten hat. Gemessen: 0,816 m in-sample gegen 13,472 m out-of-sample, das Gate haette den Fehler um Faktor 16 nicht bemerkt und hat ihn nicht bemerkt. Faellig zusammen mit dem Fit-Fehler: wo GSR vorliegt out-of-sample messen, sonst mindestens Kreuzvalidierung ueber zurueckgehaltene Korrespondenzen.
 
 - source_spec: `{project-root}/studie/implementation-artifacts/ball-ground-truth-aus-bas.md`
+  status: GESCHLOSSEN 2026-07-29. Gemessen in `befund-ball-kandidaten-recall-2026-07-29.md` und `ball-kandidaten-recall.json` (Commit f380e99): Recall 0,909 exakt und 0,932 ueber alle 370 Kontakte bei 50 px, kein Ground-Truth-Frame ohne Kandidaten. Der Nachfolge-Eintrag mit dem Ergebnis steht weiter unten. Trage-Beleg: `ledger-triage-2026-07-29.md` Abschnitt 3.1.
   summary: Der Kandidaten-Recall der Ball-Sonde gegen die neue BAS-Ground-Truth ist noch nicht gemessen, weil `run_ball_sonde` nur Aggregate haelt und keine Kandidatenpositionen.
   evidence: `ball-ground-truth-aus-bas.json` traegt 370 Ballpositionen aus dem Join von BAS-Ereignis und GSR-Spielerbox, 206 davon im 10-Minuten-Messfenster. Die Sonde liefert 958 Kandidaten je Frame im Median, aber `ball-sonde.json` haelt nur `kandidaten.gesamt`, `je_frame` und die Ortsfestigkeit, keine Positionen. Ein Lauf, der an den 370 Ziel-Frames die Kandidaten mitschreibt, beantwortet die eigentliche Frage der Story 8.10: ist der echte Ball ueberhaupt in der Kandidatenmenge. Empfohlener Matching-Radius 50 px statt der konfigurierten 24, weil die Ground Truth selbst rund 1 m Unsicherheit traegt.
 

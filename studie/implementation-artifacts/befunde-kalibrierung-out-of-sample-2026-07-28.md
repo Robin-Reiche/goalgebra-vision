@@ -88,10 +88,19 @@ Alle Meter- und Sekunden-Kennzahlen der Aggregation stehen auf dieser Projektion
 | `max_geschwindigkeit_m_s` (Ausreißerfilter) | 12,0 m/s | 18,4 bis 34,5 m/s |
 | `sprint_min_geschwindigkeit_m_s` | 5,5 m/s | 8,4 bis 15,8 m/s |
 
-Das erklärt zwei bisher dem Ball zugeschriebene Befunde ohne Rest:
+Das erklärt einen Teil zweier bisher dem Ball zugeschriebener Befunde:
 
 - **Pass-Recall 0,03 bei Präzision 1,000** (`heuristik-gate-cv.md`, 3 von 100). Ein realer Pass über 8 m misst rund 4 m und fällt unter `pass_min_distanz_m: 5.0`. Was übrig bleibt, sind die wenigen sehr langen Bälle, und die sind dann auch richtig, daher die Präzision von 1,000.
 - **Schuss-Recall 0,000** (0 von 8). Ein Schuss müsste real über 18 m/s liegen, um die Schwelle zu reißen. Amateurschüsse liegen typisch darunter.
+
+**Nachtrag 2026-07-29:** Das "ohne Rest" ist gemessen falsch und ist oben
+gestrichen. Bei wahren GSR-Platzmetern feuert die Pass-Regel auf 140 von 186
+pass-artigen BAS-Labels (Decke 0,753), durch die gemessene Stauchung geschoben
+auf 110 (0,591), der Produktivwert ist 0,03. Die Stauchung drückt 31
+zusätzliche Pässe unter `pass_min_distanz_m: 5.0`, nicht 97. Die Kalibrierung
+erklärt damit rund ein Sechstel der Lücke, der Rest ist die Ballauswahl. Beleg:
+`befunde-kalibrier-modellklasse-und-pass-decke-2026-07-29.md` und
+`befund-ball-kandidaten-recall-2026-07-29.md`.
 
 Betroffen sind außerdem Laufdistanz, Sprintzahl, Ballbesitzdauer, Mannschaftslänge und jede Heatmap, also die Substanz des Hauptfeatures.
 

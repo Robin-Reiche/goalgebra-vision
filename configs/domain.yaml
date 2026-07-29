@@ -625,7 +625,11 @@ vision:
     # dasselbe Bild, Recall 0.596 -> 0.645 bei unveraenderter Precision.
     # Der Grund ist die Verzerrung: eine 3x2-Kachel des 4096x1080-Materials
     # hat Seitenverhaeltnis 2.23 und wird auf den quadratischen 640er-Eingang
-    # gequetscht, eine 4x2-Kachel liegt bei 1.01. Mehr Kacheln sind nicht
+    # gequetscht, eine 4x2-Kachel liegt dort bei 1.73 bis 1.92. Die 1.01 gilt
+    # fuer 3840x1906, also fuer das Referenzvideo, auf dem alle Kennzahlen
+    # gemessen wurden. Fuer die 14 Dateien mit 4096x1080 ist 4x2 damit nicht
+    # die nahezu quadratische Kachelung, als die dieser Kommentar sie fuehrte
+    # (nachgerechnet ueber kachel_grenzen, 2026-07-29). Mehr Kacheln sind nicht
     # automatisch besser, 4x3 hob den Recall weiter auf 0.693, senkte die
     # Precision aber auf 0.659 (mehr Doppel-Detektionen in den Ueberlappungen,
     # als die NMS zusammenfuehrt).

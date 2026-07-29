@@ -39,7 +39,7 @@ Aus dem Nutzer-Lauf `20260725T164213Z_d6683c` (374 Frames): 81 Tracks für rund 
 
 5. **Der einzige nachweislich frame-unabhängige manuelle Prior ist die Team-Farbe.** Trikotfarbe bewegt sich nicht, ein gesetzter Farb-Seed wirkt über den ganzen Lauf. Jeder identitätsbezogene Prior verfällt mit der Track-Lebensdauer von rund 2,2 Sekunden.
 
-6. **Die Messbasis passt nicht zum Material.** Von 20 Videos in `files/` haben 16 die Auflösung 4096x1080, gemessen wurde ausschließlich auf 3840x1906. Auf den 16 Dateien ergibt die aktive 4x2-Kachelung Kacheln im Seitenverhältnis 1,72, die auf den quadratischen Modelleingang gequetscht werden. Der dokumentierte Recall-Gewinn von 0,609 auf 0,658 gilt für die Geometrie, in der 4x2 zufällig fast quadratisch ist.
+6. **Die Messbasis passt nicht zum Material.** Von 20 Videos in `files/` haben 14 die Auflösung 4096x1080, gemessen wurde ausschließlich auf 3840x1906. Das Material trägt vier Formate, nicht zwei: 14x 4096x1080, 2x 4096x1084, 2x 3840x1504, 2x 3840x1906 (ffprobe über alle 20 Dateien, 2026-07-29). Auf den 14 Dateien ergibt die aktive 4x2-Kachelung Kacheln im Seitenverhältnis 1,725 bis 1,916, die auf den quadratischen Modelleingang gequetscht werden. Der dokumentierte Recall-Gewinn von 0,609 auf 0,658 gilt für die Geometrie, in der 4x2 zufällig fast quadratisch ist.
 
 7. **Story 8.5 bindet Korrekturen an `lauf_utc` und verwirft sie beim Neulauf.** Jede Pipeline-Verbesserung löscht rückwirkend jede Minute Nutzer-Klickarbeit. Das ist technisch richtig und schließt Klick-Features aus, solange die Pipeline nicht stabil ist.
 

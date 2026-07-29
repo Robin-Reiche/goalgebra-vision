@@ -47,6 +47,14 @@ generated: 2026-07-11
 # b bestanden, gewaehlt b. Drei Deferred-Eintraege. Gates core 157, pipeline 573, api 223.
 # Story 8.2 auf review, Epic 8 entblockt fuer 8.3. Beleg:
 # planning-artifacts/sprint-change-proposal-2026-07-22.md
+# 2026-07-29 Correct Course: fuenf Korrekturen an Epic-8-Artefakten und PRD angewendet
+# (Scope Minor, keine Epic- oder Story-Aenderung). Widerlegt sind der Satz "ohne Rest" im
+# Kalibrier-Befund, die Zahl 16x 4096x1080 im CV-Genauigkeits-Befund und das Seitenverhaeltnis
+# 1.01 im domain.yaml-Kachelungs-Kommentar; ergaenzt sind die Ball-Genauigkeits-Bedingung in
+# FR-42 und FR-43. 1277 Tests gruen. Beleg:
+# planning-artifacts/sprint-change-proposal-2026-07-29.md
+# Ledger-Triage statt Ledger-Sweep (Skill nicht ausfuehrbar, Gruende im Dokument):
+# implementation-artifacts/ledger-triage-2026-07-29.md
 last_updated: 2026-07-27  # Story 8.6 done (zwei Review-Durchgaenge, drei Messbasis-Artefakte).
                           # Stories 8.7 bis 8.10 kontextualisiert (spec-8-7 bis spec-8-10),
                           # alle auf ready-for-dev fuer einen Lauf ueber das ganze Rest-Epic.

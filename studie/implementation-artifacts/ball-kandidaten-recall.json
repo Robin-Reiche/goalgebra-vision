@@ -1,0 +1,43 @@
+{
+  "video": "117092_excerpt.mp4",
+  "frames_ausgewertet": 5400,
+  "abtast_schritt": 5,
+  "kandidaten_je_frame_median": 969.0,
+  "kandidaten_gesamt": 8484062,
+  "messungen": [
+    {
+      "name": "exakt auf dem Abtastraster",
+      "ground_truth_punkte": 77,
+      "frames_ohne_kandidaten": 0,
+      "recall_je_radius": {
+        "24.0": 0.6494,
+        "50.0": 0.9091,
+        "100.0": 1.0,
+        "200.0": 1.0
+      },
+      "abstand_px": {
+        "median": 17.8,
+        "p10": 8.0,
+        "min": 3.6,
+        "anzahl": 77
+      }
+    },
+    {
+      "name": "naechster ausgewerteter Frame",
+      "ground_truth_punkte": 370,
+      "frames_ohne_kandidaten": 0,
+      "recall_je_radius": {
+        "24.0": 0.6649,
+        "50.0": 0.9324,
+        "100.0": 0.9946,
+        "200.0": 1.0
+      },
+      "abstand_px": {
+        "median": 18.4,
+        "p10": 6.7,
+        "min": 0.5,
+        "anzahl": 370
+      }
+    }
+  ]
+}

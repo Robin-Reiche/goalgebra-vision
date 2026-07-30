@@ -65,7 +65,8 @@ generated: 2026-07-11
 # strukturelle Bruch liegt in der Abbildung von Pixel nach Meter (22 Landmarken, davon 2 im
 # mittleren Felddrittel). Beleg:
 # planning-artifacts/sprint-change-proposal-2026-07-30.md
-last_updated: 2026-07-30  # Stories 8.1 bis 8.10 sind done, 8.11 bis 8.14 stehen auf backlog.
+last_updated: 2026-07-30  # Stories 8.1 bis 8.10 sind done, 8.11 ist ready-for-dev,
+                          # 8.12 bis 8.14 stehen auf backlog.
                           # Der Kalibrier-Fit wird NICHT repariert, er ist das Ergebnis der
                           # Studie und wird berichtet (Story 8.13 weist ihn aus).
 project: wbs_final_project
@@ -142,7 +143,7 @@ development_status:
   # Ergaenzt am 2026-07-30 (Correct Course): die drei Dashboard-Features und der
   # Formatspannen-Nachweis. 8.11 vor 8.12, 8.13 und 8.14 unabhaengig und parallel moeglich.
   # Die Stories 8.1 bis 8.10 werden NICHT wieder eroeffnet.
-  8-11-video-auslieferung-und-player-panel: backlog
+  8-11-video-auslieferung-und-player-panel: ready-for-dev
   8-12-overlay-ueber-dem-video-mit-luecken-ueberbrueckung: backlog
   8-13-2d-matchansicht-in-videozeit-mit-ausgewiesener-skalen-grenze: backlog
   8-14-formatspanne-des-detektors-als-machbarkeits-nachweis: backlog

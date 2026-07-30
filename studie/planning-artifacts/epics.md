@@ -142,7 +142,11 @@ FR-48: Automatisierte Datenqualitäts-Checks je Snapshot-Erstellung (Duplikate, 
 
 FR-49: Zweistufiger Quickstart: nach Epic 5 ein frühes Forecast-MVP-Review-Paket mit reproduzierbarem Start, Forecast-Startseite und Modellreport; nach allen Pflichtgates eine README-Endfassung mit Beispiel-Snapshot und gemessenem Gesamt-Quickstart unter 15 Minuten.
 
-FR-50: Finales Demo-Video der Kern-Flows mit Goalgebra Forecast, Goalgebra Vision und ausgewählten Goalgebra-Scout-Flows, im README verlinkt. Länge wenige Minuten (PRD-Richtwert).
+FR-50: Finales Demo-Video der Kern-Flows mit Goalgebra Forecast, Goalgebra Vision und ausgewählten Goalgebra-Scout-Flows, im README verlinkt. Länge wenige Minuten (PRD-Richtwert). NEUFASSUNG 2026-07-30: Machbarkeitsbericht plus Demo-Video mit zwei Venues nebeneinander, ein gutes und das Nacht-Venue 117092, derselbe Code und sichtbar unterschiedliche Güte.
+
+FR-51: Video-Wiedergabe der Analyse im Dashboard, ausgeliefert über `/api/*` (AR-12), mit Sprüngen in der Zeitachse und ohne Autostart. Fehlende Datei und unbekannte Analyse-ID antworten 404 und nie 500 (AR-7). Das Video erscheint auch während des laufenden Trackings.
+
+FR-52: Overlay über der Video-Wiedergabe: Fußpunkt-Markierung je erkannter Person, Team zweikanalig (UX-DR13), Statusleiste mit erkannten gegen erwartete Personen je Frame. Lücken innerhalb eines Fragments werden bis zu einem konfigurierten Fenster überbrückt und sind als überbrückt erkennbar. Keine Trikotnummer (AR-5), keine km/h und keine Meter je Spieler.
 
 ### NonFunctional Requirements
 
@@ -289,8 +293,10 @@ FR-45: Epic 1 — Snapshot-Verwaltung
 FR-46: Epic 1 — ID-Mapping (deterministische Sofascore-Brücke in Epic 10)
 FR-47: Epic 1 — Refresh-Lauf (Backfill-Modus und Quellen-Registrierung in Epic 10)
 FR-48: Epic 1 — Datenqualitäts-Checks (Vollständigkeits-Checks in Epic 10)
-FR-49: Epic 9 — Forecast-MVP-Paket (9.1) und finaler Gesamt-Quickstart (9.2)
-FR-50: Epic 9 — finales Demo-Video (9.3)
+FR-49: Epic 9 — Forecast-MVP-Paket (9.1, GESTRICHEN 2026-07-30) und finaler Quickstart des Vision-Pfads (9.2)
+FR-50: Epic 9 — Machbarkeitsbericht und Demo-Video mit zwei Venues (9.3)
+FR-51: Epic 8 — Video-Auslieferung und Player-Panel (8.11)
+FR-52: Epic 8 — Overlay über dem Video mit Lücken-Überbrückung (8.12)
 
 ## Epic List
 
@@ -306,31 +312,41 @@ Nutzer navigieren die Tagesliste aller Spiele mit Datums-Navigation und Status-F
 **FRs covered:** FR-1, FR-2, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9 (reale Aufstellungen), FR-11
 **Hinweise:** Baustufe 2. Etabliert Pitch-Koordinatensystem (AR-14) und Chart-Basisschicht (UX-DR11) für Epics 3, 7 und 8. Rating-Chips, Vorhersage-Badge/-Panel und Aufstellungs-Prognose rendern als typisierte Absenz (AR-11), gefüllt von Epics 4, 5 und 7. Der Beispiel-Snapshot entsteht hier als kanonische Test-Fixture (AR-18).
 
-### Epic 3: Goalgebra Scout Basis — Spieler-Profil und Suche
+### Epic 3: Goalgebra Scout Basis — Spieler-Profil und Suche — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer finden Spieler diakritik-tolerant mit Filtern und sortierbarer Ergebnisliste und lesen vollständige Profile: Bio und Soft-Facts, Marktwert-Historie mit Transfer-Markern, Saison-Statistiken mit Match-Log, Heatmap/Shotmap und Transferhistorie mit dreiwertiger Ablöse.
 **FRs covered:** FR-17, FR-18, FR-19, FR-20, FR-21, FR-22
 **Hinweise:** Post-MVP nach Goalgebra Vision. Setzt Epics 1, 2 und 10 voraus. Saison-Statistiken und Match-Log lesen `stats.player_match_stats`, die Shotmap `stats.game_shot`. Die Suchtabelle entsteht als Snapshot-Artefakt. Rating, Rollen, Fit, berichteter Kontext und Spielerforecast bleiben typisierte Absenzen bis zu ihren Gates. Story 3.5 konsumiert zentrale Heatmap-/Pitch-Primitiven; sie definiert keine von Vision benötigte gemeinsame Basisschicht.
 
-### Epic 4: Goalgebra Scout Intelligence — SV-Rating, Rollen, Similar-Player und Vergleich
+### Epic 4: Goalgebra Scout Intelligence — SV-Rating, Rollen, Similar-Player und Vergleich — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer sehen validierte, erklärbare SV-Ratings im Spieldetail, Match-Log, Profilverlauf und in der Suche, jede Spieler-Saison trägt eine benannte Rolle mit Konfidenz, die Similar-Player-Liste liefert begründete Alternativen mit Filtern, Perzentil-Radare gegen wählbare Pools und der Vergleich stellt 2 bis 3 Spieler mit Radar-Overlay nebeneinander.
 **FRs covered:** FR-10, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-30, FR-31
 **Hinweise:** Post-MVP nach Epic 3. Rating vor Rollen; beide teilen die aus Epic 10 stammenden Feature-Views, Pools und NULL-Verträge. Füllt die Scout-Absenzen, ist aber ausdrücklich keine Abhängigkeit von Goalgebra Forecast. Sofascore-Rating bleibt ausschließlich Referenz und nie Trainingssignal.
 
-### Epic 5: Goalgebra Forecast MVP
+### Epic 5: Goalgebra Forecast MVP — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer starten auf einer Forecast-Übersicht und sehen vor Anpfiff eingefrorene 1X2-Prognosen mit Unsicherheit, Modellfaktoren, Freeze-Status und Coverage. Matchpanel, Badge, Übersicht, Evaluation und Ergebnisrückblick lesen dieselbe kanonische Ledger-Zeile.
 **FRs covered:** FR-3, FR-12, FR-13, FR-14, FR-15, FR-16
 **Hinweise:** Gate A; nachrangig nach Epic 8 (Kurskorrektur 2026-07-19). Vor Story-Start ist die Entscheidungsvorlage entscheidungsvorlage-epic5-2026-07-19.md abzunehmen und einzufrieren. Interne Reihenfolge: 5.1 Modell/Featurevertrag/Ledger → 5.4 Evaluation → 5.3 Forecast-Startseite → 5.2 Match-Integration. Der 1X2-Namespace ist vollständig von News, Rating, Scout, Vision, Aufstellungen und Nutzer-Store isoliert (AR-15, AR-22, AR-24). Kein Quotenfeld ist Modellfeature. Laufende Evaluation hängt am Refresh aus Epic 1.
 
-### Epic 6: Transfer-Fit und Vereins-DNA
+### Epic 6: Transfer-Fit und Vereins-DNA — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer legen persistente Vereinsprofile mit Auto-Vorschlag an, sehen je Spieler einen erklärten Fit-Score mit Teilscores und eine Transfererfolgs-Prognose mit Unsicherheitsband und pflegen je Vereinsprofil eine manuell kuratierte, lokal gespeicherte Kandidatenliste mit optionalen Filtern nach den Profil-Eingaben.
 **FRs covered:** FR-32, FR-33, FR-34, FR-35
 **Hinweise:** Nach Epic 4 und unabhängig von Stories 7.1/7.2, vor dem berichteten Spielerkontext. Braucht Nutzer-Store, Scout-Profile, Rating und Rollen. Fit und Transfererfolg bleiben On-Demand-Ausnahme; Kandidatenlisten sind kein Modell. News und berichteter Kontext sind in Fit, Transfererfolg und Kandidatenlogik verboten.
 
-### Epic 7: Forecast Plus und berichteter Spielerkontext
+### Epic 7: Forecast Plus und berichteter Spielerkontext — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer erhalten in getrennten Ausbauschritten eine voraussichtliche Aufstellung, einen experimentellen Spielerforecast und später einen quellengebundenen berichteten Spielerkontext ohne Charakterbewertung oder Einfluss auf sportliche Modelle.
 **FRs covered:** FR-9 (Prognose-Teil), FR-36, FR-37, FR-38, FR-39
@@ -1171,7 +1187,9 @@ So that ich Spieler auf einen Blick wiedererkenne, das Kräfteverhältnis eines 
 **Then** liefert die API die Foto-ID als NULL und die fehlenden Kategorien gar nicht, der Initialen-Avatar greift und die bekannten sechs Kategorien rendern unverändert (AR-11, AR-17)
 **And** entsteht kein Fehler, kein 0-Wert und keine leere Kategorie-Gruppe, der Alt-Snapshot bleibt vollständig bedienbar (AR-3, UX-DR3).
 
-## Epic 3: Goalgebra Scout Basis — Spieler-Profil und Suche
+## Epic 3: Goalgebra Scout Basis — Spieler-Profil und Suche — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer finden Spieler diakritik-tolerant mit Filtern und sortierbarer Ergebnisliste und lesen vollständige Profile: Bio und Soft-Facts, Marktwert-Historie mit Transfer-Markern, Saison-Statistiken mit Match-Log, Heatmap/Shotmap und Transferhistorie mit dreiwertiger Ablöse.
 
@@ -1373,7 +1391,9 @@ So that ich Aktionsräume und Abschlussqualität räumlich beurteilen kann.
 **Then** trägt sie die StatsBomb-Nennung und eine Quellenangabe am Panel (AR-19, NFR-7)
 **And** die xG-Quelle ist ausgewiesen (für die Shotmap die Sofascore-Shotmap aus stats.game_shot, Epic 10) und wird innerhalb eines Features nie gemischt (AR-15, AR-21).
 
-## Epic 4: Goalgebra Scout Intelligence — SV-Rating, Rollen, Similar-Player und Vergleich
+## Epic 4: Goalgebra Scout Intelligence — SV-Rating, Rollen, Similar-Player und Vergleich — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer sehen validierte, erklärbare SV-Ratings im Spieldetail, Match-Log, Profilverlauf und in der Suche, jede Spieler-Saison trägt eine benannte Rolle mit Konfidenz, die Similar-Player-Liste liefert begründete Alternativen mit Filtern, Perzentil-Radare gegen wählbare Pools und der Vergleich stellt 2 bis 3 Spieler mit Radar-Overlay nebeneinander.
 
@@ -1617,7 +1637,9 @@ So that ich Kandidaten direkt gegeneinander abwäge statt zwischen Profilen zu s
 **When** ich den Vergleichs-Bereich öffne
 **Then** zeigt er den definierten Erst-Lauf-Leerzustand mit erklärendem Text und primärer Aktion zur Spieler-Suche (UX-DR14).
 
-## Epic 5: Goalgebra Forecast MVP
+## Epic 5: Goalgebra Forecast MVP — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer starten auf der Forecast-Übersicht und sehen vor Anpfiff eingefrorene 1X2-Prognosen mit Unsicherheit, Modellfaktoren, Freeze-Status und Coverage. Matchpanel, Badge, Übersicht, Evaluation und Ergebnisrückblick lesen dieselbe kanonische Ledger-Zeile.
 
@@ -1780,7 +1802,9 @@ So that ich die Modellgüte gegen naive Baselines und den Quoten-Benchmark trans
 **When** der Nutzer den Report öffnet
 **Then** zeigt die laufende Treffer-Statistik einen erklärenden Leerzustand statt 0-%-Scheinwerten, der historische Backtest bleibt vollständig sichtbar (UX-DR14, AR-11)
 
-## Epic 6: Transfer-Fit und Vereins-DNA
+## Epic 6: Transfer-Fit und Vereins-DNA — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer legen persistente Vereinsprofile mit Auto-Vorschlag an, sehen je Spieler einen erklärten Fit-Score mit Teilscores und eine Transfererfolgs-Prognose mit Unsicherheitsband und pflegen je Vereinsprofil eine manuell kuratierte, lokal gespeicherte Kandidatenliste mit optionalen Filtern nach den Profil-Eingaben.
 
@@ -1975,7 +1999,9 @@ So that ich meine Shortlist für den eigenen Verein selbst pflege und sie nach N
 **When** der Scout die Kandidatenliste öffnet
 **Then** erscheint der definierte Erst-Lauf-Leerzustand mit erklärendem Hinweis, dass Kandidaten aus dem Spielerprofil heraus aufgenommen werden, kein Fehler (UX-DR14)
 
-## Epic 7: Forecast Plus und berichteter Spielerkontext
+## Epic 7: Forecast Plus und berichteter Spielerkontext — GESTRICHEN
+
+> **GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).** Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision, dieser Umfang leistet dazu keinen Beitrag. Gestrichen, nicht verschoben (Streichungs-Regel des Correct Course vom 2026-07-26). Der Text bleibt als Beleg des geplanten und bewusst aufgegebenen Umfangs liegen, die Einträge sind aus dem Rumpf von sprint-status.yaml entfernt. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 Nutzer erhalten in getrennten Ausbauschritten eine voraussichtliche Aufstellung, einen experimentellen Spielerforecast und später einen quellengebundenen berichteten Spielerkontext ohne Charakterbewertung oder Einfluss auf sportliche Modelle.
 
@@ -2465,15 +2491,113 @@ So that Ballbesitz entweder auf einer messbaren Grundlage steht oder ehrlich als
 
 **Hinweise zu 8.6 bis 8.10 (Correct Course 2026-07-26):** Belege in implementation-artifacts/befunde-cv-genauigkeit-2026-07-26.md, Entscheidung in planning-artifacts/sprint-change-proposal-2026-07-26.md. Der Engpass ist die Detektion, nicht die Assoziation: bei Ground-Truth-Boxen erreicht ein simpler Tracker im Fußball IDF1 95 bis 99 (arXiv:2011.10336, Tab. 6), gemessen wurden dagegen Recall 0,658, track_abdeckung 0,076 und 273,6 ID-Wechsel je Spieler je 10 Minuten. Appearance-Re-ID scheidet aus, es trifft bei fester Vollfeld-Kamera nur 25,5 Prozent über 100 Frames (arXiv:2502.21242, Tab. 3). Interne Reihenfolge: 8.6 und 8.7 unabhängig und parallel möglich, danach 8.8 mit hartem Gate, 8.9 nur bei bestandenem Gate, 8.10 nach 8.7. Verworfen und nicht wieder aufzunehmen ohne neue Messung: allgemeiner Korrektur-Editor, SAM 2 oder EdgeTAM als Tracking-Rückgrat, manuelles Klicken der Feldlinien, Rückennummern-Erkennung, Offline-Stitching als eigener Bauschritt, appearance-basiertes Re-ID. Gekoppeltes Bündel für den Developer: FR-42 und FR-43 im PRD, AR-15 und AR-21 in diesem Register, configs/domain.yaml plus core/vision.py-Loader. Config- und Loader-Edit sind gekoppelt, Config allein bricht das Laden.
 
-## Epic 9: Zweistufiges Showcase
+### Story 8.11: Video-Auslieferung und Player-Panel
 
-Der Betreiber kann Goalgebra Forecast direkt nach Gate A reproduzierbar bewerten; nach allen Pflichtgates stehen finaler Gesamt-Quickstart und Demo-Video bereit.
+As an Analyst,
+I want das hochgeladene Video im Dashboard abspielen,
+So that ich sehe, worauf sich die Kennzahlen daneben beziehen.
 
-**Gate 9A – Forecast Review Package:** Story 9.1.
+Trägt FR-51. Ergänzt am 2026-07-30 (Correct Course, Machbarkeits-Ziel).
 
-**Gate 9B – Finale Showcase-Verpackung:** Stories 9.2 und 9.3 nach Gate B sowie den Stories 3.1, 3.2, 4.1, 4.2 und 4.5.
+**Acceptance Criteria:**
 
-### Story 9.1: Forecast-MVP Quickstart und Review-Paket
+**Given** eine bestehende Analyse mit hochgeladenem Video
+**When** das Video über den Analyse-Endpunkt abgerufen wird
+**Then** antwortet ein Vollabruf 200 mit `accept-ranges`, ein Bereichsabruf 206 mit `content-range` und ein Bereich jenseits der Datei 416
+**And** die Auslieferung läuft über `/api/*` und nie über einen zweiten Origin oder `/public` (AR-12)
+
+**Given** eine unbekannte Analyse-ID oder eine gelöschte Videodatei
+**When** der Endpunkt aufgerufen wird
+**Then** antwortet er 404 mit typisierter Absenz und nie 500 (AR-7)
+
+**Given** eine Analyse, deren Tracking-Lauf noch läuft
+**When** die Ergebnisansicht geöffnet wird
+**Then** ist das Video-Panel sichtbar und bedienbar, weil es bei rund 4,5 Stunden Laufzeit je Halbzeit die einzige Rücklaufinformation ist
+**And** das Video startet nie von selbst und lädt nicht als Download herunter
+
+### Story 8.12: Overlay über dem Video mit Lücken-Überbrückung
+
+As an Analyst,
+I want die erkannten Personen über dem laufenden Video markiert sehen, mit einer Statusleiste, die je Frame die Erkennungslücke nennt,
+So that ich die Leistung des Detektors am Bild beurteilen kann statt an einer Tabelle.
+
+Trägt FR-52. Ergänzt am 2026-07-30. Belege für den Zuschnitt: implementation-artifacts/befund-overlay-tragfaehigkeit-2026-07-29.md.
+
+**Acceptance Criteria:**
+
+**Given** die persistierten Tracks einer Analyse
+**When** die Boxen abgerufen werden
+**Then** stehen sie in Bildkoordinaten, die manuelle Team-Korrektur ist angewendet und die Ball-Filterung ist dieselbe gemeinsame Funktion wie im Positionen-Slot, nicht eine zweite (FR-42, FR-43)
+**And** die Antwort trägt Quellgeometrie und `start_time`, weil 14 der 20 Dateien bei 1,0 s beginnen und das Overlay sonst 25 Frames daneben sitzt
+
+**Given** ein Fragment mit einer Lücke innerhalb seiner Laufzeit
+**When** das Overlay gezeichnet wird
+**Then** wird die Lücke bis zu dem in configs/domain.yaml konfigurierten Fenster überbrückt
+**And** eine überbrückte Markierung ist von einer gemessenen visuell unterscheidbar, weil sie sonst eine Detektion behauptet, die in diesem Frame nicht stattgefunden hat
+**And** der Wert des Fensters ist mit der gemessenen Tabelle begründet und nicht geraten (Arbeitspunkt eine Sekunde: Sichtbarkeit 0,24 auf 2,04 s, Flackern 10,5 auf 2,2 Prozent, Abdeckung 15 auf 19 von 22)
+
+**Given** ein Frame mit weniger erkannten Personen als erwartet
+**When** das Overlay läuft
+**Then** nennt die Statusleiste die Zahl erkannter gegen erwartete Personen für genau diesen Frame und nie eine Laufzahl
+**And** es erscheinen keine Trikotnummer und keine stabile Personen-Beschriftung (AR-5), keine km/h und keine Meter je Spieler, Fragmentnummer und Konfidenz nur bei Zeigerkontakt
+
+### Story 8.13: 2D-Matchansicht in Videozeit mit ausgewiesener Skalen-Grenze
+
+As an Analyst,
+I want die 2D-Ansicht synchron zum Video und über eine ganze Halbzeit bedienbar, mit sichtbarem Hinweis auf die Grenze der Projektion,
+So that ich die Spielzüge verfolgen kann, ohne die gestauchte Darstellung für die Wahrheit zu halten.
+
+**Zuschnitt:** Diese Story **repariert die Kalibrierung nicht.** Die Stauchung ist ein Ergebnis der Machbarkeitsstudie und bleibt stehen, sie wird ausgewiesen. Story 8.4 bleibt `done` und wird nicht wieder eröffnet.
+
+**Acceptance Criteria:**
+
+**Given** eine Analyse über eine ganze Halbzeit
+**When** die Positionen abgerufen werden
+**Then** begrenzt ein Zeitfenster-Parameter die Antwort, weil sie heute ohne Limit rund 143 MB und rund 8,8 s Server-Zeit je Aufruf kostet
+**And** der Hebel ist ein Zeitfenster und keine serverseitige Ausdünnung, damit ein szenenbasiertes Replay später möglich bleibt
+
+**Given** ein laufendes Video und die 2D-Ansicht daneben
+**When** beide abgespielt werden
+**Then** läuft die 2D-Ansicht in Videozeit statt mit fester Rate und folgt einem externen Frame-Zeiger
+**And** die Umrechnung lautet `frame = round((mediaTime - start_time) * fps)`
+
+**Given** eine Kalibrierung, deren Streifen auf eine globale Homographie zurückgefallen sind
+**When** die 2D-Ansicht gerendert wird
+**Then** benennt ein sichtbarer Hinweis die gemessene Stauchung und die Herkunft der Zahl, statt die Darstellung unkommentiert zu zeigen (AR-11)
+
+### Story 8.14: Formatspanne des Detektors als Machbarkeits-Nachweis
+
+As a Prüfer der Studie,
+I want die Detektionsgüte über alle vier Videoformate belegt, nicht nur über das Referenzformat,
+So that die Aussage "das trägt nicht auf fremdem Material" auf Zahlen steht und nicht auf einem Venue.
+
+**Zuschnitt:** Sonde, kein Feature. Sie liefert ein Befund-Artefakt.
+
+**Acceptance Criteria:**
+
+**Given** die vier gemessenen Videoformate (14x 4096x1080, 2x 4096x1084, 2x 3840x1504, 2x 3840x1906)
+**When** die Sonde läuft
+**Then** wertet sie je Format mindestens einen Klipp aus, weil heute keine einzige Gütezahl auf 4096x1080 gemessen ist, also auf 14 von 20 Dateien
+**And** das Artefakt weist Laufzeit und Hardware aus (AR-16, AR-22)
+
+**Given** Klippe ohne Ground Truth
+**When** das Artefakt geschrieben wird
+**Then** berichtet es ausschließlich GT-freie Größen (Boxen je Frame gegen die erwartete Zahl, Sichtbarkeitsdauer, Flackerrate, außerhalb des Rasens verworfene Detektionen)
+**And** es benennt ausdrücklich, dass das kein Recall ist, weil für diese Klippe keine Annotation vorliegt
+
+**Hinweise zu 8.11 bis 8.14 (Correct Course 2026-07-30):** Entscheidung und Belege in planning-artifacts/sprint-change-proposal-2026-07-30.md. Reihenfolge: 8.11 vor 8.12, 8.13 und 8.14 unabhängig davon und parallel möglich. Nicht Teil dieser Stories und ohne neue Messung nicht wieder aufzunehmen: der Kalibrier-Fit (er ist das Ergebnis, siehe befunde-kalibrierung-out-of-sample-2026-07-28.md und befunde-kalibrier-modellklasse-und-pass-decke-2026-07-29.md), jeder weitere Anlauf auf den Ball über dieselben Kandidaten-Merkmale (befund-ball-selektor-2026-07-29.md), ein vorgerendertes Overlay-mp4 (überlebt einen Neu-Lauf stumm falsch, weil `replay/` nicht in `_ERGEBNIS_DIRNAMES` steht), Team-Farben auf Spielfeld-Grafiken (UX-DR13). Nach jeder Backend-Änderung `npm run codegen`, sonst bricht scripts/check-drift.sh den Web-Build.
+
+## Epic 9: Showcase und Machbarkeitsbericht
+
+**Neugefasst am 2026-07-30 (Correct Course).** Nach dem Vision-only-Schnitt gibt es kein Forecast-MVP zu verpacken. Das Epic liefert den Quickstart des Vision-Pfads und den Bericht, der Können und Nicht-Können auseinanderhält.
+
+**Gate 9A – Forecast Review Package:** GESTRICHEN, Story 9.1 entfällt mit Epic 5.
+
+**Gate 9B – Finale Showcase-Verpackung:** Stories 9.2 und 9.3 nach den Stories 8.11 bis 8.14. Die früher hier verlangten Scout-Stories 3.1, 3.2, 4.1, 4.2 und 4.5 sind mit Epic 3 und 4 gestrichen und keine Vorbedingung mehr.
+
+### Story 9.1: Forecast-MVP Quickstart und Review-Paket — GESTRICHEN 2026-07-30
+
+**GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course, Machbarkeits-Ziel).** Mit dem Vision-only-Schnitt ist Epic 5 gestrichen, es gibt kein Forecast-MVP zu verpacken. Die Streichungs-Regel des Correct Course vom 2026-07-26 greift: streichen statt verschieben. Der Story-Text bleibt als Beleg liegen, der Eintrag ist aus dem Rumpf von sprint-status.yaml entfernt, damit kein Umsetzungs-Lauf-Lauf ihn aufgreift. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 As a Betreiber (Robin),
 I want Goalgebra Forecast unmittelbar nach Epic 5 reproduzierbar starten und bewerten,
@@ -2491,37 +2615,48 @@ So that der erste Produktwert vor Vision und Scout ehrlich demonstrierbar ist.
 **Then** startet Goalgebra offline aus dem Beispiel-Snapshot ohne Scraping und der dokumentierte Pfad Forecast → Match → Report ist vollständig (FR-49, NFR-1)
 **And** nennt ein Review-Protokoll Umgebung, Datenstand, Modellversion, Dauer und bekannte Absenzen.
 
-### Story 9.2: Finale README und gemessener Gesamt-Quickstart
+### Story 9.2: Finale README und gemessener Quickstart des Vision-Pfads
+
+**Neugefasst am 2026-07-30 (Correct Course).** Der Quickstart führt durch den Vision-Pfad, nicht durch einen Gesamt-Produktumfang.
 
 As a Betreiber (Robin),
-I want nach allen verpflichtenden Gates eine vollständige README und einen gemessenen Gesamt-Quickstart,
-So that Architektur, Quellen, Forecast, Vision und die realisierten Scout-Flows ohne Suchen nachvollziehbar sind.
+I want eine vollständige README und einen gemessenen Quickstart des Vision-Pfads,
+So that ein Prüfer die Studie ohne Suchen nachvollziehen und selbst laufen lassen kann.
 
 **Acceptance Criteria:**
 
-**Given** Gate A und Gate B sowie die Scout-Stories 3.1, 3.2, 4.1, 4.2 und 4.5 sind abgenommen
+**Given** die Stories 8.11 bis 8.14 sind abgenommen
 **When** die README-Endfassung gelesen wird
-**Then** beschreibt sie Pipeline–Snapshot–Serving, Modulgrenzen, alle tatsächlich genutzten Quellen und Modelle und verlinkt Forecast-, Vision-, Rating-, Mapping- und Coverage-Reports (FR-49, AR-16, AR-22)
+**Then** beschreibt sie Pipeline–Snapshot–Serving, Modulgrenzen, alle tatsächlich genutzten Quellen und Modelle und verlinkt die Vision-, Mapping- und Coverage-Reports sowie die Befund-Artefakte der Studie (FR-49, AR-16, AR-22)
 **And** enthält sie Attribution, Lizenzhinweise, Source-Registry-Grenzen und den Hinweis, dass der Beispiel-Snapshot nicht automatisch weitergabefähig ist (AR-19, AR-23, NFR-7)
-**And** dürfen weitere abgeschlossene Scout-Stories dokumentiert werden, ohne Gate-Voraussetzung zu sein
+**And** benennt sie den gestrichenen Umfang (Epics 3 bis 7) als Entscheidung mit Datum und Grund, damit kein Leser ihn für unfertig hält
 
 **Given** ein frischer Checkout auf einer dokumentierten Umgebung
-**When** der Gesamt-Quickstart vollständig ausgeführt und gemessen wird
-**Then** vergehen bis zur gefüllten Forecast-Übersicht im Browser unter 15 Minuten (FR-49)
+**When** der Quickstart vollständig ausgeführt und gemessen wird
+**Then** führt er ohne Suchen durch den Zielpfad: Video hochladen, Preflight lesen, Lauf mit Fortschritt starten, Dashboard mit Video, Overlay, 2D-Ansicht und Kennzahlen öffnen, eine Team-Zuordnung korrigieren und nach einem Neustart dasselbe Ergebnis wiederfinden
 **And** liegen Datum, Umgebung, Dauer und Stolpersteine versioniert vor; fehlende Voraussetzungen besitzen Prüfbefehle mit erwarteter Ausgabe.
 
-### Story 9.3: Finales Demo-Video der Goalgebra-Kernflows
+### Story 9.3: Machbarkeitsbericht und Demo-Video mit zwei Venues
 
-As a Betreiber (Robin),
-I want ein im README verlinktes finales Demo-Video,
-So that Goalgebra auch ohne eigenes Setup vollständig beurteilbar ist.
+**Neugefasst am 2026-07-30 (Correct Course).** Diese Story liefert das eigentliche Ergebnis der Studie. Sie ist die letzte des Projekts.
+
+As a Prüfer der Studie,
+I want einen Bericht, der Können und Nicht-Können auseinanderhält, plus ein Demo-Video, das die Grenze zeigt statt sie zu beschreiben,
+So that ich die Machbarkeits-Antwort ohne eigenes Setup selbst beurteilen kann.
 
 **Acceptance Criteria:**
 
-**Given** die finale App und Story 9.2 sind abgeschlossen und diese Story ist die letzte des Projekts
+**Given** die Stories 8.11 bis 8.14 und 9.2 sind abgeschlossen
+**When** der Machbarkeitsbericht gelesen wird
+**Then** trägt er die These der Studie und trennt belegtes Können von belegtem Nicht-Können, jede Aussage mit Fundstelle (sprint-change-proposal-2026-07-30.md Abschnitt 2)
+**And** er benennt ausdrücklich, dass die Detektion auf 8 von 10 Venues gut bis exzellent trägt und der strukturelle Bruch in der Abbildung von Pixel nach Meter liegt, nicht im Detektor
+**And** er zieht den Ledger als Quelle heran (62 dokumentierte Grenzen mit Fundstelle, ledger-triage-2026-07-29.md), statt ihn als offene Arbeit auszuweisen
+
+**Given** ein gutes Venue und das Nacht-Venue 117092
 **When** das Demo-Video aufgenommen wird
-**Then** zeigt es Goalgebra Forecast als Einstieg, Prognose → Match → Report, Goalgebra Vision von Upload/Phase bis Qualitätsansicht und Korrektur sowie mindestens die durch Stories 3.1, 3.2, 4.1, 4.2 und 4.5 belegten Goalgebra-Scout-Flows (FR-50)
-**And** zeigt die Forecast-Sequenz „Analyse-Demonstration, keine Wettberatung“ und die Vision-Sequenz sichtbar „Goalgebra Vision · Praktikumsstrang“ (UX-DR2, AR-19)
+**Then** zeigt es beide Läufe nebeneinander mit demselben Code und denselben Ansichten, sodass die unterschiedliche Güte sichtbar ist und keinen Erklärsatz braucht (FR-50)
+**And** es führt den Vision-Pfad von Upload und Preflight über Fortschritt bis Dashboard mit Video, Overlay, 2D-Ansicht, Kennzahlen und Team-Korrektur
+**And** die Vision-Sequenz trägt sichtbar „Goalgebra Vision · Praktikumsstrang“ (UX-DR2, AR-19), und die 2D-Sequenz zeigt den Hinweis auf die gemessene Stauchung mit
 
 **Given** das fertige Demo-Video
 **When** die README geöffnet wird

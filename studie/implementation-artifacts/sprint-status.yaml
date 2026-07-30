@@ -55,20 +55,31 @@ generated: 2026-07-11
 # planning-artifacts/sprint-change-proposal-2026-07-29.md
 # Ledger-Triage statt Ledger-Sweep (Skill nicht ausfuehrbar, Gruende im Dokument):
 # implementation-artifacts/ledger-triage-2026-07-29.md
-last_updated: 2026-07-27  # Story 8.6 done (zwei Review-Durchgaenge, drei Messbasis-Artefakte).
-                          # Stories 8.7 bis 8.10 kontextualisiert (spec-8-7 bis spec-8-10),
-                          # alle auf ready-for-dev fuer einen Lauf ueber das ganze Rest-Epic.
-                          # Zuordnung der offenen Correct-Course-Edits: FR-42 und FR-43 im PRD
-                          # traegt 8.7, AR-15 und AR-21 in epics.md traegt 8.8.
+# 2026-07-30 Correct Course, Scope MAJOR: das Projektziel ist eine MACHBARKEITSSTUDIE zu
+# Goalgebra Vision, kein Produkt. Die belegte Antwort ist nein, die Abgabe zeigt wo die
+# Grenze verlaeuft. Angewendet: Projektziel in prd.md Abschnitt 1, neue FR-51 und FR-52
+# (Video-Wiedergabe und Overlay), vier neue Stories 8.11 bis 8.14, Epic 9 neu gefasst als
+# Showcase und Machbarkeitsbericht, Story 9.1 gestrichen, Epics 3 bis 7 samt 26 Stories
+# gestrichen. Die These und ihre Belege stehen im Vorschlag Abschnitt 2, samt der Korrektur
+# an Robins Begruendung: die Detektion traegt auf 8 von 10 Venues gut bis exzellent, der
+# strukturelle Bruch liegt in der Abbildung von Pixel nach Meter (22 Landmarken, davon 2 im
+# mittleren Felddrittel). Beleg:
+# planning-artifacts/sprint-change-proposal-2026-07-30.md
+last_updated: 2026-07-30  # Stories 8.1 bis 8.10 sind done, 8.11 bis 8.14 stehen auf backlog.
+                          # Der Kalibrier-Fit wird NICHT repariert, er ist das Ergebnis der
+                          # Studie und wird berichtet (Story 8.13 weist ihn aus).
 project: wbs_final_project
 project_key: NOKEY
 tracking_system: file-system
 story_location: "{project-root}/studie/implementation-artifacts"
 
 development_status:
-  # Verbindliche Ausführungsreihenfolge ab 2026-07-19 (Vision-first):
-  # done 1 -> done 2 -> done 10 -> 8 -> 5 -> 9.1 -> 3 -> 4 -> 7.1 -> 7.2 -> 6 -> 7.3/7.4 -> 9.2/9.3
-  # Gate B = Epic 8 Goalgebra Vision (verpflichtender Praktikumsstrang, zuerst); Gate A = Epic 5 Goalgebra Forecast MVP (nachrangig)
+  # Verbindliche Ausführungsreihenfolge ab 2026-07-30 (Machbarkeitsstudie, Vision-only):
+  # done 1 -> done 2 -> done 10 -> 8.1 bis 8.10 done -> 8.11 -> 8.12 -> (8.13 und 8.14 parallel) -> 9.2 -> 9.3
+  # Gate B = Epic 8 Goalgebra Vision (verpflichtender Praktikumsstrang).
+  # Gate A entfaellt: Epic 5 Goalgebra Forecast MVP ist am 2026-07-30 gestrichen.
+  # Die frueher hier verlangten Scout-Stories 3.1, 3.2, 4.1, 4.2 und 4.5 sind keine
+  # Vorbedingung von 9.2/9.3 mehr, sie sind mit Epic 3 und 4 gestrichen.
   epic-1: done
   1-1-projekt-fundament-mit-token-theme-und-api-vertragskette: done
   1-2-app-shell-mit-navigation-accessibility-floor-und-responsive-verhalten: done
@@ -93,40 +104,12 @@ development_status:
   10-3-schussdaten-flaechendeckendes-quell-momentum-und-tor-art: done
   10-4-spielerfotos-volle-team-statistiken-und-kompakte-aufstellung: done
   epic-10-retrospective: optional
-  epic-3: backlog
-  3-1-spieler-profilseite-mit-profilkopf-soft-facts-und-absenz-slots: backlog
-  3-2-diakritik-tolerante-spieler-suche-und-globale-suche: backlog
-  3-3-marktwert-historie-und-transferhistorie: backlog
-  3-4-saison-statistiken-und-match-log: backlog
-  3-5-saison-heatmap-und-shotmap: backlog
-  epic-3-retrospective: optional
-  epic-4: backlog
-  4-1-sv-match-rating-modell-feature-views-und-rating-chips-im-spieldetail: backlog
-  4-2-rating-transparenz-erklaerbarkeit-und-validierungs-report: backlog
-  4-3-saison-rating-und-rating-verlauf-in-profil-und-suche: backlog
-  4-4-rollen-clustering-mit-rollen-badge-und-such-filter: backlog
-  4-5-perzentil-radar-und-similar-player-liste: backlog
-  4-6-spieler-vergleich-mit-globalem-vergleichs-tray: backlog
-  epic-4-retrospective: optional
-  epic-5: backlog
-  5-1-kalibriertes-1x2-modell-mit-prognose-ledger-und-kanonischer-vorhersage-zeile: backlog
-  5-2-vorhersage-badge-in-der-tagesliste-und-vorhersage-panel-im-spieldetail: backlog
-  5-3-forecast-first-uebersicht-und-standardroute: backlog
-  5-4-backtest-und-kalibrierungs-report-mit-laufender-treffer-statistik: backlog
-  epic-5-retrospective: optional
-  epic-6: backlog
-  6-1-vereinsprofile-mit-spielstil-dimensionen-und-auto-vorschlag: backlog
-  6-2-fit-score-je-spieler-und-vereinsprofil-mit-teilscores-und-erklaerung: backlog
-  6-3-transfererfolgs-modell-training-feature-kodierungen-und-guete-report: backlog
-  6-4-transfererfolgs-prognose-mit-unsicherheitsband-im-fit-tab: backlog
-  6-5-kuratierte-kandidatenliste-je-vereinsprofil: backlog
-  epic-6-retrospective: optional
-  epic-7: backlog
-  7-1-voraussichtliche-aufstellung-mit-konfidenz-und-abgleich: backlog
-  7-2-experimenteller-naechstes-spiel-forecast-je-spieler: backlog
-  7-3-offizieller-feed-ingest-und-spielerzuordnung: backlog
-  7-4-quellengebundene-ereignisse-zusammenfassung-und-kontext-ui: backlog
-  epic-7-retrospective: optional
+  # Epics 3 bis 7 GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course).
+  # Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision. Der Scout-, Forecast- und
+  # Kontext-Umfang leistet dazu keinen Beitrag und ist gestrichen, nicht verschoben. Die
+  # Epic-Texte bleiben in epics.md als Beleg liegen, die Eintraege sind hier entfernt, damit
+  # kein Umsetzungs-Lauf-Lauf sie aufgreift (.Umsetzungs-Lauf/policy.toml, stories.source=sprint-status).
+  # Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md
   epic-8: in-progress
   # Correct Course 2026-07-26 (sprint-change-proposal-2026-07-26.md, Belege in
   # implementation-artifacts/befunde-cv-genauigkeit-2026-07-26.md):
@@ -156,9 +139,17 @@ development_status:
   # liegen, sie traegt den gemessenen Blockierungs-Grund im Auto Run Result.
   # Bedingung fuer eine Wiedervorlage steht in deferred-work.md.
   8-10-ball-sonde-auf-den-bestehenden-kacheln: done
+  # Ergaenzt am 2026-07-30 (Correct Course): die drei Dashboard-Features und der
+  # Formatspannen-Nachweis. 8.11 vor 8.12, 8.13 und 8.14 unabhaengig und parallel moeglich.
+  # Die Stories 8.1 bis 8.10 werden NICHT wieder eroeffnet.
+  8-11-video-auslieferung-und-player-panel: backlog
+  8-12-overlay-ueber-dem-video-mit-luecken-ueberbrueckung: backlog
+  8-13-2d-matchansicht-in-videozeit-mit-ausgewiesener-skalen-grenze: backlog
+  8-14-formatspanne-des-detektors-als-machbarkeits-nachweis: backlog
   epic-8-retrospective: optional
   epic-9: backlog
-  9-1-forecast-mvp-quickstart-und-review-paket: backlog
-  9-2-finale-readme-und-gemessener-gesamt-quickstart: backlog
-  9-3-finales-demo-video-der-goalgebra-kernflows: backlog
+  # 9.1 GESTRICHEN am 2026-07-30: mit Epic 5 gibt es kein Forecast-MVP zu verpacken.
+  # Der Story-Text bleibt in epics.md als Beleg liegen.
+  9-2-finale-readme-und-gemessener-quickstart-des-vision-pfads: backlog
+  9-3-machbarkeitsbericht-und-demo-video-mit-zwei-venues: backlog
   epic-9-retrospective: optional

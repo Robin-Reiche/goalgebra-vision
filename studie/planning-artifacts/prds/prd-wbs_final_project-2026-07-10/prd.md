@@ -13,6 +13,12 @@ Diese PRD übersetzt den Product Brief in konkrete, testbare Anforderungen. Lese
 
 ## 1. Vision
 
+**Projektziel ab 2026-07-30: Machbarkeitsstudie.** Goalgebra beantwortet eine Frage: kann ein CV-Analysepfad so gebaut werden, dass er auf der Plattform der Partnerfirma mit dem eigenen Bildmaterial von Scouts und Trainern läuft? Die belegte Antwort des Projekts ist **nein**, und die Studie zeigt **wo die Grenze verläuft**. Abgeliefert wird ein lauffähiger Showcase auf eigenem Videomaterial plus ein Bericht, der Können und Nicht-Können auseinanderhält. Die These und ihre Belege stehen in `sprint-change-proposal-2026-07-30.md` Abschnitt 2.
+
+Der Umfang ist damit **Goalgebra Vision, und nur Vision**. Die Abschnitte unten zu Forecast und Scout beschreiben den Stand vom 2026-07-15 und bleiben als Historie stehen. Sie sind kein Bauauftrag mehr, ihre Epics 3 bis 7 sind am 2026-07-30 gestrichen.
+
+---
+
 Goalgebra ist eine lokale, webbasierte **Forecast-first Football-Intelligence-Plattform**. Der primäre Produktwert ist eine vor Anpfiff eingefrorene, reproduzierbare und ehrlich evaluierte Fußballprognose mit sichtbarer Unsicherheit, Datenabdeckung und modellbasierten Faktoren. Goalgebra ist eine Analyse-Demonstration und ausdrücklich kein Wettprodukt.
 
 Die Produktfamilie besteht aus drei klar getrennten Bereichen:
@@ -453,6 +459,27 @@ Das Repository enthält ein README mit Setup-Anleitung und einen mitgelieferten 
 Ein kurzes Demo-Video führt durch die Kern-Flows (Spielübersicht, Spieldetail, Profil, Similar-Player, Vorhersage, CV-Analyse) und ist im README verlinkt.
 **Konsequenzen (testbar):**
 - Das Video existiert als verlinktes Artefakt und deckt die genannten Flows ab. `[ANNAHME: Länge wenige Minuten]`
+
+### 4.13 Video-Ansicht der CV-Analyse
+
+**Beschreibung:** Die Analyse wird am Bild nachvollziehbar, nicht nur an einer Tabelle. Ergänzt am 2026-07-30 mit dem Machbarkeits-Ziel: der Showcase muss zeigen, was der Detektor am laufenden Bild leistet, damit ein Prüfer Können und Nicht-Können selbst beurteilen kann. Beide FRs hängen weder an der Ballspur noch an der Feldkalibrierung.
+
+**Funktionale Anforderungen:**
+
+#### FR-51: Video-Wiedergabe der Analyse
+Das hochgeladene Video ist im Dashboard abspielbar. Die Auslieferung läuft über `/api/*` (AR-12), erlaubt Sprünge in der Zeitachse und startet nie von selbst.
+**Konsequenzen (testbar):**
+- Ein Vollabruf antwortet 200 mit `accept-ranges`, ein Bereichsabruf 206 mit `content-range`, ein Bereich jenseits der Datei 416.
+- Eine unbekannte Analyse-ID und eine gelöschte Datei antworten 404, nie 500 (AR-7).
+- Das Video erscheint auch, solange der Tracking-Lauf noch läuft. Bei rund 4,5 Stunden Laufzeit je Halbzeit ist es die einzige Rücklaufinformation.
+
+#### FR-52: Overlay über der Video-Wiedergabe
+Die erkannten Personen werden über dem laufenden Video markiert. Die Markierung sitzt am Fußpunkt, das Team ist zweikanalig kodiert (UX-DR13). Eine Statusleiste nennt je Frame die Zahl erkannter Personen gegen die erwartete Zahl, damit die Erkennungslücke sichtbar ist statt vermutet.
+**Konsequenzen (testbar):**
+- Die Boxen kommen aus `tracks.parquet` in Bildkoordinaten. Die manuelle Team-Korrektur ist angewendet, und die Ball-Filterung ist dieselbe wie im Positionen-Slot, nicht eine zweite (FR-42, Story 8.7).
+- Lücken innerhalb eines Fragments werden bis zu einem konfigurierten Fenster überbrückt. Eine überbrückte Markierung ist von einer gemessenen visuell unterscheidbar, weil sie sonst eine Detektion behauptet, die in diesem Frame nicht stattgefunden hat.
+- Die Antwort trägt Quellgeometrie und `start_time`, damit die Frame-Zuordnung bei allen vier Videoformaten stimmt (14 von 20 Dateien starten bei 1,0 s).
+- Keine Trikotnummer und keine stabile Personen-Beschriftung (AR-5). Keine km/h und keine Meter je Spieler. Fragmentnummer und Konfidenz nur bei Zeigerkontakt.
 
 ## 5. Informationsarchitektur und Erscheinungsbild
 

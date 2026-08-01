@@ -145,6 +145,20 @@ class QualitaetConfig:
 
 
 @dataclass(frozen=True)
+class OverlayConfig:
+    """Halte-Fenster und Abruf-Fenster des Video-Overlays (Story 8.12).
+
+    Beide Werte in Sekunden und nicht in Frames: sie gelten unabhaengig von der
+    Bildrate des jeweiligen Videos, die Umrechnung macht der Leser mit den fps
+    des Laufs. Die Begruendung des Halte-Fensters steht als gemessene Tabelle
+    neben dem Wert in configs/domain.yaml.
+    """
+
+    halte_fenster_s: float
+    fenster_s: float
+
+
+@dataclass(frozen=True)
 class KachelungConfig:
     """Kachel-Raster der Detektion (P-1): Panorama vs. 640er-Modelleingabe."""
 
@@ -294,6 +308,7 @@ class VisionConfig:
     ffprobe_timeout_s: float
     auswahl_gate: AuswahlGateConfig
     qualitaet: QualitaetConfig
+    overlay: OverlayConfig
     tracking: TrackingConfig
     kalibrierung: KalibrierungConfig
     aggregation: AggregationConfig
@@ -432,6 +447,18 @@ def _load_qualitaet(vision: dict) -> QualitaetConfig:
         pass_praezision_min=_zahl(qualitaet, "pass_praezision_min", parent),
         schuss_praezision_min=_zahl(qualitaet, "schuss_praezision_min", parent),
         erwartete_personen=_ganzzahl(qualitaet, "erwartete_personen", parent, minimum=1),
+    )
+
+
+def _load_overlay(vision: dict) -> OverlayConfig:
+    parent = "vision.overlay"
+    overlay = _section(vision, "overlay", parent)
+    return OverlayConfig(
+        # ``_zahl`` verwirft 0: ein Halte-Fenster von 0 s waere ein Overlay ohne
+        # Ueberbrueckung und ein Abruf-Fenster von 0 s eines ohne Frames. Wer
+        # das will, schaltet das Overlay ab, statt eine 0 zu konfigurieren.
+        halte_fenster_s=_zahl(overlay, "halte_fenster_s", parent),
+        fenster_s=_zahl(overlay, "fenster_s", parent),
     )
 
 
@@ -731,6 +758,7 @@ def load_vision_config() -> VisionConfig:
         ffprobe_timeout_s=_zahl(preflight, "ffprobe_timeout_s", "vision.preflight"),
         auswahl_gate=_load_auswahl_gate(vision),
         qualitaet=_load_qualitaet(vision),
+        overlay=_load_overlay(vision),
         tracking=_load_tracking(vision),
         kalibrierung=_load_kalibrierung(vision),
         aggregation=_load_aggregation(vision),

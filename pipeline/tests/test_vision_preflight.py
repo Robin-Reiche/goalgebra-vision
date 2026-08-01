@@ -93,6 +93,10 @@ def vision_config(**overrides) -> vision.VisionConfig:
         ),
         # Story 8.3 haengt drei weitere Sektionen an; der Preflight liest auch
         # sie nicht, ohne sie liesse sich die Dataclass aber nicht bauen.
+        # Story 8.12 haengt die Overlay-Fenster an; gelesen werden sie nur vom
+        # Overlay-Endpoint der API, ohne sie liesse sich die Dataclass aber
+        # nicht bauen. Werte wie in configs/domain.yaml.
+        overlay=vision.OverlayConfig(halte_fenster_s=1.0, fenster_s=30.0),
         kalibrierung=vision.KalibrierungConfig(
             stichproben_frames=24,
             min_linien_je_frame=6,

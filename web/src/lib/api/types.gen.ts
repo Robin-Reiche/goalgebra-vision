@@ -312,6 +312,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/analyses/{analyse_id}/overlay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Track-Boxen eines Frame-Fensters in Bildkoordinaten (Overlay)
+         * @description Dieselbe Fehler- und Absenz-Kette wie die Geschwister-Endpoints.
+         *
+         *     Die Fenstergroesse steht in der Config und nicht in der Anfrage: ein
+         *     Vollabruf ueber eine Halbzeit waeren rund 1,3 Millionen Zeilen, und ein
+         *     freier Fenster-Parameter waere eine zweite Quelle derselben Zahl (AR-13).
+         */
+        get: operations["get_vision_analyse_overlay_api_vision_analyses__analyse_id__overlay_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vision/analyses/{analyse_id}/preflight": {
         parameters: {
             query?: never;
@@ -1505,9 +1529,105 @@ export interface components {
             /** Track Id */
             track_id: number;
         };
+        /**
+         * VisionOverlayBox
+         * @description Eine Box aus tracks/tracks.parquet in Quellpixeln (Story 8.12).
+         *
+         *     Kein Personenbezug: nur die lauf-lokale ``track_id`` und das generische
+         *     Team, nie player_id, Trikotnummer oder Name (AR-5). ``ueberbrueckt`` heisst
+         *     gehalten statt gemessen, dann ist ``konfidenz`` null. Eine Messung, die in
+         *     diesem Frame nicht stattgefunden hat, wird nicht behauptet (AR-11).
+         */
+        VisionOverlayBox: {
+            /** Bbox H */
+            bbox_h: number;
+            /** Bbox W */
+            bbox_w: number;
+            /** Bbox X */
+            bbox_x: number;
+            /** Bbox Y */
+            bbox_y: number;
+            /** Frame */
+            frame: number;
+            /** Klasse */
+            klasse: string;
+            /** Konfidenz */
+            konfidenz: number | null;
+            /** Team */
+            team: string | null;
+            /** Track Id */
+            track_id: number;
+            /** Ueberbrueckt */
+            ueberbrueckt: boolean;
+        };
+        /** VisionOverlayData */
+        VisionOverlayData: {
+            ball_absenz?: components["schemas"]["Absence"] | null;
+            /** Bis Frame */
+            bis_frame: number;
+            /** Boxen */
+            boxen: components["schemas"]["VisionOverlayBox"][];
+            /** Halte Fenster Frames */
+            halte_fenster_frames: number;
+            quelle: components["schemas"]["VisionOverlayQuelle"];
+            /** Von Frame */
+            von_frame: number;
+        };
+        /**
+         * VisionOverlayParameters
+         * @description Fenster des Video-Overlays aus configs/domain.yaml (Story 8.12, AR-13).
+         *
+         *     ``halte_fenster_s`` erklaert der Statusleiste, wie lange eine Box ohne neue
+         *     Detektion gehalten wird; aus ``fenster_s`` und den fps der Quelle rechnet
+         *     das Frontend denselben Fensteranfang wie der Server. Kein Zahlenliteral in
+         *     der UI.
+         */
+        VisionOverlayParameters: {
+            /** Fenster S */
+            fenster_s: number;
+            /** Halte Fenster S */
+            halte_fenster_s: number;
+        };
+        /**
+         * VisionOverlayQuelle
+         * @description Geometrie und Zeitachse der Videodatei, ueber der das Overlay liegt.
+         *
+         *     ``breite``/``hoehe`` sind die Quellpixel, in denen die Boxen stehen (das
+         *     Frontend skaliert sie ueber die viewBox mit dem Player). ``fps`` kommt aus
+         *     tracks/lauf.json, also aus dem Lauf, der die Boxen geschrieben hat;
+         *     ``start_time_s`` aus ffprobe. Aus beiden folgt der Frame zu einer
+         *     Videozeit: ``round((t - start_time_s) * fps)``.
+         */
+        VisionOverlayQuelle: {
+            /** Breite */
+            breite: number;
+            /** Fps */
+            fps: number;
+            /** Hoehe */
+            hoehe: number;
+            /** Start Time S */
+            start_time_s: number;
+        };
+        /** VisionOverlayResponse */
+        VisionOverlayResponse: {
+            data: components["schemas"]["VisionOverlaySlot"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /**
+         * VisionOverlaySlot
+         * @description Overlay-Slot (Absence-Vertrag): genau eines von data/absence.
+         *
+         *     Quellgeometrie und Boxen sind untrennbar, ohne Geometrie ist keine Box
+         *     platzierbar. Deshalb ein gemeinsamer Slot statt zwei.
+         */
+        VisionOverlaySlot: {
+            absence?: components["schemas"]["Absence"] | null;
+            data?: components["schemas"]["VisionOverlayData"] | null;
+        };
         /** VisionParameters */
         VisionParameters: {
             aggregation: components["schemas"]["VisionAggregationParameters"];
+            overlay: components["schemas"]["VisionOverlayParameters"];
             preflight: components["schemas"]["VisionPreflightParameters"];
             qualitaet: components["schemas"]["VisionQualitaetParameters"];
             tracking: components["schemas"]["VisionTrackingParameters"];
@@ -2719,6 +2839,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisionErgebnisResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_vision_analyse_overlay_api_vision_analyses__analyse_id__overlay_get: {
+        parameters: {
+            query?: {
+                von_frame?: number;
+            };
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionOverlayResponse"];
+                };
+            };
+            /** @description Analyse unbekannt */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
                 };
             };
             /** @description Validation Error */

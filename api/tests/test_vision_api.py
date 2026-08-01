@@ -1379,6 +1379,12 @@ _POSITIONEN_DDL = (
     "frame BIGINT, zeit_s DOUBLE, track_id BIGINT, klasse VARCHAR, "
     "team VARCHAR, x_m DOUBLE, y_m DOUBLE, angriffsrichtung VARCHAR"
 )
+# Story 8.12: tracks/tracks.parquet, Boxen in Quellpixeln (TRACKS_SPALTEN).
+_TRACKS_DDL = (
+    "frame BIGINT, zeit_s DOUBLE, track_id BIGINT, klasse VARCHAR, "
+    "team VARCHAR, bbox_x DOUBLE, bbox_y DOUBLE, bbox_w DOUBLE, "
+    "bbox_h DOUBLE, konfidenz DOUBLE"
+)
 
 # track_id 2 traegt null-Geschwindigkeiten (zu wenige Positionen, AR-11).
 # Team-Spalte traegt die realen Cluster-Ids "a"/"b" wie die Pipeline sie schreibt
@@ -1415,6 +1421,17 @@ _POSITIONEN_ZEILEN = [
     (0, 0.0, 2, "spieler", "b", 85.0, 34.0, "links"),
     (0, 0.0, 3, "ball", None, 20.4, 34.0, None),
     (1, 0.04, 1, "spieler", "a", 20.3, 34.0, "rechts"),
+]
+# Story 8.12: Boxen zweier Spieler-Tracks plus Ball. Track 1 hat eine Luecke von
+# 9 Frames (0 und 10), Track 2 eine von 39 (0 und 40). Bei 25 fps und einem
+# Halte-Fenster von 1,0 s (25 Frames) wird die erste ueberbrueckt und die zweite
+# nicht, beide Seiten der Regel an einem Fixture.
+_TRACKS_ZEILEN = [
+    (0, 0.0, 1, "spieler", "a", 100.0, 200.0, 40.0, 80.0, 0.91),
+    (10, 0.4, 1, "spieler", "a", 140.0, 200.0, 40.0, 80.0, 0.88),
+    (0, 0.0, 2, "spieler", "b", 900.0, 300.0, 44.0, 78.0, 0.75),
+    (40, 1.6, 2, "spieler", "b", 950.0, 300.0, 44.0, 78.0, 0.72),
+    (0, 0.0, 3, "ball", None, 500.0, 400.0, 12.0, 12.0, 0.55),
 ]
 _TEAM_JSON = {
     "frames_verarbeitet": 1000,
@@ -1493,6 +1510,8 @@ def _schreibe_echte_ergebnisse(
     lauf_utc=_LAUF_UTC,
     track_zeilen=None,
     positionen_zeilen=None,
+    tracks_zeilen=None,
+    fps=25.0,
 ):
     """Echte Ergebnis-Artefakte eines Voll-Laufs: reale Parquet mit den
     8.3-Spalten plus valide JSON. ``ohne`` entfernt ein Artefakt (Datei weg,
@@ -1500,7 +1519,12 @@ def _schreibe_echte_ergebnisse(
     die Werte in quality/guete.json, ``lauf_utc`` den Lauf-Zeitstempel in
     Manifest und tracks/lauf.json (Bindung der Korrektur, Story 8.5),
     ``track_zeilen`` die Zeilen von metrics/track_kennzahlen.parquet,
-    ``positionen_zeilen`` die von calibration/positionen.parquet."""
+    ``positionen_zeilen`` die von calibration/positionen.parquet.
+
+    ``tracks_zeilen`` macht aus dem Platzhalter tracks/tracks.parquet ein echtes
+    Parquet mit Boxen (Story 8.12); ohne den Wert bleibt es der Platzhalter, den
+    nur die Existenzpruefung liest. ``fps`` landet in tracks/lauf.json, ohne den
+    Wert kann der Overlay-Leser keine Videozeit auf einen Frame abbilden."""
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
     for unterordner in (
         vision.TRACKS_DIRNAME,
@@ -1549,12 +1573,16 @@ def _schreibe_echte_ergebnisse(
             pfad.write_text(json.dumps(team), encoding="utf-8")
         elif art == "guete_json":
             pfad.write_text(json.dumps(guete_werte), encoding="utf-8")
+        elif schluessel == "tracks" and tracks_zeilen is not None:
+            _parquet_schreiben(pfad, _TRACKS_DDL, tracks_zeilen)
         else:
             pfad.write_bytes(b"PAR1")
-    # tracks/lauf.json traegt frames_verarbeitet (Basis der Re-Aggregation) und
-    # das lauf_utc; das Manifest bindet die Korrektur an denselben Zeitstempel.
+    # tracks/lauf.json traegt frames_verarbeitet (Basis der Re-Aggregation), die
+    # fps des Laufs (Story 8.12) und das lauf_utc; das Manifest bindet die
+    # Korrektur an denselben Zeitstempel.
     (verzeichnis / vision.TRACKS_DIRNAME / vision.LAUF_FILENAME).write_text(
-        json.dumps({"lauf_utc": lauf_utc, "frames_verarbeitet": 4}), encoding="utf-8"
+        json.dumps({"lauf_utc": lauf_utc, "frames_verarbeitet": 4, "fps": fps}),
+        encoding="utf-8",
     )
     (verzeichnis / vision.MANIFEST_FILENAME).write_text(
         json.dumps(
@@ -1572,6 +1600,8 @@ def _echt_fertig(
     lauf_utc=_LAUF_UTC,
     track_zeilen=None,
     positionen_zeilen=None,
+    tracks_zeilen=None,
+    fps=25.0,
 ) -> str:
     """Analyse ueber einen Voll-Lauf mit echten Artefakten nach tracking_fertig."""
     analyse_id = _bestandene_analyse(data_dir)
@@ -1586,6 +1616,8 @@ def _echt_fertig(
         lauf_utc=lauf_utc,
         track_zeilen=track_zeilen,
         positionen_zeilen=positionen_zeilen,
+        tracks_zeilen=tracks_zeilen,
+        fps=fps,
     )
     zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
     assert zustand == "tracking_fertig"
@@ -2401,3 +2433,441 @@ def test_video_fremde_endung_traegt_octet_stream(isolated_data_dir, kein_ffprobe
     antwort = _video(analyse_id)
     assert antwort.status_code == 200
     assert antwort.headers["content-type"] == "application/octet-stream"
+
+
+# --- Story 8.12: Overlay ueber dem Video -------------------------------------
+#
+# Die Quellgeometrie kommt aus einem ffprobe-Aufruf und wird hier fest gesetzt:
+# das Test-"Video" ist ein Byte-Muster ohne Bild. Gemessen wird die Regel, nicht
+# ffprobe. Der Lauf faehrt mit 25 fps, das Halte-Fenster von 1,0 s sind damit
+# 25 Frames und das Abruf-Fenster von 30,0 s sind 750 Frames.
+
+_QUELLE_BREITE = 3840
+_QUELLE_HOEHE = 1906
+# Der gemessene Versatz einer leeren Edit-List (14 der 20 Quelldateien tragen
+# einen): er darf nie stillschweigend 0 werden.
+_QUELLE_START_TIME_S = 0.979
+_FENSTER_FRAMES = 750
+_HALTE_FRAMES = 25
+
+
+@pytest.fixture
+def feste_video_geometrie(monkeypatch):
+    """ffprobe liefert feste Bildmasse und einen Versatz (kein Werkzeug noetig)."""
+
+    def _fake(pfad, config):
+        return _QUELLE_BREITE, _QUELLE_HOEHE, _QUELLE_START_TIME_S
+
+    monkeypatch.setattr(main, "_ffprobe_video_geometrie", _fake)
+
+
+def _overlay(analyse_id: str, **params):
+    return client.get(f"/api/vision/analyses/{analyse_id}/overlay", params=params)
+
+
+def _box(frame, track_id, *, team="a", konfidenz=0.9):
+    """Eine Spieler-Zeile fuer tracks/tracks.parquet; nur Frame und Track zaehlen."""
+    return (frame, frame / 25.0, track_id, "spieler", team, 100.0, 200.0, 40.0, 80.0, konfidenz)
+
+
+def _frames(daten, track_id=None):
+    return [
+        b["frame"]
+        for b in daten["boxen"]
+        if track_id is None or b["track_id"] == track_id
+    ]
+
+
+def test_overlay_erster_abruf_traegt_quelle_und_fenster(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Ohne von_frame beginnt das Fenster bei 0 und ist fenster_s lang; die
+    Boxen stehen in Quellpixeln und sind nach (frame, track_id) sortiert."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    antwort = _overlay(analyse_id)
+    assert antwort.status_code == 200
+    slot = antwort.json()["data"]
+    assert slot["absence"] is None
+    daten = slot["data"]
+    assert daten["quelle"] == {
+        "breite": _QUELLE_BREITE,
+        "hoehe": _QUELLE_HOEHE,
+        "fps": 25.0,
+        "start_time_s": _QUELLE_START_TIME_S,
+    }
+    assert daten["von_frame"] == 0
+    assert daten["bis_frame"] == _FENSTER_FRAMES - 1
+    assert daten["halte_fenster_frames"] == _HALTE_FRAMES
+    schluessel = [(b["frame"], b["track_id"]) for b in daten["boxen"]]
+    assert schluessel == sorted(schluessel)
+    erste = daten["boxen"][0]
+    assert erste["bbox_x"] == 100.0
+    assert erste["bbox_h"] == 80.0
+    assert erste["konfidenz"] == 0.91
+    assert erste["ueberbrueckt"] is False
+
+
+def test_overlay_fenster_mitten_im_video_nennt_seine_grenzen(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=[_box(750, 1), _box(1600, 1)]
+    )
+    daten = _overlay(analyse_id, von_frame=750).json()["data"]["data"]
+    assert daten["von_frame"] == 750
+    assert daten["bis_frame"] == 1499
+    # Frame 1600 liegt im naechsten Fenster und faellt weg.
+    assert _frames(daten) == [750]
+
+
+def test_overlay_fenster_hinter_dem_ende_ist_leer_ohne_absenz(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Ein Fenster ohne Boxen ist kein Fehler: die Quelle bleibt gefuellt."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    slot = _overlay(analyse_id, von_frame=1500).json()["data"]
+    assert slot["absence"] is None
+    assert slot["data"]["boxen"] == []
+    assert slot["data"]["quelle"]["breite"] == _QUELLE_BREITE
+
+
+def test_overlay_ueberbrueckt_luecke_innerhalb_des_halte_fensters(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Frames 11 bis 19 halten die Box von Frame 10, ohne Konfidenz (AR-11)."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=[_box(10, 1), _box(20, 1)]
+    )
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    assert _frames(daten) == list(range(10, 21))
+    gehalten = [b for b in daten["boxen"] if b["ueberbrueckt"]]
+    assert [b["frame"] for b in gehalten] == list(range(11, 20))
+    for b in gehalten:
+        assert b["konfidenz"] is None
+        assert b["bbox_x"] == 100.0
+        assert b["team"] == "a"
+    gemessen = [b for b in daten["boxen"] if not b["ueberbrueckt"]]
+    assert [b["frame"] for b in gemessen] == [10, 20]
+    assert all(b["konfidenz"] == 0.9 for b in gemessen)
+
+
+def test_overlay_luecke_groesser_als_das_halte_fenster_bleibt_leer(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """26 Frames Luecke bei 25 Frames Halte-Fenster: nichts wird gehalten."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=[_box(10, 1), _box(37, 1)]
+    )
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    assert _frames(daten) == [10, 37]
+
+
+def test_overlay_ueberbrueckt_ueber_die_fenstergrenze(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Die Stuetzstelle liegt vor dem Fenster, die Luecke reicht hinein: das
+    Fenster wird trotzdem korrekt gefuellt (Vorlauf beim Lesen)."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=[_box(745, 1), _box(755, 1)]
+    )
+    daten = _overlay(analyse_id, von_frame=750).json()["data"]["data"]
+    assert _frames(daten) == list(range(750, 756))
+    assert [b["ueberbrueckt"] for b in daten["boxen"]] == [True] * 5 + [False]
+
+
+def test_overlay_ueberbrueckt_ueber_die_obere_fenstergrenze(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Die Stuetzstelle liegt HINTER dem Fenster, die Luecke reicht hinein: ohne
+    den oberen Vorlauf beim Lesen fiele der Schwanz des Fensters leer aus."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=[_box(1495, 1), _box(1505, 1)]
+    )
+    daten = _overlay(analyse_id, von_frame=750).json()["data"]["data"]
+    assert _frames(daten) == list(range(1495, 1500))
+    assert [b["ueberbrueckt"] for b in daten["boxen"]] == [False] + [True] * 4
+
+
+def test_overlay_ball_wird_nicht_ueberbrueckt(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, monkeypatch
+):
+    """Die Tabelle, die das Halte-Fenster begruendet, ist ohne Ball gemessen
+    (overlay_flackern.py Z. 42). Eine gehaltene Ball-Box behauptete eine
+    Ballposition, fuer die es weder Detektion noch Messung gibt."""
+    _ball_praezision_belegt(monkeypatch)
+    ball = [
+        (10, 0.4, 3, "ball", None, 500.0, 400.0, 12.0, 12.0, 0.55),
+        (20, 0.8, 3, "ball", None, 520.0, 400.0, 12.0, 12.0, 0.51),
+    ]
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=[_box(10, 1), _box(20, 1), *ball]
+    )
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    assert _frames(daten, track_id=3) == [10, 20]
+    # Der Spieler-Track derselben Luecke wird sehr wohl ueberbrueckt.
+    assert _frames(daten, track_id=1) == list(range(10, 21))
+
+
+def test_overlay_box_traegt_die_klasse(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, monkeypatch
+):
+    """Ohne klasse waere die teamlose Ball-Box von einem Spieler ohne Team nicht
+    zu unterscheiden, und die Statusleiste zaehlte sie mit."""
+    _ball_praezision_belegt(monkeypatch)
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    klassen = {b["track_id"]: b["klasse"] for b in daten["boxen"]}
+    assert klassen[1] == "spieler"
+    assert klassen[3] == "ball"
+
+
+def test_overlay_ohne_belegte_ball_guete_fehlt_die_ball_box(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Story 8.7: ohne Beleg keine Ball-Box, dafuer der Grund im Slot."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    assert 3 not in {b["track_id"] for b in daten["boxen"]}
+    assert daten["ball_absenz"]["code"] == "below_threshold"
+    assert daten["ball_absenz"]["erklaerung"].strip()
+
+
+def test_overlay_mit_belegter_ball_guete_traegt_die_ball_box(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, monkeypatch
+):
+    _ball_praezision_belegt(monkeypatch)
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    ball = [b for b in daten["boxen"] if b["track_id"] == 3]
+    assert [b["frame"] for b in ball] == [0]
+    assert ball[0]["team"] is None
+    assert daten["ball_absenz"] is None
+
+
+def test_overlay_korrektur_des_aktuellen_laufs_taggt_alle_boxen_um(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Auch die gehaltenen Boxen tragen das korrigierte Team: sie sind Kopien
+    ihrer Stuetzstelle, und die Korrektur wirkt vor der Ueberbrueckung."""
+    # Track 4 traegt kein Team: nur an ihm faellt auf, wenn die Ueberlagerung
+    # auf alle Tracks statt auf den korrigierten wirkt. Track 2 taugt dafuer
+    # nicht, er ist ohnehin schon "b".
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        tracks_zeilen=[
+            *_TRACKS_ZEILEN,
+            (0, 0.0, 4, "spieler", None, 300.0, 250.0, 38.0, 76.0, 0.61),
+        ],
+    )
+    assert (
+        client.post(
+            f"/api/vision/analyses/{analyse_id}/korrektur",
+            json={"track_id": 1, "team": "b"},
+        ).status_code
+        == 200
+    )
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    track1 = [b for b in daten["boxen"] if b["track_id"] == 1]
+    assert len(track1) == 11
+    assert {b["team"] for b in track1} == {"b"}
+    assert any(b["ueberbrueckt"] for b in track1)
+    # Track 2 und Track 4 bleiben unberuehrt.
+    assert {b["team"] for b in daten["boxen"] if b["track_id"] == 2} == {"b"}
+    assert {b["team"] for b in daten["boxen"] if b["track_id"] == 4} == {None}
+
+
+def test_overlay_korrektur_aus_fremdem_lauf_wird_nicht_angewendet(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    # Neu-Lauf simulieren: neues lauf_utc im Manifest (AR-11).
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    manifest_pfad = verzeichnis / vision.MANIFEST_FILENAME
+    manifest = json.loads(manifest_pfad.read_text(encoding="utf-8"))
+    manifest["lauf_utc"] = "2099-01-01T00:00:00+00:00"
+    manifest_pfad.write_text(json.dumps(manifest), encoding="utf-8")
+
+    daten = _overlay(analyse_id).json()["data"]["data"]
+    assert {b["team"] for b in daten["boxen"] if b["track_id"] == 1} == {"a"}
+
+
+@pytest.mark.parametrize(
+    "frames,halten,erwartet",
+    [
+        # Luecke innerhalb des Fensters: sie wird gefuellt.
+        ([10, 20], 25, list(range(10, 21))),
+        # Luecke genau so gross wie das Fenster: noch gefuellt (<=).
+        ([10, 20], 9, list(range(10, 21))),
+        # Einen Frame zu gross: nichts wird gehalten.
+        ([10, 20], 8, [10, 20]),
+        # Luecke am Track-Ende: hinter der letzten Detektion wird nie verlaengert.
+        ([10], 25, [10]),
+    ],
+)
+def test_ueberbruecke_luecken_haelt_nur_innerhalb_des_fensters(frames, halten, erwartet):
+    """Die reine Funktion, unabhaengig vom Endpoint: identische Semantik zu
+    overlay_flackern.py (Z. 52 bis 57), gegen die die Tabelle gemessen wurde."""
+    zeilen = [
+        {"frame": f, "track_id": 1, "konfidenz": 0.9, "team": "a", "bbox_x": 1.0}
+        for f in frames
+    ]
+    ergebnis = main._ueberbruecke_luecken(zeilen, halten)
+    assert [z["frame"] for z in ergebnis] == erwartet
+    for z in ergebnis:
+        assert z["ueberbrueckt"] is (z["frame"] not in frames)
+        assert z["konfidenz"] == (None if z["ueberbrueckt"] else 0.9)
+
+
+def test_ueberbruecke_luecken_sortiert_nach_frame_und_track():
+    """Zwei Tracks in einem Frame kommen in stabiler Reihenfolge zurueck."""
+    zeilen = [
+        {"frame": 2, "track_id": 7, "konfidenz": 0.5},
+        {"frame": 0, "track_id": 7, "konfidenz": 0.5},
+        {"frame": 1, "track_id": 3, "konfidenz": 0.5},
+    ]
+    ergebnis = main._ueberbruecke_luecken(zeilen, 25)
+    assert [(z["frame"], z["track_id"]) for z in ergebnis] == [
+        (0, 7),
+        (1, 3),
+        (1, 7),
+        (2, 7),
+    ]
+
+
+def test_overlay_vor_tracking_fertig_ist_not_covered(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _bestandene_analyse(isolated_data_dir)  # zustand preflight_bestanden
+    antwort = _overlay(analyse_id)
+    assert antwort.status_code == 200
+    slot = antwort.json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert slot["absence"]["erklaerung"] == main._ERGEBNIS_NICHT_FERTIG_TEXT
+
+
+@pytest.mark.parametrize("modus", ["ohne", "kaputt"])
+def test_overlay_tracks_artefakt_fehlt_oder_kaputt_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, modus
+):
+    """Fehlendes oder schema-fremdes Artefakt: Absenz mit Grund, nie 500 (AR-7)."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    _schreibe_echte_ergebnisse(isolated_data_dir, analyse_id, **{modus: ("tracks",)})
+    antwort = _overlay(analyse_id)
+    assert antwort.status_code == 200
+    slot = antwort.json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "source_failed"
+    assert slot["absence"]["erklaerung"].strip()
+
+
+def test_overlay_ohne_fps_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Ohne Bildrate laesst sich keine Videozeit auf einen Frame abbilden."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN, fps=None
+    )
+    slot = _overlay(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "source_failed"
+    assert slot["absence"]["erklaerung"] == main._OVERLAY_FPS_FEHLT
+
+
+def test_overlay_mit_unplausibler_fps_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """cv2.CAP_PROP_FPS gibt bei kaputten Containern die Zeitbasis zurueck
+    (90000). Ungebremst entstuende daraus ein Fenster von Millionen Frames,
+    also genau der Vollabruf, den das Fenster verhindert."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN, fps=90000.0
+    )
+    slot = _overlay(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["erklaerung"] == main._OVERLAY_FPS_FEHLT
+
+
+def test_overlay_mit_zu_kleiner_fps_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Derselbe kaputte Container in der Gegenrichtung: unter einem Bild je
+    Sekunde rundet das Halte-Fenster auf null Frames, und die Ueberbrueckung
+    faende still nicht mehr statt."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN, fps=0.4)
+    slot = _overlay(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["erklaerung"] == main._OVERLAY_FPS_FEHLT
+
+
+def test_overlay_ohne_lauf_json_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    (verzeichnis / vision.TRACKS_DIRNAME / vision.LAUF_FILENAME).unlink()
+    slot = _overlay(analyse_id).json()["data"]
+    assert slot["absence"]["code"] == "source_failed"
+
+
+def test_overlay_ohne_videodatei_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Zeile da, Datei weg: ohne Geometrie ist keine Box platzierbar."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    eingang = vision.analyse_dir(isolated_data_dir, analyse_id) / vision.INPUT_DIRNAME
+    (eingang / "original.mp4").unlink()
+    slot = _overlay(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["erklaerung"] == main._OVERLAY_GEOMETRIE_FEHLT
+
+
+def test_overlay_ohne_lesbare_geometrie_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """ffprobe fehlt, laeuft in einen Timeout oder liefert Unsinn: Absenz statt
+    geratener Bildmasse, die jede Box verschieben wuerde."""
+    monkeypatch.setattr(main, "_ffprobe_video_geometrie", lambda pfad, config: None)
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    slot = _overlay(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["erklaerung"] == main._OVERLAY_GEOMETRIE_FEHLT
+
+
+def test_overlay_unbekannte_analyse_ist_404_problem_json(isolated_data_dir):
+    antwort = _overlay("20260719T221530Z_ffffff")
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert antwort.json()["detail"]
+
+
+@pytest.mark.parametrize("boese", ["..%2F..%2Fetc", "%2Fetc%2Fpasswd", "quatsch"])
+def test_overlay_analyse_id_mit_pfadanteil_ist_404(isolated_data_dir, boese):
+    """Ohne Zeile im Nutzer-Store endet der Aufruf vor jedem Dateisystem-Zugriff."""
+    antwort = _overlay(boese)
+    assert antwort.status_code == 404
+    assert _cv_verzeichnisse(isolated_data_dir) == []
+
+
+def test_overlay_negatives_von_frame_ist_422(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    antwort = _overlay(analyse_id, von_frame=-1)
+    assert antwort.status_code == 422
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+
+
+def test_overlay_meta_parameters_traegt_die_overlay_fenster(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """AR-13: das Frontend rechnet den Fensteranfang aus derselben Zahl wie der
+    Server und traegt kein Zahlenliteral."""
+    analyse_id = _echt_fertig(isolated_data_dir, tracks_zeilen=_TRACKS_ZEILEN)
+    parameter = _overlay(analyse_id).json()["meta"]["parameters"]["overlay"]
+    config = main._vision_config()
+    assert parameter["halte_fenster_s"] == config.overlay.halte_fenster_s
+    assert parameter["fenster_s"] == config.overlay.fenster_s

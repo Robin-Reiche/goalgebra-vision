@@ -183,12 +183,26 @@ class VisionQualitaetParameters(BaseModel):
     erwartete_personen: int
 
 
+class VisionOverlayParameters(BaseModel):
+    """Fenster des Video-Overlays aus configs/domain.yaml (Story 8.12, AR-13).
+
+    ``halte_fenster_s`` erklaert der Statusleiste, wie lange eine Box ohne neue
+    Detektion gehalten wird; aus ``fenster_s`` und den fps der Quelle rechnet
+    das Frontend denselben Fensteranfang wie der Server. Kein Zahlenliteral in
+    der UI.
+    """
+
+    halte_fenster_s: float
+    fenster_s: float
+
+
 class VisionParameters(BaseModel):
     upload: VisionUploadParameters
     preflight: VisionPreflightParameters
     tracking: VisionTrackingParameters
     aggregation: VisionAggregationParameters
     qualitaet: VisionQualitaetParameters
+    overlay: VisionOverlayParameters
 
 
 class ResponseMeta(BaseModel):
@@ -3482,6 +3496,10 @@ def _vision_response_meta(
                 track_abdeckung_min=config.qualitaet.track_abdeckung_min,
                 erwartete_personen=config.qualitaet.erwartete_personen,
             ),
+            overlay=VisionOverlayParameters(
+                halte_fenster_s=config.overlay.halte_fenster_s,
+                fenster_s=config.overlay.fenster_s,
+            ),
         ),
     )
 
@@ -3844,6 +3862,62 @@ def _ffprobe_format_und_dauer(pfad: Path, config: core_vision.VisionConfig) -> t
             "und erneut hochladen."
         ) from exc
     return container, dauer
+
+
+def _ffprobe_video_geometrie(
+    pfad: Path, config: core_vision.VisionConfig
+) -> tuple[int, int, float] | None:
+    """Breite, Hoehe und ``start_time`` des Videostroms (Story 8.12).
+
+    Zweiter, rein lesender ffprobe-Aufruf neben ``_ffprobe_format_und_dauer``
+    (die haengt am Upload und bleibt unangetastet): die Quellgeometrie steht
+    nirgends persistiert, und ohne sie ist keine Box im Bild platzierbar.
+    ``start_time`` traegt den Versatz einer leeren Edit-List, aus dem die
+    Frame-Rechnung ``round((t - start_time) * fps)`` folgt. Dieselben
+    Vorsichtsmassnahmen wie oben: Listen-Argumente plus ``--`` vor dem Pfad.
+
+    ``None`` (statt Wurf) bei fehlendem Werkzeug, Zeitueberschreitung,
+    Fehlerausgang, unlesbarer Ausgabe oder Bildmassen <= 0: dieser Lesepfad
+    liefert eine typisierte Absenz und nie einen 500er (AR-7). Fehlt
+    ``start_time``, ist das ebenfalls None und kein geratener Wert: ein
+    geratener Versatz verschoebe jede Box.
+    """
+    werkzeug = shutil.which("ffprobe")
+    if werkzeug is None:
+        return None
+    try:
+        fertig = subprocess.run(  # noqa: S603 - Listen-Argumente, kein Shell
+            [
+                werkzeug,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height,start_time",
+                "-of",
+                "json",
+                "--",
+                str(pfad),
+            ],
+            capture_output=True,
+            timeout=config.ffprobe_timeout_s,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if fertig.returncode != 0:
+        return None
+    try:
+        strom = json.loads(fertig.stdout.decode("utf-8", errors="replace"))["streams"][0]
+        breite = int(strom["width"])
+        hoehe = int(strom["height"])
+        start_time_s = float(strom["start_time"])
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError):
+        return None
+    if breite <= 0 or hoehe <= 0 or not math.isfinite(start_time_s):
+        return None
+    return breite, hoehe, start_time_s
 
 
 def _entferne_verzeichnis(verzeichnis: Path) -> None:
@@ -4544,6 +4618,23 @@ _POSITIONEN_SPALTEN = (
     "y_m",
     "angriffsrichtung",
 )
+# Spalten von tracks/tracks.parquet, Boxen in Quellpixeln des Videos (Story
+# 8.12). Spiegelt TRACKS_SPALTEN der Pipeline; die API importiert
+# squadvector_pipeline nicht (AD-6), deshalb steht die Liste hier ein zweites
+# Mal, wie _POSITIONEN_SPALTEN. Sie ist zugleich der Schema-Guard von
+# _lies_parquet: fehlt eine Spalte, ist die Datei schema-fremd.
+_TRACKS_SPALTEN = (
+    "frame",
+    "zeit_s",
+    "track_id",
+    "klasse",
+    "team",
+    "bbox_x",
+    "bbox_y",
+    "bbox_w",
+    "bbox_h",
+    "konfidenz",
+)
 
 _ERGEBNIS_NICHT_FERTIG_TEXT = (
     "Der Voll-Lauf ist noch nicht abgeschlossen. Kennzahlen, Ballbesitz und "
@@ -4563,19 +4654,27 @@ _GUETE_QUELLE_KAPUTT = (
 )
 
 
-def _lies_parquet(pfad: Path, spalten: tuple[str, ...]) -> list[dict[str, Any]] | None:
+def _lies_parquet(
+    pfad: Path, spalten: tuple[str, ...], *, bedingung: str | None = None
+) -> list[dict[str, Any]] | None:
     """Die genannten Spalten eines Parquet-Artefakts als Zeilen-Dicts.
 
     None (statt Wurf) bei fehlender, unlesbarer oder schema-fremder Datei — der
     Aufrufer macht daraus eine typisierte Absenz (AR-7), nie einen 500er.
     Frische In-Memory-Verbindung je Aufruf, weil FastAPI die Endpoints im
     Threadpool faehrt und die duckdb-Default-Verbindung nicht geteilt wird.
+
+    ``bedingung`` ist ein optionaler SQL-Filter, der VOR der Projektion greift:
+    ein Fenster-Abruf liest damit nur seinen Ausschnitt statt der ganzen Datei
+    (Story 8.12). Ohne Angabe bleibt der Vollabruf unveraendert.
     """
     con = duckdb.connect()
     try:
         rel = con.read_parquet(str(pfad))
         if not set(spalten).issubset(set(rel.columns)):
             return None
+        if bedingung is not None:
+            rel = rel.filter(bedingung)
         zeilen = rel.project(", ".join(spalten)).fetchall()
     except (duckdb.Error, OSError, ValueError):
         return None
@@ -4682,6 +4781,27 @@ def _ball_absenz() -> Absence:
     )
 
 
+def _filtere_ball(
+    zeilen: list[dict[str, Any]], config: core_vision.VisionConfig
+) -> tuple[list[dict[str, Any]], bool]:
+    """Ohne belegte Ball-Genauigkeit fallen die Ball-Zeilen weg (Story 8.7).
+
+    Fehlt die Zeile, kann die Ansicht strukturell keinen Ball-Marker und keine
+    Ball-Box bauen, statt sich auf eine Frontend-Abschaltung zu verlassen
+    (UX-DR13). Der zweite Rueckgabewert sagt, ob wirklich etwas entfernt wurde:
+    nur dann traegt die Antwort ``ball_absenz``. Sonst erklaerte die Ansicht
+    jeden leeren Slot mit der Ball-Verweigerung, auch wenn der Lauf nie eine
+    Ball-Zeile erzeugt hat.
+
+    Positionen und Overlay lesen dieselbe Regel aus dieser einen Funktion
+    (FR-42, FR-43).
+    """
+    if not _ball_unbelegt(config):
+        return zeilen, False
+    gefiltert = [z for z in zeilen if z.get("klasse") != "ball"]
+    return gefiltert, len(gefiltert) != len(zeilen)
+
+
 def _team_slot_aus_roh(roh: Any, config: core_vision.VisionConfig) -> VisionTeamSlot:
     """Baut den Team-Slot aus dem team_kennzahlen-Dict — dieselbe Form, ob aus
     team_kennzahlen.json gelesen oder bei einer Korrektur neu gerechnet.
@@ -4745,17 +4865,7 @@ def _lies_positionen(
         return VisionPositionenSlot(
             absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
         )
-    # Ohne belegte Ball-Genauigkeit fallen die Ball-Zeilen aus dem Slot (Story
-    # 8.7): fehlt die Zeile, kann das Replay strukturell keinen Ball-Marker
-    # bauen, statt sich auf eine Frontend-Abschaltung zu verlassen (UX-DR13).
-    verweigert = False
-    if _ball_unbelegt(config):
-        gefiltert = [z for z in zeilen if z.get("klasse") != "ball"]
-        # ``ball_absenz`` traegt nur, wenn hier wirklich etwas entfernt wurde.
-        # Sonst erklaerte die Ansicht jeden leeren Positionen-Slot mit der Ball-
-        # Verweigerung, auch wenn der Lauf nie eine Ball-Zeile erzeugt hat.
-        verweigert = len(gefiltert) != len(zeilen)
-        zeilen = gefiltert
+    zeilen, verweigert = _filtere_ball(zeilen, config)
     try:
         positionen = [VisionPosition(**zeile) for zeile in zeilen]
     except ValidationError:
@@ -4850,6 +4960,51 @@ def _lies_frames_verarbeitet(verzeichnis: Path) -> int:
         if isinstance(wert, (int, float)) and not isinstance(wert, bool) and math.isfinite(wert):
             return int(wert)
     return 0
+
+
+# Grenzen einer plausiblen Bildrate fuer Spielaufnahmen. Nach oben faengt der
+# Wert die Zeitbasis eines kaputten Containers ab (90000 liegt weit darueber);
+# eine echte Hochgeschwindigkeitsaufnahme laege ebenfalls darueber, die ist
+# aber kein Material dieser Pipeline. Nach unten faengt er denselben Fehler in
+# die andere Richtung ab: unter einem Bild je Sekunde ist keine Bewegung mehr
+# abgetastet, und das Halte-Fenster fiele auf null Frames.
+_MAX_PLAUSIBLE_FPS = 240.0
+_MIN_PLAUSIBLE_FPS = 1.0
+
+
+def _lies_lauf_fps(verzeichnis: Path) -> float | None:
+    """``fps`` des Laufs aus tracks/lauf.json; None ohne brauchbaren Wert.
+
+    Die Bildrate, mit der das Track-Artefakt geschrieben wurde, ist die Zahl,
+    die Videozeit und Frame verbindet. Ein zweiter ffprobe-Wert waere eine
+    zweite Quelle derselben Zahl (AR-13). Der Schreiber setzt sie auf null,
+    wenn keine gelesen werden konnte, dann fehlt sie hier ebenso, und der
+    Aufrufer macht daraus eine typisierte Absenz statt einer geratenen Rate.
+
+    Beide Grenzen fangen den kaputten Container ab: ``cv2.CAP_PROP_FPS`` gibt
+    dort schon mal die Zeitbasis statt der Bildrate zurueck (etwa 90000), und
+    aus einer solchen Zahl entstuende ein Abruf-Fenster von Millionen Frames,
+    also genau der Vollabruf, den das Fenster verhindert. Unterhalb von einem
+    Bild je Sekunde kippt dieselbe Rechnung in die Gegenrichtung: das
+    Halte-Fenster wird auf null Frames gerundet und die Ueberbrueckung, die
+    diese Story begruendet, faende still nicht mehr statt."""
+    try:
+        roh = json.loads(
+            (
+                verzeichnis / core_vision.TRACKS_DIRNAME / core_vision.LAUF_FILENAME
+            ).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    wert = roh.get("fps") if isinstance(roh, dict) else None
+    if (
+        isinstance(wert, (int, float))
+        and not isinstance(wert, bool)
+        and math.isfinite(wert)
+        and _MIN_PLAUSIBLE_FPS <= wert <= _MAX_PLAUSIBLE_FPS
+    ):
+        return float(wert)
+    return None
 
 
 def _track_ids_im_lauf(verzeichnis: Path) -> set[int] | None:
@@ -4989,6 +5144,33 @@ def _rechne_team_kennzahlen_neu(
     return _team_slot_aus_roh(roh, config)
 
 
+def _anwendbare_korrekturen(
+    verzeichnis: Path, korrekturen: list[CvKorrektur]
+) -> tuple[dict[int, str], int]:
+    """Korrekturen nach ``manifest.lauf_utc`` partitionieren (Story 8.5).
+
+    Anwendbar ist genau, was ``k.lauf_utc == manifest.lauf_utc`` erfuellt: ein
+    Neu-Lauf vergibt ein neues lauf_utc und macht Alt-Korrekturen unanwendbar,
+    sie werden nur noch vermerkt (AR-11). Ist das Manifest transient unlesbar
+    (lauf_utc None), lassen sich Korrekturen nicht zuordnen: dann nichts
+    anwenden UND nichts als "aus einem frueheren Lauf" vermerken (falsche
+    Ursache), die Werte kommen beim naechsten Lesen zurueck.
+
+    Rueckgabe: die ``{track_id -> team}``-Ueberlagerung und die Zahl der
+    veralteten Korrekturen. Ergebnisansicht und Overlay lesen dieselbe Regel
+    aus dieser einen Funktion."""
+    lauf_utc = _lies_lauf_utc(verzeichnis)
+    anwendbar = {
+        k.track_id: k.neues_team
+        for k in korrekturen
+        if lauf_utc is not None and k.lauf_utc == lauf_utc
+    }
+    veraltet = sum(
+        1 for k in korrekturen if lauf_utc is not None and k.lauf_utc != lauf_utc
+    )
+    return anwendbar, veraltet
+
+
 def _ergebnis_data(
     data_dir,
     analyse: CvAnalyse,
@@ -5033,20 +5215,7 @@ def _ergebnis_data(
     positionen = _lies_positionen(verzeichnis, config)
     guete = _lies_guete(verzeichnis, config)
 
-    # Korrekturen nach manifest.lauf_utc partitionieren: nur die des aktuellen
-    # Laufs sind anwendbar, Alt-Korrekturen werden nur vermerkt (AR-11). Ist das
-    # Manifest transient unlesbar (lauf_utc None), lassen sich Korrekturen nicht
-    # zuordnen: dann nichts anwenden UND nichts als "aus einem frueheren Lauf"
-    # vermerken (falsche Ursache), die Werte kommen beim naechsten Lesen zurueck.
-    lauf_utc = _lies_lauf_utc(verzeichnis)
-    anwendbar = {
-        k.track_id: k.neues_team
-        for k in korrekturen
-        if lauf_utc is not None and k.lauf_utc == lauf_utc
-    }
-    veraltet = sum(
-        1 for k in korrekturen if lauf_utc is not None and k.lauf_utc != lauf_utc
-    )
+    anwendbar, veraltet = _anwendbare_korrekturen(verzeichnis, korrekturen)
     manuelle = False
     if anwendbar:
         kennzahlen, team, positionen, manuelle = _wende_team_korrektur_an(
@@ -5162,6 +5331,309 @@ def get_vision_analyse_video(analyse_id: str) -> FileResponse:
     return FileResponse(
         pfad,
         media_type=_VIDEO_MIME_TYPES.get(pfad.suffix.lower(), "application/octet-stream"),
+    )
+
+
+# --- Overlay ueber dem Video (Story 8.12) -----------------------------------
+#
+# Ein Lesepfad auf tracks/tracks.parquet: Boxen in Quellpixeln, ein Fenster je
+# Abruf, Luecken innerhalb eines Fragments serverseitig ueberbrueckt. Es wird
+# nichts projiziert und nichts umgerechnet, calibration/ bleibt unberuehrt.
+
+_OVERLAY_QUELLE_KAPUTT = (
+    "Die Track-Boxen sind nicht lesbar: die Datei fehlt oder ist beschädigt."
+)
+_OVERLAY_FPS_FEHLT = (
+    "Für diesen Lauf ist keine Bildrate hinterlegt. Ohne sie lässt sich die "
+    "Videozeit keinem Frame zuordnen."
+)
+_OVERLAY_GEOMETRIE_FEHLT = (
+    "Die Bildmaße des Videos sind nicht messbar: die Datei fehlt oder lässt sich "
+    "nicht lesen. Ohne sie lässt sich keine Box im Bild platzieren."
+)
+
+
+def _ueberbruecke_luecken(
+    zeilen: list[dict[str, Any]], halte_fenster_frames: int
+) -> list[dict[str, Any]]:
+    """Luecken innerhalb eines Fragments durch Halten der letzten Box fuellen.
+
+    Je ``track_id`` werden die gemessenen Frames sortiert; fuer ein benachbartes
+    Paar (a, b) mit einer Luecke von hoechstens ``halte_fenster_frames`` Frames
+    traegt jeder Frame dazwischen eine Kopie der Zeile von a. Keine
+    Interpolation, keine Verlaengerung ueber die letzte Detektion eines Tracks
+    hinaus, kein Erfinden eines nie erkannten Spielers. Identische Semantik zur
+    Messung in studie/implementation-artifacts/overlay_flackern.py
+    (Z. 52 bis 57): nur so gilt die dort gemessene Tabelle fuer das, was
+    tatsaechlich gezeichnet wird.
+
+    Eine gehaltene Box traegt ``ueberbrueckt=True`` und ``konfidenz=None``: die
+    Konfidenz wurde in einem frueheren Frame gemessen, sie hier mitzuliefern
+    waere eine Messung, die in diesem Frame nicht stattgefunden hat (AR-11).
+    Ergebnis sortiert nach (frame, track_id).
+    """
+    je_track: dict[Any, dict[Any, dict[str, Any]]] = {}
+    for zeile in zeilen:
+        je_track.setdefault(zeile["track_id"], {})[zeile["frame"]] = zeile
+    ergebnis: list[dict[str, Any]] = []
+    for gemessen in je_track.values():
+        frames = sorted(gemessen)
+        for frame in frames:
+            ergebnis.append({**gemessen[frame], "ueberbrueckt": False})
+        for a, b in zip(frames, frames[1:]):
+            if 0 < b - a - 1 <= halte_fenster_frames:
+                for frame in range(a + 1, b):
+                    ergebnis.append(
+                        {
+                            **gemessen[a],
+                            "frame": frame,
+                            "konfidenz": None,
+                            "ueberbrueckt": True,
+                        }
+                    )
+    ergebnis.sort(key=lambda z: (z["frame"], z["track_id"]))
+    return ergebnis
+
+
+class VisionOverlayQuelle(BaseModel):
+    """Geometrie und Zeitachse der Videodatei, ueber der das Overlay liegt.
+
+    ``breite``/``hoehe`` sind die Quellpixel, in denen die Boxen stehen (das
+    Frontend skaliert sie ueber die viewBox mit dem Player). ``fps`` kommt aus
+    tracks/lauf.json, also aus dem Lauf, der die Boxen geschrieben hat;
+    ``start_time_s`` aus ffprobe. Aus beiden folgt der Frame zu einer
+    Videozeit: ``round((t - start_time_s) * fps)``."""
+
+    breite: int
+    hoehe: int
+    fps: float
+    start_time_s: float
+
+
+class VisionOverlayBox(BaseModel):
+    """Eine Box aus tracks/tracks.parquet in Quellpixeln (Story 8.12).
+
+    Kein Personenbezug: nur die lauf-lokale ``track_id`` und das generische
+    Team, nie player_id, Trikotnummer oder Name (AR-5). ``ueberbrueckt`` heisst
+    gehalten statt gemessen, dann ist ``konfidenz`` null. Eine Messung, die in
+    diesem Frame nicht stattgefunden hat, wird nicht behauptet (AR-11)."""
+
+    frame: int
+    track_id: int
+    # ``spieler`` oder ``ball``: ohne die Klasse waere eine Ball-Box von einem
+    # Spieler ohne Team nicht zu unterscheiden, die Statusleiste zaehlte sie
+    # gegen die erwartete Personenzahl mit und die Legende beschriftete sie
+    # falsch. Der Ball erscheint nur bei belegter Ball-Genauigkeit (Story 8.7).
+    klasse: str
+    team: str | None
+    bbox_x: float
+    bbox_y: float
+    bbox_w: float
+    bbox_h: float
+    konfidenz: float | None
+    ueberbrueckt: bool
+
+
+class VisionOverlayData(BaseModel):
+    quelle: VisionOverlayQuelle
+    von_frame: int
+    bis_frame: int
+    # Das Halte-Fenster in Frames dieses Laufs, also die Sekunden aus der Config
+    # mit der fps der Quelle umgerechnet. Es belegt, wie weit eine gehaltene Box
+    # von ihrer Stuetzstelle entfernt sein kann; die UI erklaert die
+    # Ueberbrueckung in Sekunden aus meta.parameters.
+    halte_fenster_frames: int
+    boxen: list[VisionOverlayBox]
+    # Story 8.7: gesetzt, wenn fuer die Ball-Erkennung keine belegte Genauigkeit
+    # vorliegt. Dann traegt ``boxen`` keine Box des Ball-Tracks.
+    ball_absenz: Absence | None = None
+
+
+class VisionOverlaySlot(BaseModel):
+    """Overlay-Slot (Absence-Vertrag): genau eines von data/absence.
+
+    Quellgeometrie und Boxen sind untrennbar, ohne Geometrie ist keine Box
+    platzierbar. Deshalb ein gemeinsamer Slot statt zwei."""
+
+    data: VisionOverlayData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "VisionOverlaySlot":
+        if (self.data is None) == (self.absence is None):
+            raise ValueError("VisionOverlaySlot braucht genau eines von data/absence.")
+        return self
+
+
+class VisionOverlayResponse(BaseModel):
+    data: VisionOverlaySlot
+    meta: ResponseMeta
+
+
+def _lies_overlay(
+    verzeichnis: Path,
+    video: Path | None,
+    config: core_vision.VisionConfig,
+    von_frame: int,
+    override: dict[int, str],
+) -> VisionOverlaySlot:
+    """Ein Frame-Fenster der Track-Boxen, mit ueberbrueckten Luecken.
+
+    Fenster und Halte-Fenster kommen als Sekunden aus der Config und werden mit
+    den fps des Laufs in Frames umgerechnet. Gelesen wird um ``halte_frames``
+    mehr als das Fenster breit ist: eine Luecke, deren Stuetzstelle vor oder
+    hinter dem Fenster liegt, muss im Fenster trotzdem ueberbrueckt erscheinen.
+    Beschnitten wird erst nach der Ueberbrueckung.
+
+    Jede fehlende oder unlesbare Quelle wird zur typisierten Absenz mit eigenem
+    deutschen Grund (AR-7), nie zu einem 500er. Ein Fenster hinter dem Videoende
+    ist dagegen kein Fehler, sondern eine leere Liste."""
+    fps = _lies_lauf_fps(verzeichnis)
+    if fps is None:
+        return VisionOverlaySlot(
+            absence=Absence(code="source_failed", erklaerung=_OVERLAY_FPS_FEHLT)
+        )
+    geometrie = _ffprobe_video_geometrie(video, config) if video is not None else None
+    if geometrie is None:
+        return VisionOverlaySlot(
+            absence=Absence(code="source_failed", erklaerung=_OVERLAY_GEOMETRIE_FEHLT)
+        )
+    breite, hoehe, start_time_s = geometrie
+    fenster_frames = max(1, round(config.overlay.fenster_s * fps))
+    halte_frames = round(config.overlay.halte_fenster_s * fps)
+    bis_frame = von_frame + fenster_frames - 1
+    pfad = verzeichnis / core_vision.TRACKS_DIRNAME / core_vision.TRACKS_FILENAME
+    # Beide Grenzen sind Ganzzahlen aus der validierten Query und der Config,
+    # nichts davon ist angreiferkontrollierter Text.
+    zeilen = _lies_parquet(
+        pfad,
+        _TRACKS_SPALTEN,
+        bedingung=(
+            f"frame >= {von_frame - halte_frames - 1} "
+            f"AND frame <= {bis_frame + halte_frames + 1}"
+        ),
+    )
+    if zeilen is None:
+        return VisionOverlaySlot(
+            absence=Absence(code="source_failed", erklaerung=_OVERLAY_QUELLE_KAPUTT)
+        )
+    zeilen, verweigert = _filtere_ball(zeilen, config)
+    try:
+        # Die Korrektur wirkt VOR der Ueberbrueckung: eine gehaltene Box ist
+        # eine Kopie ihrer Stuetzstelle und traegt das korrigierte Team damit
+        # von selbst (Story 8.5).
+        if override:
+            zeilen = [
+                {**z, "team": override[z["track_id"]]} if z["track_id"] in override else z
+                for z in zeilen
+            ]
+        # Nur Spieler-Zeilen werden ueberbrueckt. Die Messung, die das
+        # Halte-Fenster begruendet, hat den Ball vorher weggeworfen
+        # (overlay_flackern.py Z. 42), die Tabelle gilt also nicht fuer ihn.
+        # Eine gehaltene Ball-Box behauptete eine Ballposition, fuer die es
+        # weder eine Detektion in diesem Frame noch eine Messung gibt.
+        spieler = [z for z in zeilen if z.get("klasse") != "ball"]
+        gezeichnet = _ueberbruecke_luecken(spieler, halte_frames) + [
+            {**z, "ueberbrueckt": False} for z in zeilen if z.get("klasse") == "ball"
+        ]
+        boxen = [
+            VisionOverlayBox(**zeile)
+            for zeile in sorted(gezeichnet, key=lambda z: (z["frame"], z["track_id"]))
+            if von_frame <= zeile["frame"] <= bis_frame
+        ]
+    except (ValidationError, TypeError):
+        # TypeError deckt das schema-konforme, aber kaputte Artefakt ab (eine
+        # null in frame oder track_id laesst das Sortieren werfen). Auch das
+        # ist eine Absenz, kein 500er (AR-7).
+        return VisionOverlaySlot(
+            absence=Absence(code="source_failed", erklaerung=_OVERLAY_QUELLE_KAPUTT)
+        )
+    return VisionOverlaySlot(
+        data=VisionOverlayData(
+            quelle=VisionOverlayQuelle(
+                breite=breite, hoehe=hoehe, fps=fps, start_time_s=start_time_s
+            ),
+            von_frame=von_frame,
+            bis_frame=bis_frame,
+            halte_fenster_frames=halte_frames,
+            boxen=boxen,
+            ball_absenz=_ball_absenz() if verweigert else None,
+        )
+    )
+
+
+_OVERLAY_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_PROBLEM_RESPONSES,
+    404: {
+        "description": "Analyse unbekannt",
+        "content": {PROBLEM_JSON: {"schema": Problem.model_json_schema()}},
+    },
+}
+
+
+@app.get(
+    "/api/vision/analyses/{analyse_id}/overlay",
+    response_model=VisionOverlayResponse,
+    summary="Track-Boxen eines Frame-Fensters in Bildkoordinaten (Overlay)",
+    responses=_OVERLAY_RESPONSES,
+)
+def get_vision_analyse_overlay(
+    analyse_id: str, von_frame: int = Query(0, ge=0)
+) -> VisionOverlayResponse:
+    """Dieselbe Fehler- und Absenz-Kette wie die Geschwister-Endpoints.
+
+    Die Fenstergroesse steht in der Config und nicht in der Anfrage: ein
+    Vollabruf ueber eine Halbzeit waeren rund 1,3 Millionen Zeilen, und ein
+    freier Fenster-Parameter waere eine zweite Quelle derselben Zahl (AR-13).
+    """
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        analyse, _phase, _fortschritt = _ziehe_zustand_nach(
+            store, data_dir, jobs_config, analyse
+        )
+        # Korrekturen unter der offenen Verbindung lesen, bevor sie schliesst.
+        korrekturen = lies_cv_korrekturen(store, analyse_id)
+    except UserStoreError as exc:
+        raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
+    finally:
+        store.close()
+    meta = _vision_response_meta(state, config)
+    if analyse.zustand != CV_TRACKING_FERTIG:
+        # Vor tracking_fertig existiert kein Track-Artefakt; derselbe Text wie in
+        # der Ergebnisansicht, damit die Seite nicht zwei Gruende fuer denselben
+        # Zustand nennt.
+        return VisionOverlayResponse(
+            data=VisionOverlaySlot(
+                absence=Absence(code="not_covered", erklaerung=_ERGEBNIS_NICHT_FERTIG_TEXT)
+            ),
+            meta=meta,
+        )
+    try:
+        verzeichnis = core_vision.analyse_dir(data_dir, analyse.analyse_id)
+    except core_vision.VisionConfigError:
+        # ID-Guard: der Store-Eintrag existiert, aber der Pfad ist unbrauchbar.
+        return VisionOverlayResponse(
+            data=VisionOverlaySlot(
+                absence=Absence(code="source_failed", erklaerung=_OVERLAY_QUELLE_KAPUTT)
+            ),
+            meta=meta,
+        )
+    try:
+        video = core_vision.input_video_path(data_dir, analyse.analyse_id)
+    except OSError:
+        # Nicht lesbares input/ (iterdir wirft PermissionError): ohne Datei
+        # keine Geometrie, also dieselbe Absenz wie bei fehlendem Video.
+        video = None
+    anwendbar, _veraltet = _anwendbare_korrekturen(verzeichnis, korrekturen)
+    return VisionOverlayResponse(
+        data=_lies_overlay(verzeichnis, video, config, von_frame, anwendbar),
+        meta=meta,
     )
 
 

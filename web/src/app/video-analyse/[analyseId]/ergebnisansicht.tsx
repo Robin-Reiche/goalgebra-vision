@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/skeleton";
@@ -17,11 +17,15 @@ import {
 import { formatWert, FokusTooltip } from "@/components/charts/chart-basis";
 import { FeldHeatmap } from "@/components/charts/feld-heatmap";
 import { FeldReplay, gruppiereFrames } from "@/components/charts/feld-replay";
+import { useVideoFrame, VideoOverlay } from "@/components/charts/video-overlay";
 import {
   useTeamKorrektur,
   useVisionErgebnis,
+  useVisionOverlay,
   type Absence,
   type VisionGueteData,
+  type VisionOverlayBox,
+  type VisionOverlayQuelle,
   type VisionPosition,
   type VisionQualitaetParameters,
   type VisionTeamData,
@@ -652,14 +656,103 @@ function Panel({
  * Query-Cache und umginge genau diesen Vertrag. Kein Selbststart, keine
  * Schleife, kein Stummschalten: nichts bewegt sich ohne Auslösung durch die
  * Nutzerin (UX-DR13, UX-DR17).
+ *
+ * Mit `overlayAktiv` liegen die Track-Boxen des gerade gezeigten Frames darüber
+ * (Story 8.12). Fällt das Overlay aus, bleibt der Player unverändert bedienbar
+ * und der deutsche Grund steht darunter: das Video ist die Zusage aus Story
+ * 8.11, ein fehlendes Overlay darf sie nicht zurücknehmen.
  */
-function VideoPanel({ analyseId }: { analyseId: string }) {
+function VideoPanel({
+  analyseId,
+  overlayAktiv,
+}: {
+  analyseId: string;
+  overlayAktiv: boolean;
+}) {
   // Der Player meldet einen Ladefehler nur über `error`: der Fallback-Text im
   // Element greift ausschließlich bei Browsern ohne <video>-Unterstützung. Ohne
   // diesen Zustand bliebe ein 404 (Datei gelöscht) oder ein unlesbarer Container
   // ein leerer Rahmen ohne Grund, also genau die stumme Leerfläche, die UX-DR14
   // ausschließt.
   const [fehler, setFehler] = useState(false);
+  // Das Element als State und nicht als Ref: erst dadurch rendert der Panel neu,
+  // sobald das <video> im DOM steht, und der Frame-Zeiger läuft an.
+  const [player, setPlayer] = useState<HTMLVideoElement | null>(null);
+  // Quellgeometrie, Bildrate, Fenstergröße, Halte-Fenster, erwartete Personenzahl
+  // und die Ball-Absenz sind Konstanten der Analyse. Einmal gemerkt, überleben sie
+  // den Fensterwechsel: sonst fielen Overlay, Statusleiste und Legende bei jedem
+  // kalten Abruf weg, der Halte-Satz verlöre seine Dauer und die Legende zeigte
+  // für die Dauer des Ladens einen Ball-Eintrag, den es in diesem Lauf nicht gibt.
+  // Die Fenstergröße kommt aus der Antwort selbst und wird nicht aus fenster_s
+  // und fps nachgerechnet: das wäre eine zweite Quelle derselben Zahl (AR-13),
+  // und Python rundet Halbwerte zur geraden Zahl, `Math.round` immer auf.
+  const [basis, setBasis] = useState<{
+    quelle: VisionOverlayQuelle;
+    fensterFrames: number;
+    halteFensterS: number | null;
+    erwartetePersonen: number | null;
+    ballAbsenz: Absence | null;
+  } | null>(null);
+
+  const frame = useVideoFrame(
+    player,
+    basis?.quelle.fps ?? null,
+    basis?.quelle.start_time_s ?? null
+  );
+  // Der Fensteranfang rastet auf dieselben Blöcke ein wie der Server. Abgeleitet
+  // statt in einem Effekt gesetzt: ein Effekt liefe erst nach dem Bild, und
+  // genau dieses Bild zeigte dann keine Boxen und meldete "0 gemessene".
+  const fensterStart = basis
+    ? Math.floor(Math.max(0, frame) / basis.fensterFrames) * basis.fensterFrames
+    : 0;
+
+  const overlay = useVisionOverlay(analyseId, fensterStart, overlayAktiv);
+  const overlayDaten = overlay.data?.data.data ?? null;
+  const overlayAbsenz = overlay.data?.data.absence ?? null;
+  const overlayParameter = overlay.data?.meta.parameters;
+  const fenster =
+    overlayParameter && "overlay" in overlayParameter ? overlayParameter.overlay : null;
+  const erwartetePersonen =
+    overlayParameter && "qualitaet" in overlayParameter
+      ? overlayParameter.qualitaet.erwartete_personen
+      : null;
+
+  useEffect(() => {
+    if (basis === null && overlayDaten) {
+      setBasis({
+        quelle: overlayDaten.quelle,
+        fensterFrames: Math.max(
+          1,
+          overlayDaten.bis_frame - overlayDaten.von_frame + 1
+        ),
+        halteFensterS: fenster?.halte_fenster_s ?? null,
+        erwartetePersonen,
+        ballAbsenz: overlayDaten.ball_absenz ?? null,
+      });
+    }
+  }, [basis, overlayDaten, fenster, erwartetePersonen]);
+
+  // Vorlauf auf das Folgefenster, erst wenn die Basis steht: beim Übertritt liegt
+  // es damit im Query-Cache statt in einem kalten Abruf. Das Ergebnis wird hier
+  // nicht gelesen, der Cache ist der ganze Zweck.
+  useVisionOverlay(
+    analyseId,
+    fensterStart + (basis?.fensterFrames ?? 0),
+    overlayAktiv && basis !== null
+  );
+
+  const boxenJeFrame = useMemo(() => {
+    const jeFrame = new Map<number, VisionOverlayBox[]>();
+    for (const box of overlayDaten?.boxen ?? []) {
+      const liste = jeFrame.get(box.frame);
+      if (liste) {
+        liste.push(box);
+      } else {
+        jeFrame.set(box.frame, [box]);
+      }
+    }
+    return jeFrame;
+  }, [overlayDaten]);
 
   if (fehler) {
     return (
@@ -672,19 +765,160 @@ function VideoPanel({ analyseId }: { analyseId: string }) {
     );
   }
 
+  // Vor dem Versatz der Präsentations-Zeitachse liegt kein Bild des Laufs. Dort
+  // die Boxen von Frame 0 zu zeigen behauptete eine Messung für ein Bild, das
+  // der Job nie gesehen hat.
+  const vorLauf = frame < 0;
+  const boxen = vorLauf ? [] : (boxenJeFrame.get(frame) ?? []);
+  // Der Ball zählt nicht gegen die erwartete Personenzahl (Story 8.7, er
+  // erscheint ohnehin nur bei belegter Ball-Güte).
+  const personen = boxen.filter((box) => box.klasse !== "ball");
+  const gemessen = personen.filter((box) => !box.ueberbrueckt).length;
+  const ueberbrueckt = personen.length - gemessen;
+  const zeigtOverlay = overlayAktiv && basis !== null;
+  // Der laufende Abruf ist ein eigener Zustand: eine Null darf nicht als
+  // gemessenes Ergebnis durchgehen (AR-11). Ein gescheiterter Abruf ist kein
+  // laufender: ohne diesen Ausschluss stünde „werden geladen …" dauerhaft über
+  // dem Fehlergrund, der direkt darunter das Gegenteil sagt.
+  const fensterLaedt =
+    zeigtOverlay && overlayDaten === null && !overlayAbsenz && !overlay.isError;
+  // Erstabruf: bis die Basis steht, ist noch nichts über die Überlagerung
+  // bekannt. „Ohne Analyse-Überlagerung" wäre hier eine Aussage über einen
+  // Zustand, der gerade lädt.
+  const erstLaedt =
+    overlayAktiv && basis === null && !overlayAbsenz && !overlay.isError;
+  // Die Zahlen gelten für genau diesen Frame, nie über die Zeit aufsummiert, und
+  // sie zählen Markierungen und keine Spieler: ob die Boxen verschiedene richtige
+  // Personen sind, ist ohne Ground Truth nicht belegbar.
+  const statusText = fensterLaedt
+    ? "Markierungen werden geladen …"
+    : vorLauf
+      ? "Vor dem ersten Bild des Laufs: keine Markierungen."
+      : `Frame ${frame}: ${gemessen} gemessene und ${ueberbrueckt} überbrückte Markierungen` +
+        (basis?.erwartetePersonen == null
+          ? "."
+          : ` bei ${basis.erwartetePersonen} erwarteten Personen auf dem Feld.`);
+  // Das Halte-Fenster kommt aus meta.parameters, nie als Zahlenliteral aus dem
+  // Code (AR-13).
+  const halteSatz =
+    "Eine überbrückte Markierung hält die letzte bekannte Box" +
+    (basis?.halteFensterS == null
+      ? ""
+      : ` für höchstens ${formatWert(basis.halteFensterS, "s", 1)}`) +
+    " und belegt in diesem Frame keine Detektion. Sie ist an der dünneren, " +
+    "gestrichelten Umrandung erkennbar.";
+  // Der Erklärtext einer Absenz kommt aus dem Backend und wird nie umformuliert
+  // (AD-7, UX-DR15). Nur der reine Ladefehler ist eine Aussage der App.
+  const overlayGrund = !overlayAktiv
+    ? null
+    : overlayAbsenz
+      ? overlayAbsenz.erklaerung
+      : overlay.isError
+        ? `Die Markierungen konnten nicht geladen werden: ${
+            overlay.error instanceof TypeError
+              ? "API nicht erreichbar"
+              : overlay.error.message || "Unbekannter Fehler"
+          }`
+        : null;
+
+  const videoKnoten = (
+    <video
+      controls
+      preload="metadata"
+      ref={setPlayer}
+      src={`/api/vision/analyses/${encodeURIComponent(analyseId)}/video`}
+      onError={() => setFehler(true)}
+      className="w-full max-w-[48rem] rounded-lg"
+    >
+      Dieser Browser kann das Video nicht wiedergeben.
+    </video>
+  );
+
   return (
     <Panel titel="Video">
-      <video
-        controls
-        preload="metadata"
-        src={`/api/vision/analyses/${encodeURIComponent(analyseId)}/video`}
-        onError={() => setFehler(true)}
-        className="w-full max-w-[48rem] rounded-lg"
-      >
-        Dieser Browser kann das Video nicht wiedergeben.
-      </video>
+      {overlayAktiv ? (
+        // `flex` statt eines reinen Blocks: als Inline-Element setzte das
+        // <video> sonst eine Grundlinien-Lücke unter sich, und das absolut
+        // gesetzte SVG wäre um genau diese Lücke höher als das Bild.
+        <div className="relative flex w-full max-w-[48rem]">
+          {videoKnoten}
+          {zeigtOverlay ? (
+            <VideoOverlay
+              breite={basis.quelle.breite}
+              hoehe={basis.quelle.hoehe}
+              boxen={boxen}
+            />
+          ) : null}
+        </div>
+      ) : (
+        videoKnoten
+      )}
+
+      {zeigtOverlay ? (
+        <div className="mt-s3 flex flex-col gap-s3">
+          {/* Keine aria-live-Region: der Text ändert sich bis zu 25 mal je
+              Sekunde und würde als Ansage nur lärmen. */}
+          <p className="num text-meta text-text-muted">{statusText}</p>
+          {/* Die ersten drei Einträge zeigen den Team-Kanal (Fußpunkt-Form plus
+              Farbe), der vierte den davon unabhängigen Messstatus-Kanal
+              (Strichmuster der Umrandung). */}
+          <div className="flex flex-wrap items-center gap-s6 text-meta text-text-secondary">
+            <span className="flex items-center gap-s2">
+              <span aria-hidden className="inline-block size-[9px] rounded-full bg-accent" />
+              {teamName(0)}
+            </span>
+            <span className="flex items-center gap-s2">
+              <span
+                aria-hidden
+                className="inline-block size-[9px] rounded-full border-[1.5px] border-text-primary bg-surface-2"
+              />
+              {teamName(1)}
+            </span>
+            <span className="flex items-center gap-s2">
+              <span
+                aria-hidden
+                className="inline-block size-[9px] rounded-full border-[1.5px] border-dashed border-text-muted bg-surface-2"
+              />
+              ohne Team
+            </span>
+            {basis?.ballAbsenz ? null : (
+              <span className="flex items-center gap-s2">
+                <span
+                  aria-hidden
+                  className="inline-block size-[9px] border-[1.5px] border-text-secondary"
+                />
+                Ball
+              </span>
+            )}
+            <span className="flex items-center gap-s2">
+              <span
+                aria-hidden
+                className="inline-block h-0 w-[14px] border-t border-dashed border-text-secondary"
+              />
+              überbrückt
+            </span>
+          </div>
+          <p className="text-meta text-text-secondary">{halteSatz}</p>
+          {/* Ohne belegte Ball-Genauigkeit entfernt die API die Ball-Zeilen
+              (Story 8.7). Der Erklärtext dazu kommt aus dem Backend. */}
+          {basis?.ballAbsenz ? (
+            <p className="text-meta text-text-secondary">
+              {basis.ballAbsenz.erklaerung}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {overlayGrund ? (
+        <p className="mt-s3 text-meta text-text-secondary">{overlayGrund}</p>
+      ) : null}
+
       <p className="mt-s3 text-meta text-text-muted">
-        Die Wiedergabe zeigt das hochgeladene Original ohne Analyse-Überlagerung.
+        {zeigtOverlay
+          ? "Die Wiedergabe zeigt das hochgeladene Original mit den Markierungen des Laufs darüber. Der Vollbild-Knopf des Players hebt nur das Video heraus, dort fehlen die Markierungen."
+          : erstLaedt
+            ? "Die Wiedergabe zeigt das hochgeladene Original, die Markierungen des Laufs werden geladen."
+            : "Die Wiedergabe zeigt das hochgeladene Original ohne Analyse-Überlagerung."}{" "}
         Ob sich der Container abspielen lässt, entscheidet der Browser.
       </p>
     </Panel>
@@ -810,7 +1044,9 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
       <div>
         {kopf}
         <div className="mt-s5 flex flex-col gap-s5">
-          <VideoPanel analyseId={analyseId} />
+          {/* Vor tracking_fertig gibt es kein Track-Artefakt: Player wie in
+              Story 8.11, kein Overlay und kein Abruf. */}
+          <VideoPanel analyseId={analyseId} overlayAktiv={false} />
           <EmptyState
             title={NICHT_FERTIG_TITEL[daten.zustand] ?? "Ergebnisse noch nicht verfügbar"}
             description={grund}
@@ -829,7 +1065,7 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
     <div>
       {kopf}
       <div className="mt-s5 flex flex-col gap-s5">
-        <VideoPanel analyseId={analyseId} />
+        <VideoPanel analyseId={analyseId} overlayAktiv />
 
         <GuetePanel
           guete={guete}

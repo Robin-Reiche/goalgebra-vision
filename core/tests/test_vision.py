@@ -48,6 +48,9 @@ vision:
     pass_praezision_min: 0.70
     schuss_praezision_min: 0.60
     erwartete_personen: 22
+  overlay:
+    halte_fenster_s: 1.0
+    fenster_s: 30.0
   kalibrierung:
     stichproben_frames: 24
     min_linien_je_frame: 6
@@ -708,3 +711,53 @@ def test_repo_domain_yaml_carries_vision_ball_sonde():
     # Die Abtastrate ist der einzige belegte Wert der sieben und traegt zugleich
     # den Laufzeitschutz der Sonde (AC-1).
     assert sonde["abtast_fps"] == 5.0
+
+
+_OVERLAY_SCHLUESSEL = ("halte_fenster_s", "fenster_s")
+
+
+def test_load_vision_config_reads_overlay(tmp_path, monkeypatch):
+    """Story 8.12: Halte-Fenster und Abruf-Fenster haengen als Dataclass am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    overlay = vision.load_vision_config().overlay
+    assert overlay.halte_fenster_s == 1.0
+    assert overlay.fenster_s == 30.0
+
+
+def test_load_vision_config_requires_overlay_section(tmp_path, monkeypatch):
+    """Ohne den Block gaebe es ein Halte-Fenster aus dem Nichts (AR-13)."""
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v.pop("overlay"))
+    with pytest.raises(vision.VisionConfigError, match="overlay"):
+        vision.load_vision_config()
+
+
+@pytest.mark.parametrize("schluessel", _OVERLAY_SCHLUESSEL)
+def test_load_vision_config_rejects_missing_overlay_key(tmp_path, monkeypatch, schluessel):
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v["overlay"].pop(schluessel))
+    with pytest.raises(vision.VisionConfigError, match=f"overlay.{schluessel}"):
+        vision.load_vision_config()
+
+
+@pytest.mark.parametrize("schluessel", _OVERLAY_SCHLUESSEL)
+def test_load_vision_config_rejects_overlay_null_fenster(tmp_path, monkeypatch, schluessel):
+    """0 s ist kein Fenster: keine Ueberbrueckung bzw. ein Abruf ohne Frames."""
+    _geaendertes_domain(
+        tmp_path, monkeypatch, lambda v: v["overlay"].update({schluessel: 0})
+    )
+    with pytest.raises(vision.VisionConfigError, match=schluessel):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_overlay():
+    """Die versionierte configs/domain.yaml traegt die Overlay-Fenster (Spec 8.12)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    overlay = data["vision"]["overlay"]
+    assert set(overlay) == set(_OVERLAY_SCHLUESSEL)
+    # Der gemessene Arbeitspunkt aus befund-overlay-tragfaehigkeit-2026-07-29.md
+    # Abschnitt 1: darunter flackert das Overlay, darueber kommt fast nichts mehr
+    # dazu. Die Tabelle steht als Begruendung neben dem Wert.
+    assert overlay["halte_fenster_s"] == 1.0
+    assert overlay["fenster_s"] == 30.0

@@ -27,6 +27,15 @@ export type Absence = components["schemas"]["Absence"];
 export type VisionGueteData = components["schemas"]["VisionGueteData"];
 export type VisionQualitaetParameters =
   components["schemas"]["VisionQualitaetParameters"];
+// Story 8.12: Overlay über dem Video. Quellgeometrie und Boxen liegen in
+// einem gemeinsamen Slot, ohne Geometrie ist keine Box platzierbar.
+export type VisionOverlayResponse = components["schemas"]["VisionOverlayResponse"];
+export type VisionOverlaySlot = components["schemas"]["VisionOverlaySlot"];
+export type VisionOverlayData = components["schemas"]["VisionOverlayData"];
+export type VisionOverlayQuelle = components["schemas"]["VisionOverlayQuelle"];
+export type VisionOverlayBox = components["schemas"]["VisionOverlayBox"];
+export type VisionOverlayParameters =
+  components["schemas"]["VisionOverlayParameters"];
 
 /** Ein Kriterium aus befund.json: gemessener Wert plus Schwelle plus
  * deutscher Erklärtext. Das Backend liefert den Satz, das Frontend
@@ -84,6 +93,32 @@ export function useVisionErgebnis(analyseId: string | null) {
     enabled: Boolean(analyseId),
     retry: 1,
     refetchOnWindowFocus: false,
+  });
+}
+
+/** Ein Frame-Fenster der Track-Boxen (Story 8.12). Der Query-Key trägt den
+ * Fensteranfang: das Zurückspringen im Video wird damit zum Cache-Treffer statt
+ * zu einem zweiten Abruf. `staleTime: Infinity`, denn das Fenster eines
+ * fertigen Laufs ändert sich nicht mehr. `aktiv` hält den Abruf an, solange
+ * kein fertiger Lauf vorliegt. */
+export function useVisionOverlay(
+  analyseId: string | null,
+  vonFrame: number,
+  aktiv: boolean
+) {
+  return useQuery({
+    queryKey: [...VISION_QUERY_KEY, "overlay", analyseId, vonFrame],
+    queryFn: () =>
+      fetchApi<VisionOverlayResponse>(
+        `/api/vision/analyses/${analyseId}/overlay?von_frame=${vonFrame}`
+      ),
+    enabled: aktiv && Boolean(analyseId),
+    retry: 1,
+    refetchOnWindowFocus: false,
+    // Nur ein Fenster MIT Boxen ist endgültig. Eine Absenz kann transient sein
+    // (ffprobe-Zeitüberschreitung, kurz gesperrtes Artefakt), und mit
+    // `Infinity` bliebe genau dieses Fenster den ganzen Besuch lang leer.
+    staleTime: (query) => (query.state.data?.data.absence ? 0 : Infinity),
   });
 }
 
@@ -227,6 +262,12 @@ export function useTeamKorrektur(
       // die re-aggregierten Werte, dann meldet die Live-Region den Erfolg.
       await queryClient.invalidateQueries({
         queryKey: [...VISION_QUERY_KEY, "ergebnis", analyseId],
+      });
+      // Auch die Overlay-Fenster tragen das Team je Box. Ohne diese zweite
+      // Invalidierung behielten die Markierungen ihre alte Farbe bis zum
+      // Neuladen, obwohl der Server sie längst umgetaggt hat.
+      await queryClient.invalidateQueries({
+        queryKey: [...VISION_QUERY_KEY, "overlay", analyseId],
       });
       announce(
         team === null

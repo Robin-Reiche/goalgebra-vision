@@ -51,6 +51,8 @@ vision:
   overlay:
     halte_fenster_s: 1.0
     fenster_s: 30.0
+  auslieferung:
+    positionen_max_zeilen: 50000
   kalibrierung:
     stichproben_frames: 24
     min_linien_je_frame: 6
@@ -62,6 +64,12 @@ vision:
     kompensation_intervall_frames: 25
     kompensation_max_punkte: 400
     drift_toleranz_px: 2.0
+    gemessene_stauchung:
+      laengs: 1.531
+      quer: 2.879
+      median_m: 13.472
+      stichprobe: 11880
+      quelle: implementation-artifacts/befunde-kalibrierung-out-of-sample-2026-07-28.md
   aggregation:
     glaettung_fenster_frames: 9
     glaettung_ordnung: 2
@@ -391,6 +399,10 @@ _KALIBRIERUNG_SCHLUESSEL = (
     "kompensation_intervall_frames",
     "kompensation_max_punkte",
     "drift_toleranz_px",
+    # Story 8.13: Unterabschnitt statt Einzelwert, deshalb steht er hier als
+    # Schluessel der Sektion. Seine eigenen Schluessel prueft
+    # _STAUCHUNG_SCHLUESSEL weiter unten.
+    "gemessene_stauchung",
 )
 _AGGREGATION_SCHLUESSEL = (
     "glaettung_fenster_frames",
@@ -761,3 +773,133 @@ def test_repo_domain_yaml_carries_vision_overlay():
     # dazu. Die Tabelle steht als Begruendung neben dem Wert.
     assert overlay["halte_fenster_s"] == 1.0
     assert overlay["fenster_s"] == 30.0
+
+
+# --- Story 8.13: Auslieferungsgrenze und gemessene Stauchung -----------------
+
+_STAUCHUNG_SCHLUESSEL = ("laengs", "quer", "median_m", "stichprobe", "quelle")
+_STAUCHUNG_QUELLE = (
+    "implementation-artifacts/befunde-kalibrierung-out-of-sample-2026-07-28.md"
+)
+
+
+def test_load_vision_config_reads_auslieferung(tmp_path, monkeypatch):
+    """Die Grenze des ungefensterten Positionen-Slots haengt als Dataclass am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    assert vision.load_vision_config().auslieferung.positionen_max_zeilen == 50000
+
+
+def test_load_vision_config_requires_auslieferung_section(tmp_path, monkeypatch):
+    """Ohne den Block staende die Grenze im Code statt in der Config (AR-13)."""
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v.pop("auslieferung"))
+    with pytest.raises(vision.VisionConfigError, match="auslieferung"):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_rejects_missing_auslieferung_key(tmp_path, monkeypatch):
+    _geaendertes_domain(
+        tmp_path, monkeypatch, lambda v: v["auslieferung"].pop("positionen_max_zeilen")
+    )
+    with pytest.raises(vision.VisionConfigError, match="positionen_max_zeilen"):
+        vision.load_vision_config()
+
+
+@pytest.mark.parametrize("wert", [0, -1])
+def test_load_vision_config_rejects_nicht_positive_auslieferungsgrenze(
+    tmp_path, monkeypatch, wert
+):
+    """Eine Grenze von 0 Zeilen verweigerte jeden Lauf, auch den, der heute
+    problemlos durchgeht."""
+    _geaendertes_domain(
+        tmp_path,
+        monkeypatch,
+        lambda v: v["auslieferung"].update({"positionen_max_zeilen": wert}),
+    )
+    with pytest.raises(vision.VisionConfigError, match="positionen_max_zeilen"):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_reads_gemessene_stauchung(tmp_path, monkeypatch):
+    """Die Zahlen des Stauchungs-Hinweises kommen aus der Config, nicht aus dem Code."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    stauchung = vision.load_vision_config().kalibrierung.gemessene_stauchung
+    assert stauchung.laengs == 1.531
+    assert stauchung.quer == 2.879
+    assert stauchung.median_m == 13.472
+    assert stauchung.stichprobe == 11880
+    assert stauchung.quelle == _STAUCHUNG_QUELLE
+
+
+@pytest.mark.parametrize("schluessel", _STAUCHUNG_SCHLUESSEL)
+def test_load_vision_config_rejects_missing_stauchung_key(
+    tmp_path, monkeypatch, schluessel
+):
+    """Ein Hinweis mit einer Luecke behauptete eine Messung, die er nicht nennt."""
+    _geaendertes_domain(
+        tmp_path,
+        monkeypatch,
+        lambda v: v["kalibrierung"]["gemessene_stauchung"].pop(schluessel),
+    )
+    with pytest.raises(vision.VisionConfigError, match=schluessel):
+        vision.load_vision_config()
+
+
+@pytest.mark.parametrize("schluessel", ("laengs", "quer", "median_m", "stichprobe"))
+def test_load_vision_config_rejects_stauchung_null_wert(
+    tmp_path, monkeypatch, schluessel
+):
+    """0 ist kein Messergebnis dieser Art: ein Faktor 0 bildete das ganze Feld
+    auf einen Punkt ab und ein Median 0 waere ein fehlerfreier Fit."""
+    _geaendertes_domain(
+        tmp_path,
+        monkeypatch,
+        lambda v: v["kalibrierung"]["gemessene_stauchung"].update({schluessel: 0}),
+    )
+    with pytest.raises(vision.VisionConfigError, match=schluessel):
+        vision.load_vision_config()
+
+
+def test_load_vision_config_rejects_leere_stauchung_quelle(tmp_path, monkeypatch):
+    """Ohne Fundstelle waeren es vier Zahlen ohne Herkunft, genau die Sorte, die
+    dieser Befund entfernt."""
+    _geaendertes_domain(
+        tmp_path,
+        monkeypatch,
+        lambda v: v["kalibrierung"]["gemessene_stauchung"].update({"quelle": "   "}),
+    )
+    with pytest.raises(vision.VisionConfigError, match="quelle"):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_auslieferung():
+    """Die versionierte configs/domain.yaml traegt die gemessene Grenze (Spec 8.13)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    auslieferung = data["vision"]["auslieferung"]
+    assert set(auslieferung) == {"positionen_max_zeilen"}
+    # Groesste Stufe, deren schlechtester Lauf unter 1,0 s Server-Zeit und
+    # 25 MB JSON blieb (positionen-auslieferung.json). Die Tabelle steht als
+    # Begruendung neben dem Wert.
+    assert auslieferung["positionen_max_zeilen"] == 50000
+
+
+def test_repo_domain_yaml_carries_gemessene_stauchung():
+    """Die versionierte configs/domain.yaml traegt die Out-of-Sample-Messung."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    stauchung = data["vision"]["kalibrierung"]["gemessene_stauchung"]
+    assert set(stauchung) == set(_STAUCHUNG_SCHLUESSEL)
+    # Gemessen gegen 11.880 unabhaengige GSR-Paare, kein einziges am Fit
+    # beteiligt (befunde-kalibrierung-out-of-sample-2026-07-28.md, Abschnitt 3).
+    assert stauchung["laengs"] == 1.531
+    assert stauchung["quer"] == 2.879
+    assert stauchung["median_m"] == 13.472
+    assert stauchung["stichprobe"] == 11880
+    assert stauchung["quelle"] == _STAUCHUNG_QUELLE
+    # Die Fundstelle muss existieren, sonst nennt der Hinweis ein Dokument, das
+    # es nicht gibt.
+    assert (repo_domain.parents[1] / "studie" / stauchung["quelle"]).is_file()

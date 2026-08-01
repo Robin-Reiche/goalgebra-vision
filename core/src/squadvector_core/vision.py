@@ -186,6 +186,39 @@ class TrackingConfig:
 
 
 @dataclass(frozen=True)
+class StauchungConfig:
+    """Gemessene Stauchung der Projektion, out-of-sample (Story 8.13).
+
+    Kein Parameter: nichts hiervon justiert die Kalibrierung. Die Werte speisen
+    ausschliesslich den Hinweis an der 2D-Matchansicht, damit dort keine Zahl im
+    Code steht (AR-13). ``laengs`` und ``quer`` sind die Faktoren einer
+    Regression je Achse (richtig waere 1,0), ``median_m`` der Positionsfehler
+    gegen ``stichprobe`` unabhaengige Referenz-Paare, ``quelle`` das Dokument,
+    das die Messung traegt. Kein Feld darf ``None`` sein: ein Hinweis mit einer
+    Luecke behauptete eine Messung, die er nicht nennen kann.
+    """
+
+    laengs: float
+    quer: float
+    median_m: float
+    stichprobe: int
+    quelle: str
+
+
+@dataclass(frozen=True)
+class AuslieferungConfig:
+    """Grenzen des Auslieferungspfads (Story 8.13).
+
+    ``positionen_max_zeilen`` deckelt den ungefensterten Positionen-Slot des
+    Ergebnis-Endpunkts. Darueber verweigert er mit Grund, statt eine Antwort zu
+    senden, die niemand mehr laedt. Der Wert stammt aus einer eigenen Messung,
+    sie steht als Tabelle neben ihm in configs/domain.yaml.
+    """
+
+    positionen_max_zeilen: int
+
+
+@dataclass(frozen=True)
 class KalibrierungConfig:
     """Parameter der Feldkalibrierung und der Drift-Messung (Story 8.3A)."""
 
@@ -202,6 +235,8 @@ class KalibrierungConfig:
     kompensation_intervall_frames: int
     kompensation_max_punkte: int
     drift_toleranz_px: float
+    # Ergebnis der Out-of-Sample-Messung dieses Fits, kein Stellrad (Story 8.13).
+    gemessene_stauchung: StauchungConfig
 
 
 @dataclass(frozen=True)
@@ -309,6 +344,7 @@ class VisionConfig:
     auswahl_gate: AuswahlGateConfig
     qualitaet: QualitaetConfig
     overlay: OverlayConfig
+    auslieferung: AuslieferungConfig
     tracking: TrackingConfig
     kalibrierung: KalibrierungConfig
     aggregation: AggregationConfig
@@ -462,6 +498,16 @@ def _load_overlay(vision: dict) -> OverlayConfig:
     )
 
 
+def _load_auslieferung(vision: dict) -> AuslieferungConfig:
+    parent = "vision.auslieferung"
+    auslieferung = _section(vision, "auslieferung", parent)
+    return AuslieferungConfig(
+        # ``_ganzzahl`` verwirft 0 und negative Werte: eine Grenze von 0 Zeilen
+        # verweigerte jeden Lauf, auch den, der heute problemlos durchgeht.
+        positionen_max_zeilen=_ganzzahl(auslieferung, "positionen_max_zeilen", parent),
+    )
+
+
 def _load_tracking(vision: dict) -> TrackingConfig:
     parent = "vision.tracking"
     tracking = _section(vision, "tracking", parent)
@@ -517,6 +563,8 @@ def _load_kalibrierung(vision: dict) -> KalibrierungConfig:
             "ueberschreiten, sonst faende ein Lauf, der die globale Schwelle haelt, "
             "nie ein gueltiges Segment."
         )
+    stauchung_parent = f"{parent}.gemessene_stauchung"
+    stauchung = _section(kalibrierung, "gemessene_stauchung", stauchung_parent)
     return KalibrierungConfig(
         stichproben_frames=_ganzzahl(kalibrierung, "stichproben_frames", parent),
         min_linien_je_frame=_ganzzahl(kalibrierung, "min_linien_je_frame", parent),
@@ -530,6 +578,18 @@ def _load_kalibrierung(vision: dict) -> KalibrierungConfig:
         ),
         kompensation_max_punkte=_ganzzahl(kalibrierung, "kompensation_max_punkte", parent),
         drift_toleranz_px=_zahl(kalibrierung, "drift_toleranz_px", parent),
+        # Kein _mess_wert: null ist hier kein gueltiger Wert. Der Hinweis nennt
+        # entweder alle vier Zahlen samt Fundstelle oder er erscheint nicht,
+        # eine Luecke darin behauptete eine Messung, die er nicht belegen kann.
+        # Ein Faktor von 1,0 waere keine Stauchung, _zahl laesst ihn trotzdem
+        # durch: die Messung entscheidet den Wert, nicht der Loader.
+        gemessene_stauchung=StauchungConfig(
+            laengs=_zahl(stauchung, "laengs", stauchung_parent),
+            quer=_zahl(stauchung, "quer", stauchung_parent),
+            median_m=_zahl(stauchung, "median_m", stauchung_parent),
+            stichprobe=_ganzzahl(stauchung, "stichprobe", stauchung_parent),
+            quelle=_text(stauchung, "quelle", stauchung_parent),
+        ),
     )
 
 
@@ -759,6 +819,7 @@ def load_vision_config() -> VisionConfig:
         auswahl_gate=_load_auswahl_gate(vision),
         qualitaet=_load_qualitaet(vision),
         overlay=_load_overlay(vision),
+        auslieferung=_load_auslieferung(vision),
         tracking=_load_tracking(vision),
         kalibrierung=_load_kalibrierung(vision),
         aggregation=_load_aggregation(vision),

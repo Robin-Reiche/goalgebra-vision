@@ -682,9 +682,56 @@ vision:
     # Fenstergroesse eines Overlay-Abrufs. Ein Vollabruf skaliert nicht: der
     # gemessene Lauf traegt mit Ueberbrueckung rund 19 Boxen je Frame, eine
     # Halbzeit sind 45 min mal 25 fps, das waeren rund 1,3 Mio Zeilen je Abruf.
-    # Der Positionen-Slot zeigt, wohin das fuehrt (rund 143 MB und rund 8,8 s
-    # Server-Zeit je Aufruf, epics.md Story 8.13).
+    # Der Positionen-Slot zeigt, wohin das fuehrt: fuer eine Million Zeilen
+    # gemessen 134,9 MB und 7,56 s Server-Zeit je Aufruf (die Stufentabelle
+    # unter auslieferung; die 143 MB und 8,8 s aus epics.md Story 8.13 waren
+    # die Schaetzung davor).
+    #
+    # Der Positionen-Endpunkt der 2D-Matchansicht (Story 8.13) benutzt dieselbe
+    # Fenstergroesse: beide Ansichten zeigen denselben Moment und muessen auf
+    # denselben Fenstergrenzen einrasten. Zwei Zahlen, die gleich sein muessen,
+    # waeren eine zweite Quelle derselben Zahl (AR-13). Der Schluessel heisst
+    # deshalb nach der aelteren der beiden Stories und gilt fuer beide.
     fenster_s: 30.0
+  auslieferung:
+    # Obergrenze des UNGEFENSTERTEN Positionen-Slots im Ergebnis-Endpunkt
+    # (Story 8.13). Darueber liefert der Slot eine typisierte Absenz mit Grund
+    # statt einer Antwort, die niemand mehr laedt. Kein stilles Ausduennen: der
+    # Slot speist die Heatmaps, und eine Heatmap ueber ausgeduennten Positionen
+    # waere eine andere Heatmap.
+    #
+    # Gemessen, nicht geraten: implementation-artifacts/positionen-auslieferung.json,
+    # reproduzierbar ueber implementation-artifacts/positionen_auslieferung.py.
+    # Je Stufe fuenf Laeufe von _lies_positionen plus JSON-Serialisierung, als
+    # tragfaehig zaehlt eine Stufe nur, wenn ihr SCHLECHTESTER Lauf unter beiden
+    # Schranken bleibt (1,0 s Server-Zeit und 25 MB JSON).
+    #
+    #   Zeilen    | Server-Zeit (max) | JSON    | unter den Schranken
+    #      5.000  | 0,09 s            |   0,7 MB| ja
+    #     25.000  | 0,29 s            |   3,3 MB| ja
+    #     50.000  | 0,54 s            |   6,6 MB| ja
+    #    100.000  | 1,03 s            |  13,3 MB| nein (Zeit)
+    #    150.000  | 1,43 s            |  20,0 MB| nein (Zeit)
+    #    200.000  | 1,57 s            |  26,7 MB| nein (Zeit und Groesse)
+    #    500.000  | 4,18 s            |  67,1 MB| nein
+    #  1.000.000  | 7,56 s            | 134,9 MB| nein
+    #
+    # Hardware der Messung: 12th Gen Intel Core i9-12950HX, 23,5 GB RAM,
+    # Linux-6.6.114.1-microsoft-standard-WSL2-x86_64, Python 3.11.15,
+    # duckdb 1.5.4. Ohne Netzwerk und ohne den Serialisierungs-Overhead von
+    # FastAPI gemessen: die echte Antwortzeit liegt darueber, nie darunter.
+    #
+    # 50.000 ist damit die groesste tragfaehige Stufe. Der einzige existierende
+    # Lauf traegt 5.471 Zeilen ueber 374 Frames und liegt weit darunter; eine
+    # Halbzeit waeren rund 985.000 Zeilen und wird verweigert.
+    #
+    # Was die Grenze in Videolaenge heisst, damit niemand sie fuer einen reinen
+    # Halbzeit-Deckel haelt: bei der gemessenen Dichte von 14,6 Zeilen je Frame
+    # sind 50.000 Zeilen rund 3.400 Frames, bei 25 fps also rund 2 min 17 s.
+    # Ab dort tragen die Heatmaps ihre Absenz statt Zahlen. Der Hebel dagegen
+    # ist nicht ein hoeherer Deckel, sondern ein Heatmap-Pfad, der den Lauf
+    # nicht mehr Zeile fuer Zeile durch die Antwort schiebt (deferred-work.md).
+    positionen_max_zeilen: 50000
   kalibrierung:
     # Feldkalibrierung Bild -> kanonischer Pitch-Frame (Story 8.3A). Die Kamera
     # steht fest, die Homographie ist ueber das Video konstant: die Stichproben-
@@ -713,6 +760,34 @@ vision:
     drift_toleranz_px: 2.0              # darunter gilt der Keyframe als stabil; die Kamera steht
                                         # fest, Wind und Mastschwingung werden gemessen statt
                                         # vorausgesetzt
+    gemessene_stauchung:
+      # Wie stark die Projektion dieses Fits das Feld staucht, out-of-sample
+      # gemessen (Story 8.13). Kein Parameter: nichts hier justiert etwas, die
+      # Zahlen speisen ausschliesslich den Hinweis an der 2D-Matchansicht.
+      #
+      # Herkunft: die GSR-Annotation des Referenzvideos. Verglichen wird der
+      # projizierte Fusspunkt gegen bbox_pitch derselben Person, jeder 50. Frame,
+      # 11.880 unabhaengige Paare, kein einziges davon am Fit beteiligt. Der
+      # In-Sample-Wert desselben Fits liegt bei 0,816 m ueber 22 selbst
+      # gefittete Korrespondenzen, also rund ein Sechzehntel des Out-of-Sample-
+      # Medians. Ein In-Sample-Residuum kann beliebig klein sein, ohne dass die
+      # Abbildung stimmt, und genau daran ist der Befund vom 2026-07-26
+      # vorbeigelaufen.
+      #
+      # Die Faktoren stammen aus einer Regression soll = a * ist + b je Achse
+      # (richtig waere a = 1,0). Sie sind eine Beschreibung des Fehlers, kein
+      # Korrekturfaktor: sie zur Entzerrung der Anzeige zu benutzen waere eine
+      # zweite, unbelegte Kalibrierung.
+      #
+      # Diese Zahlen gelten fuer den Fit des Referenzvideos, dessen drei
+      # Streifen alle auf die globale Homographie zurueckgefallen sind. Fuer
+      # einen Lauf mit echten Streifen-Fits gelten sie nicht, dort schweigt der
+      # Hinweis.
+      laengs: 1.531       # Faktor der Feldlaenge (x), Versatz -34,5 m
+      quer: 2.879         # Faktor der Feldbreite (y), Versatz -89,6 m
+      median_m: 13.472    # Median des Positionsfehlers out-of-sample (p90 24,20 m, p99 30,42 m)
+      stichprobe: 11880   # Zahl der unabhaengigen Paare der Messung
+      quelle: implementation-artifacts/befunde-kalibrierung-out-of-sample-2026-07-28.md
   aggregation:
     # Kennzahlen-Aggregation (Story 8.3B). Alle Schwellen wirken auf Meter und
     # Sekunden im kanonischen Pitch-Frame, nie auf Pixel.

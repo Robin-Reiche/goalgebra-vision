@@ -145,7 +145,7 @@ development_status:
   # Die Stories 8.1 bis 8.10 werden NICHT wieder eroeffnet.
   8-11-video-auslieferung-und-player-panel: done
   8-12-overlay-ueber-dem-video-mit-luecken-ueberbrueckung: done
-  8-13-2d-matchansicht-in-videozeit-mit-ausgewiesener-skalen-grenze: backlog
+  8-13-2d-matchansicht-in-videozeit-mit-ausgewiesener-skalen-grenze: done
   8-14-formatspanne-des-detektors-als-machbarkeits-nachweis: backlog
   epic-8-retrospective: optional
   epic-9: backlog

@@ -4683,6 +4683,30 @@ def _lies_parquet(
     return [dict(zip(spalten, zeile)) for zeile in zeilen]
 
 
+def _zaehle_parquet(pfad: Path, spalten: tuple[str, ...]) -> int | None:
+    """Zeilenzahl eines Parquet-Artefakts, ohne es zu materialisieren.
+
+    Gleicher Schema-Guard und dieselbe None-Semantik wie ``_lies_parquet``: der
+    Aufrufer macht aus None eine typisierte Absenz (AR-7). Getrennt davon, weil
+    eine Auslieferungsgrenze, die erst nach dem Materialisieren greift, genau
+    die Kosten bezahlt, die sie verhindern soll: fuer eine Million Zeilen
+    derselben Datei gemessen 2,891 s Materialisieren gegen 0,016 s Zaehlen
+    (schlechtester von fuenf Laeufen, Block ``zaehlung_gegen_lesen`` in
+    implementation-artifacts/positionen-auslieferung.json, reproduzierbar ueber
+    ``positionen_auslieferung.py ... --zaehlung``).
+    """
+    con = duckdb.connect()
+    try:
+        rel = con.read_parquet(str(pfad))
+        if not set(spalten).issubset(set(rel.columns)):
+            return None
+        return rel.count("*").fetchone()[0]
+    except (duckdb.Error, OSError, ValueError, TypeError):
+        return None
+    finally:
+        con.close()
+
+
 def _track_degradiert(abdeckung: Any, config: core_vision.VisionConfig) -> bool:
     """Track-Abdeckung dieser Zeile unter der Schwelle? null ist nie degradiert."""
     return (
@@ -4856,10 +4880,50 @@ def _lies_team_kennzahlen(
     return _team_slot_aus_roh(roh, config)
 
 
+def _tausenderpunkte(zahl: int) -> str:
+    """Deutsche Tausenderpunkte: 50000 liest sich als 50.000."""
+    return f"{zahl:,}".replace(",", ".")
+
+
+def _positionen_grenze_absenz(zeilen: int, config: core_vision.VisionConfig) -> Absence:
+    """Deutscher Erklaertext der Auslieferungsgrenze, aus dem Config-Stand gebaut.
+
+    Nennt die gemessene Zeilenzahl und die Grenze im Klartext, nie einen Code
+    (AR-11, UX-DR15), im Muster von ``_track_kennzahlen_absenz``. Der Satz zur
+    2D-Ansicht steht dabei: sie holt ihre Positionen ueber den gefensterten
+    Endpunkt und bleibt bedienbar, waehrend die Heatmaps hier leer bleiben."""
+    return Absence(
+        code="below_threshold",
+        erklaerung=(
+            f"Dieser Lauf trägt {_tausenderpunkte(zeilen)} Positions-Zeilen, "
+            f"ausgeliefert werden höchstens "
+            f"{_tausenderpunkte(config.auslieferung.positionen_max_zeilen)}. "
+            "Die Heatmaps brauchen den ganzen Lauf und werden deshalb nicht "
+            "ausgedünnt, sondern hier nicht ausgeliefert. Die 2D-Matchansicht "
+            "ist davon nicht betroffen, sie holt ihre Positionen je Zeitfenster."
+        ),
+    )
+
+
 def _lies_positionen(
     verzeichnis: Path, config: core_vision.VisionConfig
 ) -> VisionPositionenSlot:
     pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.POSITIONEN_FILENAME
+    # Gemessene Auslieferungsgrenze (Story 8.13). Die Zeilenzahl kommt aus einer
+    # Zaehlung VOR dem Lesen: eine Grenze, die erst am materialisierten Ergebnis
+    # greift, kostet genau die Server-Zeit, die sie deckeln soll. Gezaehlt wird
+    # die Zeilenzahl des Artefakts und nicht die nach der Ball-Filterung: die
+    # Messung hinter der Grenze lief auf reinen Spieler-Zeilen, also auf dem
+    # Fall, in dem jede gelesene Zeile auch ausgeliefert wird. Verweigert wird
+    # vollstaendig, nie ausgeduennt: eine Heatmap ueber ausgeduennten Positionen
+    # waere eine andere Heatmap.
+    anzahl = _zaehle_parquet(pfad, _POSITIONEN_SPALTEN)
+    if anzahl is None:
+        return VisionPositionenSlot(
+            absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+        )
+    if anzahl > config.auslieferung.positionen_max_zeilen:
+        return VisionPositionenSlot(absence=_positionen_grenze_absenz(anzahl, config))
     zeilen = _lies_parquet(pfad, _POSITIONEN_SPALTEN)
     if zeilen is None:
         return VisionPositionenSlot(
@@ -5354,7 +5418,10 @@ _OVERLAY_GEOMETRIE_FEHLT = (
 
 
 def _ueberbruecke_luecken(
-    zeilen: list[dict[str, Any]], halte_fenster_frames: int
+    zeilen: list[dict[str, Any]],
+    halte_fenster_frames: int,
+    *,
+    leere_felder: tuple[str, ...] = ("konfidenz",),
 ) -> list[dict[str, Any]]:
     """Luecken innerhalb eines Fragments durch Halten der letzten Box fuellen.
 
@@ -5371,6 +5438,12 @@ def _ueberbruecke_luecken(
     Konfidenz wurde in einem frueheren Frame gemessen, sie hier mitzuliefern
     waere eine Messung, die in diesem Frame nicht stattgefunden hat (AR-11).
     Ergebnis sortiert nach (frame, track_id).
+
+    ``leere_felder`` nennt die Felder, die in der gehaltenen Kopie auf ``None``
+    fallen. Der Default haelt das Overlay unveraendert; die Positionen-Zeile des
+    2D-Fensters (Story 8.13) uebergibt ``("zeit_s",)``, weil ihr Schema gar
+    keine Konfidenz traegt, dafuer aber die Videozeit ihres Frames, die aus der
+    Stuetzstelle kopiert den falschen Moment benennte.
     """
     je_track: dict[Any, dict[Any, dict[str, Any]]] = {}
     for zeile in zeilen:
@@ -5386,8 +5459,8 @@ def _ueberbruecke_luecken(
                     ergebnis.append(
                         {
                             **gemessen[a],
+                            **{feld: None for feld in leere_felder},
                             "frame": frame,
-                            "konfidenz": None,
                             "ueberbrueckt": True,
                         }
                     )
@@ -5633,6 +5706,348 @@ def get_vision_analyse_overlay(
     anwendbar, _veraltet = _anwendbare_korrekturen(verzeichnis, korrekturen)
     return VisionOverlayResponse(
         data=_lies_overlay(verzeichnis, video, config, von_frame, anwendbar),
+        meta=meta,
+    )
+
+
+# --- 2D-Matchansicht in Videozeit (Story 8.13) ------------------------------
+#
+# Derselbe Lesepfad wie das Overlay, nur auf calibration/positionen.parquet:
+# ein Frame-Fenster im kanonischen Pitch-Frame, dieselbe Fenstergroesse,
+# dieselbe Ball-Filterung, dieselbe Ueberbrueckung. Es wird nichts projiziert,
+# nichts kalibriert und nichts umgerechnet; dass die vorhandene Projektion das
+# Feld staucht, wird ausgewiesen statt behoben.
+
+_POSITIONEN_FENSTER_FPS_FEHLT = (
+    "Für diesen Lauf ist keine Bildrate hinterlegt. Ohne sie lässt sich die "
+    "Videozeit keinem Frame der 2D-Ansicht zuordnen."
+)
+_POSITIONEN_FENSTER_ZEITANKER_FEHLT = (
+    "Der Zeitanker des Videos ist nicht messbar: die Datei fehlt oder lässt sich "
+    "nicht lesen. Ohne ihn lässt sich die Videozeit keinem Frame zuordnen."
+)
+_PROJEKTION_UNBELEGBAR = (
+    "Die Herkunft der Projektion ist für diesen Lauf nicht belegbar: die "
+    "Kalibrier-Datei fehlt, ist beschädigt oder führt keine Streifen. Ob dieser "
+    "Fit auf die globale Homographie zurückgefallen ist, lässt sich damit nicht "
+    "sagen, und die am Referenzvideo gemessene Stauchung gilt nur für einen "
+    "solchen Rückfall."
+)
+
+
+def _komma(wert: float, stellen: int) -> str:
+    """Deutsches Dezimalkomma: 1.531 liest sich als 1,531."""
+    return f"{wert:.{stellen}f}".replace(".", ",")
+
+
+class VisionProjektion(BaseModel):
+    """Herkunft der Projektion dieses Laufs plus der Hinweis dazu (Story 8.13).
+
+    ``segmente_gesamt`` und ``segmente_global`` zaehlen die Streifen aus
+    calibration/kalibrierung.json und die davon, die auf die globale Homographie
+    zurueckgefallen sind (``segmente[].quelle == "global"``). Beide sind ``None``,
+    wenn die Datei fehlt oder keine Streifen fuehrt: "nicht belegbar" ist eine
+    andere Aussage als "traegt keinen Rueckfall" (AR-11).
+
+    ``hinweis`` ist der fertige deutsche Text, die Zahlen darin kommen aus
+    ``config.kalibrierung.gemessene_stauchung``. Die UI rendert ihn unveraendert
+    und traegt kein Zahlenliteral (AR-13, UX-DR15)."""
+
+    segmente_gesamt: int | None
+    segmente_global: int | None
+    hinweis: str
+
+
+class VisionFensterPosition(VisionPosition):
+    """Eine Positions-Zeile des 2D-Fensters, gemessen oder gehalten.
+
+    Erbt das Schema des Ergebnis-Slots und ergaenzt genau ein Feld.
+    ``VisionPosition`` selbst bleibt unveraendert: dort waere ``ueberbrueckt``
+    immer false und behauptete eine Unterscheidung, die der ungefensterte Slot
+    gar nicht trifft."""
+
+    ueberbrueckt: bool
+
+
+class VisionPositionenFensterData(BaseModel):
+    # Dieselbe Quelle wie das Overlay: gleiche Herkunft (tracks/lauf.json plus
+    # ffprobe), gleiche Formel, ein Schema. Breite und Hoehe braucht die
+    # 2D-Ansicht nicht, ein zweites Modell fuer denselben Zeitanker waere aber
+    # eine zweite Quelle derselben Zahl (AR-13).
+    quelle: VisionOverlayQuelle
+    von_frame: int
+    bis_frame: int
+    positionen: list[VisionFensterPosition]
+    # Story 8.7: gesetzt, wenn fuer die Ball-Erkennung keine belegte Genauigkeit
+    # vorliegt. Dann traegt ``positionen`` keine Zeile mit ``klasse == "ball"``.
+    ball_absenz: Absence | None = None
+    # None heisst: kein Streifen dieses Fits ist auf die globale Homographie
+    # zurueckgefallen. Dann schweigt der Hinweis, weil die gemessenen Faktoren
+    # fuer einen anderen Fit nicht belegt sind.
+    projektion: VisionProjektion | None = None
+
+
+class VisionPositionenFensterSlot(BaseModel):
+    """Fenster-Slot (Absence-Vertrag): genau eines von data/absence.
+
+    Zeitanker und Positionen sind untrennbar: ohne fps und ``start_time_s``
+    laesst sich keine Videozeit einem Frame zuordnen, und ohne diese Zuordnung
+    zeigt die Ansicht nicht den Moment des Videos."""
+
+    data: VisionPositionenFensterData | None = None
+    absence: Absence | None = None
+
+    @model_validator(mode="after")
+    def _genau_eines(self) -> "VisionPositionenFensterSlot":
+        if (self.data is None) == (self.absence is None):
+            raise ValueError(
+                "VisionPositionenFensterSlot braucht genau eines von data/absence."
+            )
+        return self
+
+
+class VisionPositionenFensterResponse(BaseModel):
+    data: VisionPositionenFensterSlot
+    meta: ResponseMeta
+
+
+def _lies_projektion(
+    verzeichnis: Path, config: core_vision.VisionConfig
+) -> VisionProjektion | None:
+    """Ist dieser Fit auf die globale Homographie zurueckgefallen (Story 8.13)?
+
+    ``calibration/kalibrierung.json`` traegt je Streifen ein ``quelle``-Feld mit
+    "global" oder "segment" (die Pipeline schreibt es, gelesen hat es bisher
+    niemand). Faellt mindestens ein Streifen zurueck, ist die am Referenzvideo
+    gemessene Stauchung einschlaegig und wird ausgewiesen. Faellt keiner zurueck,
+    schweigt der Hinweis: die Faktoren stammen aus der Messung an genau einem
+    solchen Fit und gelten fuer einen echten Streifen-Fit nicht.
+
+    Fehlende oder kaputte Datei ist kein Fehler und keine Absenz des Slots,
+    sondern die dritte Aussage: die Herkunft ist fuer diesen Lauf nicht
+    belegbar. Eine unkommentierte gestauchte Darstellung schliesst AR-11 aus,
+    und "nicht belegbar" ist etwas anderes als "kein Rueckfall"."""
+    pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.KALIBRIERUNG_FILENAME
+    try:
+        roh = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        roh = None
+    segmente = roh.get("segmente") if isinstance(roh, dict) else None
+    if not isinstance(segmente, list) or not segmente:
+        return VisionProjektion(
+            segmente_gesamt=None, segmente_global=None, hinweis=_PROJEKTION_UNBELEGBAR
+        )
+    # Belegen muss JEDER Streifen, wohin er gehoert. Ein Eintrag ohne lesbares
+    # ``quelle`` (Alt-Artefakt, umbenanntes Feld, kein Mapping) belegt weder
+    # "zurueckgefallen" noch "echter Streifen-Fit", und beide Aussagen waeren
+    # daraus geraten — genau der Fall, den die Block-If dieser Story
+    # ausschliesst. Die Pruefung steht VOR der Zaehlung, weil sie in beide
+    # Richtungen gilt: neben einem globalen Streifen ginge ein unlesbarer
+    # Nachbar sonst still als "nicht zurueckgefallen" durch, und
+    # ``segmente_global`` naennte eine Zahl, die das Artefakt nicht traegt.
+    if not all(
+        isinstance(s, dict) and s.get("quelle") in ("global", "segment")
+        for s in segmente
+    ):
+        return VisionProjektion(
+            segmente_gesamt=None, segmente_global=None, hinweis=_PROJEKTION_UNBELEGBAR
+        )
+    global_anzahl = sum(1 for s in segmente if s["quelle"] == "global")
+    if global_anzahl == 0:
+        return None
+    stauchung = config.kalibrierung.gemessene_stauchung
+    return VisionProjektion(
+        segmente_gesamt=len(segmente),
+        segmente_global=global_anzahl,
+        hinweis=(
+            f"{global_anzahl} von {len(segmente)} Streifen dieser Kalibrierung "
+            f"{'ist' if global_anzahl == 1 else 'sind'} auf die globale "
+            "Homographie zurückgefallen. Für genau einen "
+            "solchen Fit ist am Referenzvideo gemessen worden, dass die "
+            "Projektion das Feld staucht: längs um Faktor "
+            f"{_komma(stauchung.laengs, 3)}, quer um Faktor "
+            f"{_komma(stauchung.quer, 3)}, bei einem Positionsfehler von "
+            f"{_komma(stauchung.median_m, 2)} m im Median gegen "
+            f"{_tausenderpunkte(stauchung.stichprobe)} unabhängig annotierte "
+            "Punkte. Diese Zahlen stammen aus dieser einen Messung und nicht "
+            "aus dem vorliegenden Lauf. Die Ansicht zeigt die Positionen "
+            "unverändert: die Faktoren beschreiben den Fehler, sie zu "
+            "verrechnen wäre eine zweite, unbelegte Kalibrierung. Herkunft: "
+            f"{stauchung.quelle}."
+        ),
+    )
+
+
+def _lies_positionen_fenster(
+    verzeichnis: Path,
+    video: Path | None,
+    config: core_vision.VisionConfig,
+    von_frame: int,
+    override: dict[int, str],
+) -> VisionPositionenFensterSlot:
+    """Ein Frame-Fenster der Positionen, mit ueberbrueckten Luecken.
+
+    Gebaut wie ``_lies_overlay`` und aus denselben Funktionen: dieselbe
+    Fenstergroesse aus ``config.overlay``, dieselbe Ball-Filterung, dieselbe
+    Team-Korrektur, dieselbe Ueberbrueckung. Nur so rasten 2D-Ansicht und
+    Overlay auf denselben Fenstergrenzen ein und zeigen denselben Moment.
+
+    Die Positionen kommen im kanonischen Pitch-Frame in Metern aus dem
+    Artefakt; es wird nichts nachprojiziert und nichts umgerechnet. Wie die
+    Projektion zustande kam, sagt ``_lies_projektion``."""
+    fps = _lies_lauf_fps(verzeichnis)
+    if fps is None:
+        return VisionPositionenFensterSlot(
+            absence=Absence(code="source_failed", erklaerung=_POSITIONEN_FENSTER_FPS_FEHLT)
+        )
+    geometrie = _ffprobe_video_geometrie(video, config) if video is not None else None
+    if geometrie is None:
+        return VisionPositionenFensterSlot(
+            absence=Absence(
+                code="source_failed", erklaerung=_POSITIONEN_FENSTER_ZEITANKER_FEHLT
+            )
+        )
+    breite, hoehe, start_time_s = geometrie
+    fenster_frames = max(1, round(config.overlay.fenster_s * fps))
+    halte_frames = round(config.overlay.halte_fenster_s * fps)
+    bis_frame = von_frame + fenster_frames - 1
+    pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.POSITIONEN_FILENAME
+    # Vor- und Nachlauf um das Halte-Fenster: eine Luecke, deren Stuetzstelle
+    # ausserhalb des Fensters liegt, muss im Fenster trotzdem ueberbrueckt
+    # erscheinen. Beide Grenzen sind Ganzzahlen aus der validierten Query und
+    # der Config, nichts davon ist angreiferkontrollierter Text.
+    zeilen = _lies_parquet(
+        pfad,
+        _POSITIONEN_SPALTEN,
+        bedingung=(
+            f"frame >= {von_frame - halte_frames - 1} "
+            f"AND frame <= {bis_frame + halte_frames + 1}"
+        ),
+    )
+    if zeilen is None:
+        return VisionPositionenFensterSlot(
+            absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+        )
+    zeilen, verweigert = _filtere_ball(zeilen, config)
+    try:
+        # Die Korrektur wirkt VOR der Ueberbrueckung: eine gehaltene Position
+        # ist eine Kopie ihrer Stuetzstelle und traegt das korrigierte Team
+        # damit von selbst (Story 8.5).
+        if override:
+            zeilen = [
+                {**z, "team": override[z["track_id"]]} if z["track_id"] in override else z
+                for z in zeilen
+            ]
+        # Nur Spieler-Zeilen werden ueberbrueckt, wie im Overlay: die Messung,
+        # die das Halte-Fenster begruendet, hat den Ball vorher weggeworfen.
+        # Geleert wird ``zeit_s`` statt ``konfidenz``: eine Positions-Zeile
+        # traegt keine Konfidenz, dafuer die Videozeit ihres Frames. Aus der
+        # Stuetzstelle kopiert benannte sie den falschen Moment, und die
+        # Statuszeile der 2D-Ansicht liest genau dieses Feld (AR-11).
+        spieler = [z for z in zeilen if z.get("klasse") != "ball"]
+        gezeichnet = [
+            # Danach traegt die gehaltene Zeile die Videozeit IHRES Frames.
+            # ``zeit_s`` ist keine Messung, sondern der Frame-Index in Sekunden:
+            # die Pipeline schreibt ihn als ``frame / fps`` (tracking.py:671),
+            # aus derselben fps, die ``_lies_lauf_fps`` hier liest. Bliebe das
+            # Feld null, meldete die Statuszeile "Spielzeit –", sobald ein Frame
+            # nur gehaltene Zeilen traegt — bei der gemessenen Fragmentierung
+            # (Median-Sichtbarkeit 0,24 s) im Normalbetrieb.
+            {**z, "zeit_s": z["frame"] / fps} if z["ueberbrueckt"] else z
+            for z in _ueberbruecke_luecken(
+                spieler, halte_frames, leere_felder=("zeit_s",)
+            )
+        ] + [
+            {**z, "ueberbrueckt": False} for z in zeilen if z.get("klasse") == "ball"
+        ]
+        positionen = [
+            VisionFensterPosition(**zeile)
+            for zeile in sorted(gezeichnet, key=lambda z: (z["frame"], z["track_id"]))
+            if von_frame <= zeile["frame"] <= bis_frame
+        ]
+    except (ValidationError, TypeError):
+        # TypeError deckt das schema-konforme, aber kaputte Artefakt ab (eine
+        # null in frame oder track_id laesst das Sortieren werfen). Auch das
+        # ist eine Absenz, kein 500er (AR-7).
+        return VisionPositionenFensterSlot(
+            absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+        )
+    return VisionPositionenFensterSlot(
+        data=VisionPositionenFensterData(
+            quelle=VisionOverlayQuelle(
+                breite=breite, hoehe=hoehe, fps=fps, start_time_s=start_time_s
+            ),
+            von_frame=von_frame,
+            bis_frame=bis_frame,
+            positionen=positionen,
+            ball_absenz=_ball_absenz() if verweigert else None,
+            projektion=_lies_projektion(verzeichnis, config),
+        )
+    )
+
+
+@app.get(
+    "/api/vision/analyses/{analyse_id}/positionen",
+    response_model=VisionPositionenFensterResponse,
+    summary="Positionen eines Frame-Fensters im Pitch-Frame (2D-Matchansicht)",
+    responses=_OVERLAY_RESPONSES,
+)
+def get_vision_analyse_positionen(
+    analyse_id: str, von_frame: int = Query(0, ge=0)
+) -> VisionPositionenFensterResponse:
+    """Dieselbe Fehler- und Absenz-Kette wie der Overlay-Endpoint.
+
+    Der ungefensterte Positionen-Slot des Ergebnis-Endpoints bleibt daneben
+    bestehen: die Heatmaps brauchen den ganzen Lauf, die 2D-Ansicht braucht
+    einen Moment. Zwei Verbraucher mit gegensaetzlichem Bedarf, zwei Vertraege.
+    """
+    state = snapshot.get_state()
+    data_dir = _jobs_data_dir()
+    jobs_config = _jobs_config()
+    config = _vision_config()
+    _reap_spawned_jobs()
+    store = _vision_store()
+    try:
+        analyse = _analyse_oder_404(store, analyse_id)
+        analyse, _phase, _fortschritt = _ziehe_zustand_nach(
+            store, data_dir, jobs_config, analyse
+        )
+        # Korrekturen unter der offenen Verbindung lesen, bevor sie schliesst.
+        korrekturen = lies_cv_korrekturen(store, analyse_id)
+    except UserStoreError as exc:
+        raise HTTPException(status_code=409, detail=f"Nutzer-Store nicht lesbar: {exc}") from exc
+    finally:
+        store.close()
+    meta = _vision_response_meta(state, config)
+    if analyse.zustand != CV_TRACKING_FERTIG:
+        # Vor tracking_fertig existiert kein Positions-Artefakt; derselbe Text
+        # wie in der Ergebnisansicht, damit die Seite nicht zwei Gruende fuer
+        # denselben Zustand nennt.
+        return VisionPositionenFensterResponse(
+            data=VisionPositionenFensterSlot(
+                absence=Absence(code="not_covered", erklaerung=_ERGEBNIS_NICHT_FERTIG_TEXT)
+            ),
+            meta=meta,
+        )
+    try:
+        verzeichnis = core_vision.analyse_dir(data_dir, analyse.analyse_id)
+    except core_vision.VisionConfigError:
+        # ID-Guard: der Store-Eintrag existiert, aber der Pfad ist unbrauchbar.
+        return VisionPositionenFensterResponse(
+            data=VisionPositionenFensterSlot(
+                absence=Absence(code="source_failed", erklaerung=_POSITIONEN_QUELLE_KAPUTT)
+            ),
+            meta=meta,
+        )
+    try:
+        video = core_vision.input_video_path(data_dir, analyse.analyse_id)
+    except OSError:
+        # Nicht lesbares input/ (iterdir wirft PermissionError): ohne Datei kein
+        # Zeitanker, also dieselbe Absenz wie bei fehlendem Video.
+        video = None
+    anwendbar, _veraltet = _anwendbare_korrekturen(verzeichnis, korrekturen)
+    return VisionPositionenFensterResponse(
+        data=_lies_positionen_fenster(verzeichnis, video, config, von_frame, anwendbar),
         meta=meta,
     )
 

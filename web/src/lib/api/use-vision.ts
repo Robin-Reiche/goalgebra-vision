@@ -36,6 +36,17 @@ export type VisionOverlayQuelle = components["schemas"]["VisionOverlayQuelle"];
 export type VisionOverlayBox = components["schemas"]["VisionOverlayBox"];
 export type VisionOverlayParameters =
   components["schemas"]["VisionOverlayParameters"];
+// Story 8.13: gefenstertes Positions-Fenster für die 2D-Ansicht. Zeitanker und
+// Positionen liegen in einem gemeinsamen Slot, ohne Anker ist keine Videozeit
+// einem Frame zuzuordnen.
+export type VisionPositionenFensterResponse =
+  components["schemas"]["VisionPositionenFensterResponse"];
+export type VisionPositionenFensterSlot =
+  components["schemas"]["VisionPositionenFensterSlot"];
+export type VisionPositionenFensterData =
+  components["schemas"]["VisionPositionenFensterData"];
+export type VisionFensterPosition = components["schemas"]["VisionFensterPosition"];
+export type VisionProjektion = components["schemas"]["VisionProjektion"];
 
 /** Ein Kriterium aus befund.json: gemessener Wert plus Schwelle plus
  * deutscher Erklärtext. Das Backend liefert den Satz, das Frontend
@@ -118,6 +129,31 @@ export function useVisionOverlay(
     // Nur ein Fenster MIT Boxen ist endgültig. Eine Absenz kann transient sein
     // (ffprobe-Zeitüberschreitung, kurz gesperrtes Artefakt), und mit
     // `Infinity` bliebe genau dieses Fenster den ganzen Besuch lang leer.
+    staleTime: (query) => (query.state.data?.data.absence ? 0 : Infinity),
+  });
+}
+
+/** Ein Frame-Fenster der Positionen für die 2D-Ansicht (Story 8.13). Gleiche
+ * Key-Form und gleiche staleTime-Regel wie `useVisionOverlay`: dieselbe
+ * Fenstergröße, derselbe Moment, dieselbe Begründung. Der ungefensterte
+ * Positionen-Slot des Ergebnis-Endpunkts speist daneben weiter die Heatmaps. */
+export function useVisionPositionen(
+  analyseId: string | null,
+  vonFrame: number,
+  aktiv: boolean
+) {
+  return useQuery({
+    queryKey: [...VISION_QUERY_KEY, "positionen", analyseId, vonFrame],
+    queryFn: () =>
+      fetchApi<VisionPositionenFensterResponse>(
+        `/api/vision/analyses/${analyseId}/positionen?von_frame=${vonFrame}`
+      ),
+    enabled: aktiv && Boolean(analyseId),
+    retry: 1,
+    refetchOnWindowFocus: false,
+    // Wie beim Overlay: nur ein Fenster MIT Daten ist endgültig, eine Absenz
+    // kann transient sein (ffprobe-Zeitüberschreitung, kurz gesperrtes
+    // Artefakt) und bliebe mit `Infinity` den ganzen Besuch lang leer.
     staleTime: (query) => (query.state.data?.data.absence ? 0 : Infinity),
   });
 }
@@ -268,6 +304,12 @@ export function useTeamKorrektur(
       // Neuladen, obwohl der Server sie längst umgetaggt hat.
       await queryClient.invalidateQueries({
         queryKey: [...VISION_QUERY_KEY, "overlay", analyseId],
+      });
+      // Dasselbe gilt für die Positions-Fenster der 2D-Ansicht: ohne diese
+      // dritte Invalidierung behielte das gefensterte Replay die alte Farbe bis
+      // zum Neuladen.
+      await queryClient.invalidateQueries({
+        queryKey: [...VISION_QUERY_KEY, "positionen", analyseId],
       });
       announce(
         team === null

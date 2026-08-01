@@ -3114,6 +3114,95 @@
         "title": "VisionErgebnisResponse",
         "type": "object"
       },
+      "VisionFensterPosition": {
+        "description": "Eine Positions-Zeile des 2D-Fensters, gemessen oder gehalten.\n\nErbt das Schema des Ergebnis-Slots und ergaenzt genau ein Feld.\n``VisionPosition`` selbst bleibt unveraendert: dort waere ``ueberbrueckt``\nimmer false und behauptete eine Unterscheidung, die der ungefensterte Slot\ngar nicht trifft.",
+        "properties": {
+          "angriffsrichtung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angriffsrichtung"
+          },
+          "frame": {
+            "title": "Frame",
+            "type": "integer"
+          },
+          "klasse": {
+            "title": "Klasse",
+            "type": "string"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "track_id": {
+            "title": "Track Id",
+            "type": "integer"
+          },
+          "ueberbrueckt": {
+            "title": "Ueberbrueckt",
+            "type": "boolean"
+          },
+          "x_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X M"
+          },
+          "y_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y M"
+          },
+          "zeit_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zeit S"
+          }
+        },
+        "required": [
+          "frame",
+          "zeit_s",
+          "track_id",
+          "klasse",
+          "team",
+          "x_m",
+          "y_m",
+          "angriffsrichtung",
+          "ueberbrueckt"
+        ],
+        "title": "VisionFensterPosition",
+        "type": "object"
+      },
       "VisionGueteData": {
         "description": "Qualitaets-Kennzeichnung des Laufs aus quality/guete.json, bewertet gegen\nconfig.qualitaet (Story 8.5). Die Roh-Messwerte plus die im Backend\ngefaellte Degradations-Entscheidung; das Frontend rendert nur.\n\n``null`` heisst unbekannt (AR-11): ein nicht gemessener Wert wird nie mit 0\naufgefuellt und nie als degradiert markiert. guete ist team-unabhaengig und\ndamit orthogonal zu einer Team-Korrektur.",
         "properties": {
@@ -3607,6 +3696,99 @@
         "title": "VisionPositionenData",
         "type": "object"
       },
+      "VisionPositionenFensterData": {
+        "properties": {
+          "ball_absenz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bis_frame": {
+            "title": "Bis Frame",
+            "type": "integer"
+          },
+          "positionen": {
+            "items": {
+              "$ref": "#/components/schemas/VisionFensterPosition"
+            },
+            "title": "Positionen",
+            "type": "array"
+          },
+          "projektion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionProjektion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quelle": {
+            "$ref": "#/components/schemas/VisionOverlayQuelle"
+          },
+          "von_frame": {
+            "title": "Von Frame",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quelle",
+          "von_frame",
+          "bis_frame",
+          "positionen"
+        ],
+        "title": "VisionPositionenFensterData",
+        "type": "object"
+      },
+      "VisionPositionenFensterResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisionPositionenFensterSlot"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "VisionPositionenFensterResponse",
+        "type": "object"
+      },
+      "VisionPositionenFensterSlot": {
+        "description": "Fenster-Slot (Absence-Vertrag): genau eines von data/absence.\n\nZeitanker und Positionen sind untrennbar: ohne fps und ``start_time_s``\nlaesst sich keine Videozeit einem Frame zuordnen, und ohne diese Zuordnung\nzeigt die Ansicht nicht den Moment des Videos.",
+        "properties": {
+          "absence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Absence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionPositionenFensterData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionPositionenFensterSlot",
+        "type": "object"
+      },
       "VisionPositionenSlot": {
         "description": "Positionen-Slot (Absence-Vertrag): genau eines von data/absence.",
         "properties": {
@@ -3666,6 +3848,44 @@
           "homographie_reprojektionsfehler_max_meter"
         ],
         "title": "VisionPreflightParameters",
+        "type": "object"
+      },
+      "VisionProjektion": {
+        "description": "Herkunft der Projektion dieses Laufs plus der Hinweis dazu (Story 8.13).\n\n``segmente_gesamt`` und ``segmente_global`` zaehlen die Streifen aus\ncalibration/kalibrierung.json und die davon, die auf die globale Homographie\nzurueckgefallen sind (``segmente[].quelle == \"global\"``). Beide sind ``None``,\nwenn die Datei fehlt oder keine Streifen fuehrt: \"nicht belegbar\" ist eine\nandere Aussage als \"traegt keinen Rueckfall\" (AR-11).\n\n``hinweis`` ist der fertige deutsche Text, die Zahlen darin kommen aus\n``config.kalibrierung.gemessene_stauchung``. Die UI rendert ihn unveraendert\nund traegt kein Zahlenliteral (AR-13, UX-DR15).",
+        "properties": {
+          "hinweis": {
+            "title": "Hinweis",
+            "type": "string"
+          },
+          "segmente_gesamt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmente Gesamt"
+          },
+          "segmente_global": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmente Global"
+          }
+        },
+        "required": [
+          "segmente_gesamt",
+          "segmente_global",
+          "hinweis"
+        ],
+        "title": "VisionProjektion",
         "type": "object"
       },
       "VisionQualitaetParameters": {
@@ -5874,6 +6094,151 @@
           }
         },
         "summary": "Track-Boxen eines Frame-Fensters in Bildkoordinaten (Overlay)"
+      }
+    },
+    "/api/vision/analyses/{analyse_id}/positionen": {
+      "get": {
+        "description": "Dieselbe Fehler- und Absenz-Kette wie der Overlay-Endpoint.\n\nDer ungefensterte Positionen-Slot des Ergebnis-Endpoints bleibt daneben\nbestehen: die Heatmaps brauchen den ganzen Lauf, die 2D-Ansicht braucht\neinen Moment. Zwei Verbraucher mit gegensaetzlichem Bedarf, zwei Vertraege.",
+        "operationId": "get_vision_analyse_positionen_api_vision_analyses__analyse_id__positionen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "von_frame",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Von Frame",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionPositionenFensterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Analyse unbekannt"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Positionen eines Frame-Fensters im Pitch-Frame (2D-Matchansicht)"
       }
     },
     "/api/vision/analyses/{analyse_id}/preflight": {

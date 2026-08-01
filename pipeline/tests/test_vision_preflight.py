@@ -97,6 +97,11 @@ def vision_config(**overrides) -> vision.VisionConfig:
         # Overlay-Endpoint der API, ohne sie liesse sich die Dataclass aber
         # nicht bauen. Werte wie in configs/domain.yaml.
         overlay=vision.OverlayConfig(halte_fenster_s=1.0, fenster_s=30.0),
+        # Story 8.13 haengt die Auslieferungsgrenze und die gemessene Stauchung
+        # an; gelesen werden beide nur von den Lese-Endpoints der API, ohne sie
+        # liesse sich die Dataclass aber nicht bauen. Werte wie in
+        # configs/domain.yaml.
+        auslieferung=vision.AuslieferungConfig(positionen_max_zeilen=50000),
         kalibrierung=vision.KalibrierungConfig(
             stichproben_frames=24,
             min_linien_je_frame=6,
@@ -108,6 +113,16 @@ def vision_config(**overrides) -> vision.VisionConfig:
             kompensation_intervall_frames=25,
             kompensation_max_punkte=400,
             drift_toleranz_px=2.0,
+            gemessene_stauchung=vision.StauchungConfig(
+                laengs=1.531,
+                quer=2.879,
+                median_m=13.472,
+                stichprobe=11880,
+                quelle=(
+                    "implementation-artifacts/"
+                    "befunde-kalibrierung-out-of-sample-2026-07-28.md"
+                ),
+            ),
         ),
         aggregation=vision.AggregationConfig(
             # Bewusst 5 und nicht die 9 aus configs/domain.yaml: mit 9 traegt

@@ -1433,6 +1433,27 @@ _TRACKS_ZEILEN = [
     (40, 1.6, 2, "spieler", "b", 950.0, 300.0, 44.0, 78.0, 0.72),
     (0, 0.0, 3, "ball", None, 500.0, 400.0, 12.0, 12.0, 0.55),
 ]
+# Story 8.13: calibration/kalibrierung.json. Von den Streifen liest der
+# Positionen-Endpoint nur ``quelle``, die Matrizen nie. Default sind die drei
+# global zurueckgefallenen Streifen des einzigen echten Laufs (nachgesehen).
+_KALIBRIERUNG_QUELLEN = ("global", "global", "global")
+
+
+def _kalibrierung_json(quellen):
+    return {
+        "segmente": [
+            {
+                "x_von": index * 100.0,
+                "x_bis": (index + 1) * 100.0,
+                "korrespondenzen": 10,
+                "quelle": quelle,
+            }
+            for index, quelle in enumerate(quellen)
+        ],
+        "ueberlappung_px": 15.0,
+    }
+
+
 _TEAM_JSON = {
     "frames_verarbeitet": 1000,
     "frames_mit_ball": 400,
@@ -1511,6 +1532,7 @@ def _schreibe_echte_ergebnisse(
     track_zeilen=None,
     positionen_zeilen=None,
     tracks_zeilen=None,
+    kalibrierung_quellen=None,
     fps=25.0,
 ):
     """Echte Ergebnis-Artefakte eines Voll-Laufs: reale Parquet mit den
@@ -1524,7 +1546,11 @@ def _schreibe_echte_ergebnisse(
     ``tracks_zeilen`` macht aus dem Platzhalter tracks/tracks.parquet ein echtes
     Parquet mit Boxen (Story 8.12); ohne den Wert bleibt es der Platzhalter, den
     nur die Existenzpruefung liest. ``fps`` landet in tracks/lauf.json, ohne den
-    Wert kann der Overlay-Leser keine Videozeit auf einen Frame abbilden."""
+    Wert kann der Overlay-Leser keine Videozeit auf einen Frame abbilden.
+
+    ``kalibrierung_quellen`` setzt je Streifen die ``quelle`` in
+    calibration/kalibrierung.json (Story 8.13); daran haengt der
+    Stauchungs-Hinweis der 2D-Ansicht."""
     verzeichnis = vision.analyse_dir(data_dir, analyse_id)
     for unterordner in (
         vision.TRACKS_DIRNAME,
@@ -1540,6 +1566,11 @@ def _schreibe_echte_ergebnisse(
         # tracking_fertig — Platzhalter genuegt.
         "tracks": (vision.TRACKS_DIRNAME, vision.TRACKS_FILENAME, "platzhalter"),
         "positionen": (vision.CALIBRATION_DIRNAME, vision.POSITIONEN_FILENAME, "positionen"),
+        "kalibrierung": (
+            vision.CALIBRATION_DIRNAME,
+            vision.KALIBRIERUNG_FILENAME,
+            "kalibrierung_json",
+        ),
         "track_kennzahlen": (
             vision.METRICS_DIRNAME,
             vision.TRACK_KENNZAHLEN_FILENAME,
@@ -1573,6 +1604,17 @@ def _schreibe_echte_ergebnisse(
             pfad.write_text(json.dumps(team), encoding="utf-8")
         elif art == "guete_json":
             pfad.write_text(json.dumps(guete_werte), encoding="utf-8")
+        elif art == "kalibrierung_json":
+            pfad.write_text(
+                json.dumps(
+                    _kalibrierung_json(
+                        _KALIBRIERUNG_QUELLEN
+                        if kalibrierung_quellen is None
+                        else kalibrierung_quellen
+                    )
+                ),
+                encoding="utf-8",
+            )
         elif schluessel == "tracks" and tracks_zeilen is not None:
             _parquet_schreiben(pfad, _TRACKS_DDL, tracks_zeilen)
         else:
@@ -1601,6 +1643,7 @@ def _echt_fertig(
     track_zeilen=None,
     positionen_zeilen=None,
     tracks_zeilen=None,
+    kalibrierung_quellen=None,
     fps=25.0,
 ) -> str:
     """Analyse ueber einen Voll-Lauf mit echten Artefakten nach tracking_fertig."""
@@ -1617,6 +1660,7 @@ def _echt_fertig(
         track_zeilen=track_zeilen,
         positionen_zeilen=positionen_zeilen,
         tracks_zeilen=tracks_zeilen,
+        kalibrierung_quellen=kalibrierung_quellen,
         fps=fps,
     )
     zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
@@ -2871,3 +2915,593 @@ def test_overlay_meta_parameters_traegt_die_overlay_fenster(
     config = main._vision_config()
     assert parameter["halte_fenster_s"] == config.overlay.halte_fenster_s
     assert parameter["fenster_s"] == config.overlay.fenster_s
+
+
+# --- Story 8.13: 2D-Matchansicht in Videozeit --------------------------------
+#
+# Derselbe Aufbau wie der 8.12-Abschnitt: feste Quellgeometrie, 25 fps, also ein
+# Halte-Fenster von 25 Frames und ein Abruf-Fenster von 750 Frames. Gemessen
+# wird die Regel des Positionen-Fensters, nicht ffprobe und nicht duckdb.
+
+
+def _positionen(analyse_id: str, **params):
+    return client.get(f"/api/vision/analyses/{analyse_id}/positionen", params=params)
+
+
+def _pos(frame, track_id, *, team="a", x_m=20.0):
+    """Eine Spieler-Zeile fuer calibration/positionen.parquet."""
+    return (frame, frame / 25.0, track_id, "spieler", team, x_m, 34.0, "rechts")
+
+
+def _ball_pos(frame, track_id=9, *, x_m=50.0):
+    """Eine Ball-Zeile: ohne Team und ohne Angriffsrichtung, wie die Pipeline sie schreibt."""
+    return (frame, frame / 25.0, track_id, "ball", None, x_m, 34.0, None)
+
+
+def _pframes(daten, track_id=None):
+    return [
+        p["frame"]
+        for p in daten["positionen"]
+        if track_id is None or p["track_id"] == track_id
+    ]
+
+
+def _auslieferungsgrenze(monkeypatch, max_zeilen):
+    """main._vision_config mit einer kleinen Auslieferungsgrenze (Story 8.13).
+
+    Die echte Grenze sind 50.000 Zeilen. Ein Fixture in dieser Groesse maesse
+    die Parquet-Bibliothek und nicht die Regel, deshalb wird die Grenze
+    heruntergesetzt statt das Artefakt aufgeblasen."""
+    from dataclasses import replace
+
+    original = main._vision_config
+
+    def _klein():
+        config = original()
+        return replace(
+            config,
+            auslieferung=replace(config.auslieferung, positionen_max_zeilen=max_zeilen),
+        )
+
+    monkeypatch.setattr(main, "_vision_config", _klein)
+
+
+def test_positionen_erster_abruf_traegt_quelle_und_fenster(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Ohne von_frame beginnt das Fenster bei 0 und ist fenster_s lang; die
+    Positionen stehen im Pitch-Frame und sind nach (frame, track_id) sortiert."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = _positionen(analyse_id)
+    assert antwort.status_code == 200
+    slot = antwort.json()["data"]
+    assert slot["absence"] is None
+    daten = slot["data"]
+    assert daten["quelle"]["fps"] == 25.0
+    assert daten["quelle"]["start_time_s"] == _QUELLE_START_TIME_S
+    assert daten["von_frame"] == 0
+    assert daten["bis_frame"] == _FENSTER_FRAMES - 1
+    schluessel = [(p["frame"], p["track_id"]) for p in daten["positionen"]]
+    assert schluessel == sorted(schluessel)
+    erste = daten["positionen"][0]
+    assert erste["x_m"] == 20.0
+    assert erste["y_m"] == 34.0
+    assert erste["ueberbrueckt"] is False
+
+
+def test_positionen_fenster_mitten_im_lauf_nennt_seine_grenzen(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(
+        isolated_data_dir, positionen_zeilen=[_pos(750, 1), _pos(1600, 1)]
+    )
+    daten = _positionen(analyse_id, von_frame=750).json()["data"]["data"]
+    assert daten["von_frame"] == 750
+    assert daten["bis_frame"] == 1499
+    # Frame 1600 liegt im naechsten Fenster und faellt weg.
+    assert _pframes(daten) == [750]
+
+
+def test_positionen_fenster_hinter_dem_ende_ist_leer_ohne_absenz(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Ein Fenster ohne Positionen ist kein Fehler: die Quelle bleibt gefuellt."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    slot = _positionen(analyse_id, von_frame=1500).json()["data"]
+    assert slot["absence"] is None
+    assert slot["data"]["positionen"] == []
+    assert slot["data"]["quelle"]["fps"] == 25.0
+
+
+def test_positionen_ueberbrueckt_luecke_innerhalb_des_halte_fensters(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Frames 11 bis 19 halten die Position von Frame 10 und sind als gehalten
+    ausgewiesen; eine Positions-Zeile traegt keine Konfidenz, die geleert wuerde."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, positionen_zeilen=[_pos(10, 1), _pos(20, 1, x_m=30.0)]
+    )
+    daten = _positionen(analyse_id).json()["data"]["data"]
+    assert _pframes(daten) == list(range(10, 21))
+    gehalten = [p for p in daten["positionen"] if p["ueberbrueckt"]]
+    assert [p["frame"] for p in gehalten] == list(range(11, 20))
+    for p in gehalten:
+        assert p["x_m"] == 20.0
+        assert p["team"] == "a"
+        assert "konfidenz" not in p
+        # Die Videozeit der Stuetzstelle gehoert zu deren Frame. Mitkopiert
+        # benannte die gehaltene Zeile einen Moment, den sie nicht zeigt, und
+        # die Statuszeile der 2D-Ansicht liest genau dieses Feld (AR-11). Sie
+        # traegt stattdessen die Zeit IHRES Frames: leer gelassen meldete die
+        # Statuszeile "Spielzeit -", sobald ein Frame nur gehaltene Zeilen hat.
+        assert p["zeit_s"] == p["frame"] / 25.0
+        assert p["zeit_s"] != 10 / 25.0
+    gemessen = [p for p in daten["positionen"] if not p["ueberbrueckt"]]
+    assert [p["frame"] for p in gemessen] == [10, 20]
+    assert [p["zeit_s"] for p in gemessen] == [10 / 25.0, 20 / 25.0]
+
+
+def test_positionen_luecke_groesser_als_das_halte_fenster_bleibt_leer(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """29 Frames Luecke bei 25 Frames Halte-Fenster: nichts wird gehalten."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, positionen_zeilen=[_pos(10, 1), _pos(40, 1)]
+    )
+    daten = _positionen(analyse_id).json()["data"]["data"]
+    assert _pframes(daten) == [10, 40]
+
+
+def test_positionen_ueberbrueckt_ueber_die_fenstergrenze(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Die Stuetzstelle liegt vor dem Fenster, die Luecke reicht hinein: der
+    Vorlauf beim Lesen fuellt das Fenster trotzdem korrekt."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, positionen_zeilen=[_pos(745, 1), _pos(755, 1)]
+    )
+    daten = _positionen(analyse_id, von_frame=750).json()["data"]["data"]
+    assert _pframes(daten) == list(range(750, 756))
+    assert [p["ueberbrueckt"] for p in daten["positionen"]] == [True] * 5 + [False]
+
+
+def test_positionen_ball_wird_nicht_ueberbrueckt(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, monkeypatch
+):
+    """Dieselbe Ausnahme wie im Overlay: die Tabelle, die das Halte-Fenster
+    begruendet, ist ohne Ball gemessen. Ein gehaltener Ball-Marker behauptete
+    eine Ballposition, fuer die es weder Detektion noch Messung gibt."""
+    _ball_praezision_belegt(monkeypatch)
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        positionen_zeilen=[_pos(5, 1), _pos(12, 1), _ball_pos(5), _ball_pos(12)],
+    )
+    daten = _positionen(analyse_id).json()["data"]["data"]
+    ball = [p for p in daten["positionen"] if p["klasse"] == "ball"]
+    assert [p["frame"] for p in ball] == [5, 12]
+    assert all(p["ueberbrueckt"] is False for p in ball)
+    # Der Spieler-Track derselben Luecke wird sehr wohl ueberbrueckt.
+    assert _pframes(daten, track_id=1) == list(range(5, 13))
+
+
+def test_positionen_ohne_belegte_ball_guete_fehlt_die_ball_zeile(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Story 8.7: ohne Beleg keine Ball-Zeile, dafuer der Grund im Slot."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, positionen_zeilen=[_pos(5, 1), _ball_pos(5)]
+    )
+    daten = _positionen(analyse_id).json()["data"]["data"]
+    assert all(p["klasse"] != "ball" for p in daten["positionen"])
+    assert daten["ball_absenz"]["code"] == "below_threshold"
+    assert daten["ball_absenz"]["erklaerung"].strip()
+
+
+def test_positionen_korrektur_des_aktuellen_laufs_taggt_alle_zeilen_um(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Auch die gehaltenen Zeilen tragen das korrigierte Team: sie sind Kopien
+    ihrer Stuetzstelle, und die Korrektur wirkt vor der Ueberbrueckung."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        positionen_zeilen=[
+            _pos(0, 1),
+            _pos(10, 1),
+            _pos(0, 2, team="b", x_m=85.0),
+            _pos(0, 4, team=None, x_m=60.0),
+        ],
+    )
+    assert (
+        client.post(
+            f"/api/vision/analyses/{analyse_id}/korrektur",
+            json={"track_id": 1, "team": "b"},
+        ).status_code
+        == 200
+    )
+    daten = _positionen(analyse_id).json()["data"]["data"]
+    track1 = [p for p in daten["positionen"] if p["track_id"] == 1]
+    assert len(track1) == 11
+    assert {p["team"] for p in track1} == {"b"}
+    assert any(p["ueberbrueckt"] for p in track1)
+    # Track 4 traegt kein Team und bleibt unberuehrt: nur an ihm faellt auf,
+    # wenn die Ueberlagerung auf alle Tracks statt auf den korrigierten wirkt.
+    assert {p["team"] for p in daten["positionen"] if p["track_id"] == 4} == {None}
+
+
+def test_positionen_korrektur_aus_fremdem_lauf_wird_nicht_angewendet(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(isolated_data_dir, positionen_zeilen=[_pos(0, 1)])
+    client.post(
+        f"/api/vision/analyses/{analyse_id}/korrektur", json={"track_id": 1, "team": "b"}
+    )
+    # Neu-Lauf simulieren: neues lauf_utc im Manifest (AR-11).
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    manifest_pfad = verzeichnis / vision.MANIFEST_FILENAME
+    manifest = json.loads(manifest_pfad.read_text(encoding="utf-8"))
+    manifest["lauf_utc"] = "2099-01-01T00:00:00+00:00"
+    manifest_pfad.write_text(json.dumps(manifest), encoding="utf-8")
+
+    daten = _positionen(analyse_id).json()["data"]["data"]
+    assert {p["team"] for p in daten["positionen"]} == {"a"}
+
+
+def test_positionen_alle_streifen_global_tragen_den_stauchungs_hinweis(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Der Hinweis nennt Faktoren, Median, Stichprobe und Fundstelle, und er
+    weist aus, dass diese Zahlen am Referenzvideo gemessen sind (AR-11)."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    projektion = _positionen(analyse_id).json()["data"]["data"]["projektion"]
+    assert projektion["segmente_gesamt"] == 3
+    assert projektion["segmente_global"] == 3
+    hinweis = projektion["hinweis"]
+    stauchung = main._vision_config().kalibrierung.gemessene_stauchung
+    assert "1,531" in hinweis
+    assert "2,879" in hinweis
+    assert "13,47" in hinweis
+    assert "11.880" in hinweis
+    assert stauchung.quelle in hinweis
+    assert "nicht aus dem vorliegenden Lauf" in hinweis
+    assert "!" not in hinweis
+
+
+def test_positionen_ohne_globalen_streifen_schweigt_der_hinweis(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Die gemessenen Faktoren gelten fuer einen echten Streifen-Fit nicht."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, kalibrierung_quellen=("segment", "segment", "segment")
+    )
+    assert _positionen(analyse_id).json()["data"]["data"]["projektion"] is None
+
+
+def test_positionen_ein_globaler_streifen_reicht_fuer_den_hinweis(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Ein Rueckfall reicht: der gestauchte Streifen ist Teil derselben Ansicht."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir, kalibrierung_quellen=("segment", "global", "segment")
+    )
+    projektion = _positionen(analyse_id).json()["data"]["data"]["projektion"]
+    assert projektion["segmente_gesamt"] == 3
+    assert projektion["segmente_global"] == 1
+    assert "1 von 3 Streifen dieser Kalibrierung ist" in projektion["hinweis"]
+
+
+@pytest.mark.parametrize("modus", ["ohne", "kaputt"])
+def test_positionen_ohne_kalibrier_artefakt_ist_die_herkunft_unbelegbar(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, modus
+):
+    """Fehlt die Datei, ist die Herkunft nicht belegbar — eine andere Aussage
+    als "kein Rueckfall", und keine Absenz des Slots."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    _schreibe_echte_ergebnisse(isolated_data_dir, analyse_id, **{modus: ("kalibrierung",)})
+    slot = _positionen(analyse_id).json()["data"]
+    assert slot["absence"] is None
+    projektion = slot["data"]["projektion"]
+    assert projektion["segmente_gesamt"] is None
+    assert projektion["segmente_global"] is None
+    assert projektion["hinweis"] == main._PROJEKTION_UNBELEGBAR
+
+
+def test_positionen_kalibrierung_ohne_segmente_liste_ist_unbelegbar(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Valides JSON ohne ``segmente``: dasselbe wie eine fehlende Datei."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    (verzeichnis / vision.CALIBRATION_DIRNAME / vision.KALIBRIERUNG_FILENAME).write_text(
+        json.dumps({"global": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}), encoding="utf-8"
+    )
+    projektion = _positionen(analyse_id).json()["data"]["data"]["projektion"]
+    assert projektion["segmente_gesamt"] is None
+    assert projektion["hinweis"] == main._PROJEKTION_UNBELEGBAR
+
+
+@pytest.mark.parametrize(
+    "segmente",
+    [
+        pytest.param([{"x_von": 0.0, "x_bis": 100.0}], id="quelle-fehlt"),
+        pytest.param([{"x_von": 0.0, "x_bis": 100.0, "quelle": "Global"}], id="fremder-wert"),
+        pytest.param(["segment", "segment"], id="kein-mapping"),
+        pytest.param(
+            [{"x_von": 0.0, "x_bis": 100.0, "quelle": "segment"}, {"x_von": 100.0}],
+            id="ein-streifen-unlesbar",
+        ),
+        pytest.param(
+            # Auch neben einem globalen Streifen: ein unlesbarer Nachbar wuerde
+            # sonst still als "nicht zurueckgefallen" mitgezaehlt, und
+            # segmente_global naennte eine Zahl, die das Artefakt nicht traegt.
+            [{"x_von": 0.0, "x_bis": 100.0, "quelle": "global"}, {"x_von": 100.0}],
+            id="unlesbar-neben-global",
+        ),
+    ],
+)
+def test_positionen_segmente_ohne_lesbare_quelle_sind_unbelegbar(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, segmente
+):
+    """Schweigen darf der Hinweis nur, wenn JEDER Streifen belegt, dass er nicht
+    zurueckgefallen ist. Ein Eintrag ohne lesbares ``quelle`` belegt gar nichts,
+    und "kein Rueckfall" waere daraus geraten (Block-If der Story)."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    (verzeichnis / vision.CALIBRATION_DIRNAME / vision.KALIBRIERUNG_FILENAME).write_text(
+        json.dumps({"segmente": segmente}), encoding="utf-8"
+    )
+    projektion = _positionen(analyse_id).json()["data"]["data"]["projektion"]
+    assert projektion is not None
+    assert projektion["segmente_gesamt"] is None
+    assert projektion["segmente_global"] is None
+    assert projektion["hinweis"] == main._PROJEKTION_UNBELEGBAR
+
+
+def test_positionen_vor_tracking_fertig_ist_not_covered(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _bestandene_analyse(isolated_data_dir)  # zustand preflight_bestanden
+    antwort = _positionen(analyse_id)
+    assert antwort.status_code == 200
+    slot = antwort.json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "not_covered"
+    assert slot["absence"]["erklaerung"] == main._ERGEBNIS_NICHT_FERTIG_TEXT
+
+
+@pytest.mark.parametrize("modus", ["ohne", "kaputt"])
+def test_positionen_artefakt_fehlt_oder_kaputt_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, modus
+):
+    """Fehlendes oder schema-fremdes Artefakt: Absenz mit Grund, nie 500 (AR-7)."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    _schreibe_echte_ergebnisse(isolated_data_dir, analyse_id, **{modus: ("positionen",)})
+    antwort = _positionen(analyse_id)
+    assert antwort.status_code == 200
+    slot = antwort.json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "source_failed"
+    assert slot["absence"]["erklaerung"] == main._POSITIONEN_QUELLE_KAPUTT
+
+
+@pytest.mark.parametrize("fps", [None, 90000.0, 0.4])
+def test_positionen_ohne_brauchbare_fps_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, fps
+):
+    """Ohne Bildrate laesst sich keine Videozeit auf einen Frame abbilden; die
+    Zeitbasis eines kaputten Containers (90000) und eine Rate unter einem Bild
+    je Sekunde sind beide keine Bildrate."""
+    analyse_id = _echt_fertig(isolated_data_dir, fps=fps)
+    slot = _positionen(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["code"] == "source_failed"
+    assert slot["absence"]["erklaerung"] == main._POSITIONEN_FENSTER_FPS_FEHLT
+
+
+def test_positionen_ohne_videodatei_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """Zeile da, Datei weg: ohne Zeitanker gibt es keine Videozeit."""
+    analyse_id = _echt_fertig(isolated_data_dir)
+    eingang = vision.analyse_dir(isolated_data_dir, analyse_id) / vision.INPUT_DIRNAME
+    (eingang / "original.mp4").unlink()
+    slot = _positionen(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["erklaerung"] == main._POSITIONEN_FENSTER_ZEITANKER_FEHLT
+
+
+def test_positionen_ohne_lesbaren_zeitanker_ist_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """ffprobe fehlt, laeuft in einen Timeout oder liefert Unsinn: Absenz statt
+    eines geratenen Versatzes, der jeden Frame verschoebe."""
+    monkeypatch.setattr(main, "_ffprobe_video_geometrie", lambda pfad, config: None)
+    analyse_id = _echt_fertig(isolated_data_dir)
+    slot = _positionen(analyse_id).json()["data"]
+    assert slot["data"] is None
+    assert slot["absence"]["erklaerung"] == main._POSITIONEN_FENSTER_ZEITANKER_FEHLT
+
+
+def test_positionen_unbekannte_analyse_ist_404_problem_json(isolated_data_dir):
+    antwort = _positionen("20260719T221530Z_ffffff")
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert antwort.json()["detail"]
+
+
+@pytest.mark.parametrize("boese", ["..%2F..%2Fetc", "%2Fetc%2Fpasswd", "quatsch"])
+def test_positionen_analyse_id_mit_pfadanteil_ist_404(isolated_data_dir, boese):
+    """Ohne Zeile im Nutzer-Store endet der Aufruf vor jedem Dateisystem-Zugriff."""
+    antwort = _positionen(boese)
+    assert antwort.status_code == 404
+    assert _cv_verzeichnisse(isolated_data_dir) == []
+
+
+def test_positionen_negatives_von_frame_ist_422(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    analyse_id = _echt_fertig(isolated_data_dir)
+    antwort = _positionen(analyse_id, von_frame=-1)
+    assert antwort.status_code == 422
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+
+
+def test_positionen_fenster_rastet_wie_das_overlay_ein(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie
+):
+    """AC: gleicher von_frame, gleiches bis_frame, gleiche Quelle, gleiche
+    Ueberbrueckung. Beide Ansichten zeigen denselben Moment, also muessen sie
+    auf denselben Fenstergrenzen einrasten (AR-13)."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        positionen_zeilen=[_pos(745, 1), _pos(755, 1)],
+        tracks_zeilen=[_box(745, 1), _box(755, 1)],
+    )
+    fenster = _positionen(analyse_id, von_frame=750).json()["data"]["data"]
+    overlay = _overlay(analyse_id, von_frame=750).json()["data"]["data"]
+    assert fenster["von_frame"] == overlay["von_frame"]
+    assert fenster["bis_frame"] == overlay["bis_frame"]
+    assert fenster["quelle"] == overlay["quelle"]
+    assert _pframes(fenster) == _frames(overlay)
+    assert [p["ueberbrueckt"] for p in fenster["positionen"]] == [
+        b["ueberbrueckt"] for b in overlay["boxen"]
+    ]
+
+
+def test_ergebnis_positionen_unter_der_grenze_bleiben_voll(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Genau auf der Grenze wird noch ausgeliefert: verweigert wird erst
+    darueber. Pinnt > gegen >= in _lies_positionen."""
+    _auslieferungsgrenze(monkeypatch, 4)
+    analyse_id = _echt_fertig(isolated_data_dir)  # _POSITIONEN_ZEILEN sind 4 Zeilen
+    slot = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+        "positionen"
+    ]
+    assert slot["absence"] is None
+    # Vier gelesene Zeilen liegen genau auf der Grenze und kommen durch. Von
+    # ihnen faellt die Ball-Zeile erst danach ueber die Ball-Verweigerung weg
+    # (Story 8.7): gezaehlt wird das Artefakt und nicht das Ergebnis.
+    assert len(slot["data"]["positionen"]) == 3
+
+
+def test_ergebnis_positionen_ueber_der_grenze_verweigern_mit_grund(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Vollstaendige Verweigerung mit gemessener Zeilenzahl und Grenze im Text,
+    kein stilles Ausduennen. Die uebrigen Slots bleiben unberuehrt."""
+    _auslieferungsgrenze(monkeypatch, 4)
+    analyse_id = _echt_fertig(
+        isolated_data_dir, positionen_zeilen=[*_POSITIONEN_ZEILEN, _pos(2, 1)]
+    )
+    daten = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]
+    positionen = daten["positionen"]
+    assert positionen["data"] is None
+    assert positionen["absence"]["code"] == "below_threshold"
+    erklaerung = positionen["absence"]["erklaerung"]
+    # Gemessene Zahl und Grenze woertlich: eine Ziffernsuche haelt auch bei
+    # einer falschen Zeilenzahl, weil dieselben Ziffern anderswo im Satz stehen.
+    assert "5 Positions-Zeilen" in erklaerung
+    assert "höchstens 4" in erklaerung
+    assert "2D" in erklaerung
+    assert "!" not in erklaerung
+    # Die uebrigen Slots bleiben data: die Grenze betrifft genau einen Slot.
+    assert daten["kennzahlen"]["data"] is not None
+    assert daten["team"]["data"] is not None
+    assert daten["guete"]["data"] is not None
+
+
+def test_ergebnis_positionen_grenze_greift_vor_dem_materialisieren(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Die Verweigerung darf das Artefakt nicht erst lesen.
+
+    Eine Grenze, die am materialisierten Ergebnis greift, bezahlt genau die
+    Server-Zeit, die sie deckeln soll (gemessen 3,03 s je Million Zeilen gegen
+    0,003 s fuer die Zaehlung). Belegt ueber ein ``_lies_parquet``, das fuer die
+    Positionen wirft: wird es auf diesem Pfad noch aufgerufen, faellt der Test.
+    Die Geschwister-Slots lesen weiter, sonst pruefte der Test nur, dass der
+    Endpunkt ueberhaupt etwas liest."""
+    _auslieferungsgrenze(monkeypatch, 2)
+    analyse_id = _echt_fertig(isolated_data_dir)
+    original = main._lies_parquet
+
+    def _verboten(pfad, spalten, **kwargs):
+        if pfad.name == vision.POSITIONEN_FILENAME:
+            raise AssertionError("_lies_parquet darf hinter der Grenze nicht laufen")
+        return original(pfad, spalten, **kwargs)
+
+    monkeypatch.setattr(main, "_lies_parquet", _verboten)
+    positionen = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+        "positionen"
+    ]
+    assert positionen["absence"]["code"] == "below_threshold"
+
+
+def test_ergebnis_positionen_schema_fremdes_artefakt_bleibt_source_failed(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Die Zaehlung vor dem Lesen darf die Reihenfolge nicht drehen: eine Datei
+    ohne die erwarteten Spalten ist unlesbar, nicht ueber der Grenze."""
+    _auslieferungsgrenze(monkeypatch, 1)
+    analyse_id = _echt_fertig(isolated_data_dir)
+    verzeichnis = vision.analyse_dir(isolated_data_dir, analyse_id)
+    pfad = verzeichnis / vision.CALIBRATION_DIRNAME / vision.POSITIONEN_FILENAME
+    _parquet_schreiben(pfad, "fremd INTEGER", [(1,)])
+    positionen = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+        "positionen"
+    ]
+    assert positionen["absence"]["code"] == "source_failed"
+
+
+def test_ergebnis_positionen_grenze_nennt_tausenderpunkte(
+    isolated_data_dir, kein_ffprobe_bedarf, monkeypatch
+):
+    """Die Zahlen im Text kommen aus dem Config-Stand, nicht aus dem Code
+    (Muster _track_kennzahlen_absenz)."""
+    _auslieferungsgrenze(monkeypatch, 2)
+    analyse_id = _echt_fertig(isolated_data_dir)
+    erklaerung = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+        "positionen"
+    ]["absence"]["erklaerung"]
+    assert "4 Positions-Zeilen" in erklaerung
+    assert "höchstens 2" in erklaerung
+
+
+def test_ergebnis_positionen_grenze_gilt_nicht_fuer_das_fenster(
+    isolated_data_dir, kein_ffprobe_bedarf, feste_video_geometrie, monkeypatch
+):
+    """Der gefensterte Endpunkt liefert weiter: die 2D-Ansicht bleibt bedienbar,
+    waehrend der ungefensterte Slot verweigert."""
+    _auslieferungsgrenze(monkeypatch, 1)
+    analyse_id = _echt_fertig(isolated_data_dir)
+    assert (
+        client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"][
+            "positionen"
+        ]["absence"]["code"]
+        == "below_threshold"
+    )
+    slot = _positionen(analyse_id).json()["data"]
+    assert slot["absence"] is None
+    assert slot["data"]["positionen"]
+
+
+def test_ueberbruecke_luecken_ohne_leere_felder_erfindet_keine_spalte():
+    """``leere_felder=()``: eine Zeile ohne Konfidenz-Spalte bekommt auch keine.
+    Sonst schriebe die gemeinsame Funktion ein Feld in ein fremdes Schema."""
+    zeilen = [
+        {"frame": f, "track_id": 1, "x_m": 20.0, "team": "a"} for f in (10, 12)
+    ]
+    ergebnis = main._ueberbruecke_luecken(zeilen, 25, leere_felder=())
+    assert [z["frame"] for z in ergebnis] == [10, 11, 12]
+    gehalten = [z for z in ergebnis if z["ueberbrueckt"]]
+    assert [z["frame"] for z in gehalten] == [11]
+    assert "konfidenz" not in gehalten[0]
+    assert gehalten[0]["x_m"] == 20.0
+
+
+def test_ueberbruecke_luecken_default_leert_die_konfidenz():
+    """Der Default haelt Story 8.12 unveraendert: die gehaltene Box traegt keine
+    Konfidenz, weil in diesem Frame nichts gemessen wurde (AR-11)."""
+    zeilen = [{"frame": f, "track_id": 1, "konfidenz": 0.9} for f in (10, 12)]
+    gehalten = [z for z in main._ueberbruecke_luecken(zeilen, 25) if z["ueberbrueckt"]]
+    assert [z["konfidenz"] for z in gehalten] == [None]

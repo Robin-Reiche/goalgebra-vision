@@ -22,6 +22,7 @@ import {
   useTeamKorrektur,
   useVisionErgebnis,
   useVisionOverlay,
+  useVisionPositionen,
   type Absence,
   type VisionGueteData,
   type VisionOverlayBox,
@@ -606,26 +607,172 @@ function HeatmapPanel({ positionen }: { positionen: VisionPosition[] }) {
   );
 }
 
+/** Team-Ids lauf-weit aus den Fragment-Kennzahlen (Story 8.13). Aus dem Fenster
+ * gezogen kippte die Kanal-Zuordnung in einem Fenster, in dem nur ein Team
+ * vorkommt: dort würde Team B zu Team A. */
+function spielerTeamIdsAusTracks(tracks: VisionTrackKennzahl[]): string[] {
+  const ids = new Set<string>();
+  for (const t of tracks) {
+    if (t.klasse === "spieler" && t.team !== null) {
+      ids.add(t.team);
+    }
+  }
+  return [...ids].sort();
+}
+
+/** Die 2D-Ansicht in Videozeit (Story 8.13): sie folgt dem Frame-Zeiger
+ * desselben Players wie das Overlay und zieht ihre Positionen fensterweise,
+ * nicht mehr aus dem ungefensterten Slot des Ergebnis-Endpunkts.
+ *
+ * Eigener `useVideoFrame`-Aufruf auf dem gehobenen Element statt eines Frames
+ * aus dem Elternzustand: der Frame ändert sich bis zu 25 mal je Sekunde, und im
+ * Elternknoten liefe der ganze Panel-Stapel samt Heatmap-Canvas je Bild neu. */
 function ReplayPanel({
-  positionen,
-  ballAbsenz,
+  analyseId,
+  player,
+  teamIds,
 }: {
-  positionen: VisionPosition[];
-  ballAbsenz: Absence | null;
+  analyseId: string;
+  player: HTMLVideoElement | null;
+  teamIds: string[];
 }) {
-  const teamIds = useMemo(() => spielerTeamIds(positionen), [positionen]);
-  const frames = useMemo(
-    () => gruppiereFrames(positionen, teamIds[0] ?? null, teamIds[1] ?? null),
-    [positionen, teamIds]
+  // Zeitanker, Fenstergröße, Ball-Absenz und Projektions-Hinweis sind Konstanten
+  // der Analyse. Einmal gemerkt, überleben sie den Fensterwechsel: sonst fiele
+  // der Stauchungs-Hinweis bei jedem kalten Abruf weg und die Bildunterschrift
+  // kündigte für die Dauer des Ladens einen Ball an, den es nicht gibt. Die
+  // Fenstergröße kommt aus der Antwort selbst und wird nicht aus fenster_s und
+  // fps nachgerechnet: das wäre eine zweite Quelle derselben Zahl (AR-13), und
+  // Python rundet Halbwerte zur geraden Zahl, `Math.round` immer auf.
+  const [basis, setBasis] = useState<{
+    quelle: VisionOverlayQuelle;
+    fensterFrames: number;
+    ballAbsenz: Absence | null;
+    projektionHinweis: string | null;
+  } | null>(null);
+
+  const frame = useVideoFrame(
+    player,
+    basis?.quelle.fps ?? null,
+    basis?.quelle.start_time_s ?? null
   );
+  // Derselbe Raster wie beim Overlay und beim Server. Abgeleitet statt in einem
+  // Effekt gesetzt: ein Effekt liefe erst nach dem Bild, und genau dieses Bild
+  // zeigte dann ein leeres Feld.
+  const fensterStart = basis
+    ? Math.floor(Math.max(0, frame) / basis.fensterFrames) * basis.fensterFrames
+    : 0;
+
+  const fenster = useVisionPositionen(analyseId, fensterStart, true);
+  const fensterDaten = fenster.data?.data.data ?? null;
+  const fensterAbsenz = fenster.data?.data.absence ?? null;
+
+  useEffect(() => {
+    if (fensterDaten === null) {
+      return;
+    }
+    if (basis === null) {
+      setBasis({
+        quelle: fensterDaten.quelle,
+        fensterFrames: Math.max(
+          1,
+          fensterDaten.bis_frame - fensterDaten.von_frame + 1
+        ),
+        ballAbsenz: fensterDaten.ball_absenz ?? null,
+        projektionHinweis: fensterDaten.projektion?.hinweis ?? null,
+      });
+    } else if (basis.ballAbsenz === null && fensterDaten.ball_absenz) {
+      // Die Ball-Verweigerung gilt lauf-weit, gemeldet wird sie aber nur von
+      // einem Fenster, aus dem tatsächlich Ball-Zeilen entfernt wurden. Trug
+      // das erste Fenster keine, erschiene die Erklärung sonst nie und die
+      // Bildunterschrift kündigte für den ganzen Besuch einen Ball an.
+      setBasis({ ...basis, ballAbsenz: fensterDaten.ball_absenz });
+    }
+  }, [basis, fensterDaten]);
+
+  // Vorlauf auf das Folgefenster, erst wenn die Basis steht: beim Übertritt liegt
+  // es damit im Query-Cache statt in einem kalten Abruf. Das Ergebnis wird hier
+  // nicht gelesen, der Cache ist der ganze Zweck.
+  useVisionPositionen(
+    analyseId,
+    fensterStart + (basis?.fensterFrames ?? 0),
+    basis !== null
+  );
+
+  // Die Team-Ids sind lauf-weit und damit über Fenstergrenzen stabil. Als
+  // Einzelwerte in die Abhängigkeiten statt als Array: sonst würde jede neue
+  // Array-Identität des Elternknotens die Gruppierung neu rechnen.
+  const teamA = teamIds[0] ?? null;
+  const teamB = teamIds[1] ?? null;
+  const frames = useMemo(
+    () => gruppiereFrames(fensterDaten?.positionen ?? [], teamA, teamB),
+    [fensterDaten, teamA, teamB]
+  );
+
+  // Der laufende Abruf ist ein eigener Zustand: eine Null darf nicht als
+  // gemessenes Ergebnis durchgehen (AR-11). Ein gescheiterter Abruf ist kein
+  // laufender, sonst stünde „werden geladen …" dauerhaft über dem Fehlergrund.
+  const laedt = fensterDaten === null && !fensterAbsenz && !fenster.isError;
+  // Der Erklärtext einer Absenz kommt aus dem Backend und wird nie umformuliert
+  // (AD-7, UX-DR15). Nur der reine Ladefehler ist eine Aussage der App.
+  const grund = fensterAbsenz
+    ? fensterAbsenz.erklaerung
+    : fenster.isError
+      ? `Die Positionen konnten nicht geladen werden: ${
+          fenster.error instanceof TypeError
+            ? "API nicht erreichbar"
+            : fenster.error.message || "Unbekannter Fehler"
+        }`
+      : null;
+
+  if (grund && basis === null) {
+    // Ohne je gelesenen Zeitanker gibt es keine Ansicht, die dem Video folgen
+    // könnte. Dann steht der Grund allein, nicht ein leeres Feld daneben.
+    return (
+      <EmptyState
+        title={
+          fensterAbsenz
+            ? (ABSENZ_TITEL[fensterAbsenz.code] ?? "Keine Daten")
+            : "Positionen nicht ladbar"
+        }
+        description={grund}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-s3">
-      <FeldReplay frames={frames} teams={{ a: teamName(0), b: teamName(1) }} />
-      {/* Die Ball-Zeilen fehlen im Slot, das Replay kann keinen Ball zeigen
-          (Story 8.7). Der Erklärtext dazu kommt aus dem Backend. */}
-      {ballAbsenz ? (
-        <p className="text-meta text-text-secondary">{ballAbsenz.erklaerung}</p>
+      {/* Der Stauchungs-Hinweis steht sichtbar über der Fläche und kommt
+          unverändert aus dem Backend (AD-7, UX-DR15): die Zahlen darin sind am
+          Referenzvideo gemessen, nicht an diesem Lauf. */}
+      {basis?.projektionHinweis ? (
+        <p className="text-meta text-text-secondary">{basis.projektionHinweis}</p>
       ) : null}
+      <FeldReplay
+        frame={frame}
+        frames={frames}
+        // Ohne bekannte Team-Ids (der Kennzahlen-Slot trägt seine Absenz)
+        // steht jede Markierung im neutralen Kanal. Eine Legende, die dann
+        // weiter zwei Teams benennt, wäre ein Schlüssel ohne Schloss.
+        teams={teamIds.length > 0 ? { a: teamName(0), b: teamName(1) } : null}
+        // Ob der Lauf überhaupt einen Ball zeigt, ist eine lauf-weite Aussage.
+        // Aus dem Fenster gezogen kippte sie von Fenster zu Fenster.
+        hatBall={basis !== null && basis.ballAbsenz === null}
+        laedt={laedt}
+        // Absenz oder Ladefehler dieses Fensters: die Ansicht zeigt dann kein
+        // Ergebnis, also darf die Statuszeile auch keins zählen (AR-11).
+        ohneFenster={grund !== null}
+        // Ohne Player gibt es keinen Frame-Zeiger mehr. `useVideoFrame` behält
+        // seinen letzten Wert, und die Ansicht zeigte dessen Markierungen als
+        // aktuellen Moment weiter, während das Video-Panel darüber bereits
+        // meldet, dass es nichts abspielt.
+        ohnePlayer={player === null}
+      />
+      {/* Die Ball-Zeilen fehlen im Fenster, das Replay kann keinen Ball zeigen
+          (Story 8.7). Der Erklärtext dazu kommt aus dem Backend. */}
+      {basis?.ballAbsenz ? (
+        <p className="text-meta text-text-secondary">{basis.ballAbsenz.erklaerung}</p>
+      ) : null}
+      {grund ? <p className="text-meta text-text-secondary">{grund}</p> : null}
     </div>
   );
 }
@@ -661,13 +808,21 @@ function Panel({
  * (Story 8.12). Fällt das Overlay aus, bleibt der Player unverändert bedienbar
  * und der deutsche Grund steht darunter: das Video ist die Zusage aus Story
  * 8.11, ein fehlendes Overlay darf sie nicht zurücknehmen.
+ *
+ * Das `<video>`-Element selbst liegt seit Story 8.13 im Elternknoten, damit ein
+ * Geschwister-Panel demselben Element folgen kann. Nur das Element wandert
+ * hoch, es ändert sich genau einmal; der Frame-Zeiger bleibt hier.
  */
 function VideoPanel({
   analyseId,
   overlayAktiv,
+  player,
+  setPlayer,
 }: {
   analyseId: string;
   overlayAktiv: boolean;
+  player: HTMLVideoElement | null;
+  setPlayer: (element: HTMLVideoElement | null) => void;
 }) {
   // Der Player meldet einen Ladefehler nur über `error`: der Fallback-Text im
   // Element greift ausschließlich bei Browsern ohne <video>-Unterstützung. Ohne
@@ -675,9 +830,6 @@ function VideoPanel({
   // ein leerer Rahmen ohne Grund, also genau die stumme Leerfläche, die UX-DR14
   // ausschließt.
   const [fehler, setFehler] = useState(false);
-  // Das Element als State und nicht als Ref: erst dadurch rendert der Panel neu,
-  // sobald das <video> im DOM steht, und der Frame-Zeiger läuft an.
-  const [player, setPlayer] = useState<HTMLVideoElement | null>(null);
   // Quellgeometrie, Bildrate, Fenstergröße, Halte-Fenster, erwartete Personenzahl
   // und die Ball-Absenz sind Konstanten der Analyse. Einmal gemerkt, überleben sie
   // den Fensterwechsel: sonst fielen Overlay, Statusleiste und Legende bei jedem
@@ -941,6 +1093,13 @@ function ErgebnisSkeleton() {
 export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
   const query = useVisionErgebnis(analyseId);
 
+  // Das <video>-Element als State und nicht als Ref: erst dadurch rendern die
+  // Panels neu, sobald es im DOM steht, und ihre Frame-Zeiger laufen an. Es
+  // liegt hier, damit Video-Panel und 2D-Ansicht demselben Element folgen. Nur
+  // das Element wandert hoch, es ändert sich genau einmal — der Frame bleibt in
+  // den Panels, sonst liefe der ganze Stapel bis zu 25 mal je Sekunde neu.
+  const [player, setPlayer] = useState<HTMLVideoElement | null>(null);
+
   // aria-live-Ansage je Korrektur (UX-DR16, Muster pruef-queue): die laufende
   // Nummer macht identische Texte erneut ansagbar.
   const [ansage, setAnsage] = useState<string | null>(null);
@@ -1046,7 +1205,12 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
         <div className="mt-s5 flex flex-col gap-s5">
           {/* Vor tracking_fertig gibt es kein Track-Artefakt: Player wie in
               Story 8.11, kein Overlay und kein Abruf. */}
-          <VideoPanel analyseId={analyseId} overlayAktiv={false} />
+          <VideoPanel
+            analyseId={analyseId}
+            overlayAktiv={false}
+            player={player}
+            setPlayer={setPlayer}
+          />
           <EmptyState
             title={NICHT_FERTIG_TITEL[daten.zustand] ?? "Ergebnisse noch nicht verfügbar"}
             description={grund}
@@ -1065,7 +1229,12 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
     <div>
       {kopf}
       <div className="mt-s5 flex flex-col gap-s5">
-        <VideoPanel analyseId={analyseId} overlayAktiv />
+        <VideoPanel
+          analyseId={analyseId}
+          overlayAktiv
+          player={player}
+          setPlayer={setPlayer}
+        />
 
         <GuetePanel
           guete={guete}
@@ -1118,30 +1287,16 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
         </Panel>
 
         <Panel titel="2D-Feld-Replay">
-          {daten.positionen.data ? (
-            daten.positionen.data.positionen.length > 0 ? (
-              <ReplayPanel
-                positionen={daten.positionen.data.positionen}
-                ballAbsenz={daten.positionen.data.ball_absenz ?? null}
-              />
-            ) : daten.positionen.data.ball_absenz ? (
-              // Der Slot kann leer sein, weil die Ball-Zeilen entfernt wurden
-              // (Story 8.7). Dann ist die Verweigerung die Ursache, nicht
-              // fehlende Positionen, und der EmptyState darf nichts anderes
-              // behaupten.
-              <EmptyState
-                title="Keine Positionen im Replay"
-                description={daten.positionen.data.ball_absenz.erklaerung}
-              />
-            ) : (
-              <EmptyState
-                title="Keine Positionsdaten"
-                description="Ohne aufgezeichnete Feldpositionen gibt es kein Replay."
-              />
-            )
-          ) : daten.positionen.absence ? (
-            <Gapbox absence={daten.positionen.absence} />
-          ) : null}
+          {/* Hängt seit Story 8.13 nicht mehr am ungefensterten Positionen-Slot,
+              sondern am eigenen Fenster-Endpunkt: die Ansicht zeigt den Moment
+              des Videos, nicht den ganzen Lauf. Die Team-Ids kommen lauf-weit
+              aus den Fragment-Kennzahlen, damit die Kanal-Zuordnung über
+              Fenstergrenzen stabil bleibt. */}
+          <ReplayPanel
+            analyseId={analyseId}
+            player={player}
+            teamIds={spielerTeamIdsAusTracks(daten.kennzahlen.data?.tracks ?? [])}
+          />
         </Panel>
       </div>
 

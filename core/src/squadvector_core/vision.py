@@ -764,6 +764,23 @@ def befund_path(data_dir: Path, analyse_id: str) -> Path:
     return analyse_dir(data_dir, analyse_id) / PREFLIGHT_DIRNAME / BEFUND_FILENAME
 
 
+def input_video_path(data_dir: Path, analyse_id: str) -> Path | None:
+    """Die hochgeladene Videodatei, ``None`` wenn unter ``input/`` keine liegt.
+
+    Erste regulaere Datei in sortierter Reihenfolge, dieselbe Regel wie im
+    Preflight. Die Endung wird gesucht und nicht abgeleitet: sie entstand beim
+    Upload aus der Allowlist und lebt seitdem nur im Dateinamen. Der Nutzer-Store
+    traegt ``dateiname`` (angreiferkontrolliert, Story 8.1 E-6) und
+    ``container_format`` (der ffprobe-format_name), keins von beiden ist die
+    Endung auf der Platte. Der ID-Guard von ``analyse_dir`` wirft vorher.
+    """
+    eingang = analyse_dir(data_dir, analyse_id) / INPUT_DIRNAME
+    if not eingang.is_dir():
+        return None
+    dateien = sorted(p for p in eingang.iterdir() if p.is_file())
+    return dateien[0] if dateien else None
+
+
 def models_dir(data_dir: Path) -> Path:
     return data_dir / MODELS_DIRNAME
 

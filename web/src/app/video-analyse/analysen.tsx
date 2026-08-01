@@ -244,14 +244,16 @@ function AnalyseZeile({
           ) : null}
         </div>
         <div className="flex items-center gap-s2">
-          {/* Einstieg in die Ergebnisansicht (Story 8.4): nur bei fertigem
-              Voll-Lauf, tastaturfokussierbar als Link statt Button. */}
-          {analyse.zustand === "tracking_fertig" ? (
+          {/* Einstieg in die Detailseite (Story 8.4), tastaturfokussierbar als
+              Link statt Button. Ein Ziel, zwei Beschriftungen: während des
+              Laufs gibt es dort noch keine Ergebnisse, aber das Video-Panel
+              (Story 8.11). In den übrigen Zuständen bleibt der Link weg. */}
+          {analyse.zustand === "tracking_fertig" || trackingLaeuft ? (
             <Link
               href={`/video-analyse/${analyse.analyse_id}`}
               className={buttonVariants({ size: "sm", variant: "outline" })}
             >
-              Ergebnisse öffnen
+              {trackingLaeuft ? "Video ansehen" : "Ergebnisse öffnen"}
             </Link>
           ) : null}
           {analyse.zustand === "preflight_warnung" ? (

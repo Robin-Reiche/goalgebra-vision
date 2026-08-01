@@ -336,6 +336,31 @@ def test_analyse_dir_builds_layout_path(tmp_path):
     assert vision.SUBDIRS[0] == vision.INPUT_DIRNAME
 
 
+def test_input_video_path_findet_die_hochgeladene_datei(tmp_path):
+    analyse_id = vision.new_analyse_id()
+    eingang = vision.analyse_dir(tmp_path, analyse_id) / vision.INPUT_DIRNAME
+    eingang.mkdir(parents=True)
+    ziel = eingang / f"{vision.INPUT_STEM}.mp4"
+    ziel.write_bytes(b"\x00\x01")
+    assert vision.input_video_path(tmp_path, analyse_id) == ziel
+
+
+def test_input_video_path_ist_none_bei_leerem_eingang(tmp_path):
+    """Zeile ohne Datei ist ein realer Zustand (abgebrochenes Aufraeumen)."""
+    analyse_id = vision.new_analyse_id()
+    (vision.analyse_dir(tmp_path, analyse_id) / vision.INPUT_DIRNAME).mkdir(parents=True)
+    assert vision.input_video_path(tmp_path, analyse_id) is None
+
+
+def test_input_video_path_ist_none_ohne_verzeichnis(tmp_path):
+    assert vision.input_video_path(tmp_path, vision.new_analyse_id()) is None
+
+
+def test_input_video_path_weist_unbrauchbare_id_ab(tmp_path):
+    with pytest.raises(vision.VisionConfigError):
+        vision.input_video_path(tmp_path, "../../etc")
+
+
 def test_load_vision_config_reads_kachelung_und_fusspunkt_radius(tmp_path, monkeypatch):
     """Mess-Neuverankerung 2026-07-21 (T-9.5): neue Pflicht-Parameter."""
     _write_domain(tmp_path, monkeypatch, _GUT)

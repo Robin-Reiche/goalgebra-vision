@@ -40,7 +40,7 @@ from fastapi import (
 )
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ValidationError, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -5090,6 +5090,78 @@ def get_vision_analyse_ergebnis(analyse_id: str) -> VisionErgebnisResponse:
     return VisionErgebnisResponse(
         data=_ergebnis_data(data_dir, analyse, config, korrekturen),
         meta=_vision_response_meta(state, config),
+    )
+
+
+# --- Video ausliefern (Story 8.11) ------------------------------------------
+#
+# Explizite Abbildung statt mimetypes.guess_type: die Allowlist steht in
+# configs/domain.yaml (vision.upload.formate), eine eigene Tabelle ist testbar
+# und haengt nicht an der mime.types des Betriebssystems.
+_VIDEO_MIME_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime"}
+_VIDEO_FEHLT_DETAIL = "Die Videodatei dieser Analyse liegt nicht mehr vor."
+
+_VIDEO_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_PROBLEM_RESPONSES,
+    200: {
+        "description": "Die hochgeladene Videodatei",
+        "content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}},
+    },
+    404: {
+        "description": "Analyse unbekannt oder Videodatei nicht mehr vorhanden",
+        "content": {PROBLEM_JSON: {"schema": Problem.model_json_schema()}},
+    },
+}
+
+
+@app.get(
+    "/api/vision/analyses/{analyse_id}/video",
+    response_class=FileResponse,
+    summary="Das hochgeladene Video einer Analyse ausliefern (Range-fähig)",
+    responses=_VIDEO_RESPONSES,
+)
+def get_vision_analyse_video(analyse_id: str) -> FileResponse:
+    """Die rohe Datei, ohne Overlay und ohne Transkodierung (AD-6).
+
+    Range, ``accept-ranges``, 206 und 416 kommen vollstaendig aus Starlettes
+    ``FileResponse``. Diese Route ergaenzt genau zwei Dinge: den Pfad-Guard
+    (das ID-Muster in ``core_vision.analyse_dir``) und die Existenzpruefung,
+    die eine geloeschte Datei zu 404 macht statt zu 500 (AR-7). Kein
+    ``filename=``, denn nur das erzeugt ein ``content-disposition`` und damit
+    einen Download statt einer Wiedergabe.
+    """
+    data_dir = _jobs_data_dir()
+    store = _vision_store()
+    try:
+        _analyse_oder_404(store, analyse_id)
+    finally:
+        store.close()
+    try:
+        pfad = core_vision.input_video_path(data_dir, analyse_id)
+    except core_vision.VisionConfigError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except OSError as exc:
+        # Nicht lesbares input/ (iterdir wirft PermissionError). AR-7 verlangt
+        # hier 404 und keinen 500er.
+        raise HTTPException(status_code=404, detail=_VIDEO_FEHLT_DETAIL) from exc
+    # Zeile ohne Datei ist ein realer Zustand: delete_vision_analyse raeumt die
+    # Zeile zuerst und das Verzeichnis danach, ein Abbruch dazwischen laesst
+    # genau das zurueck.
+    #
+    # Geprueft wird mit einem echten Oeffnen und nicht mit is_file(): os.stat
+    # gelingt auch ohne Leserecht, FileResponse haette dann die 200-Header samt
+    # content-length schon gesendet und braeche erst beim Lesen ab. Ein leerer
+    # Body unter 200 waere genau der stille Fehler, den AR-7 ausschliesst.
+    if pfad is None:
+        raise HTTPException(status_code=404, detail=_VIDEO_FEHLT_DETAIL)
+    try:
+        with pfad.open("rb"):
+            pass
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail=_VIDEO_FEHLT_DETAIL) from exc
+    return FileResponse(
+        pfad,
+        media_type=_VIDEO_MIME_TYPES.get(pfad.suffix.lower(), "application/octet-stream"),
     )
 
 

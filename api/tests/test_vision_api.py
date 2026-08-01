@@ -25,7 +25,12 @@ from squadvector_api import main
 from squadvector_api.main import app
 from squadvector_core import jobs as core_jobs
 from squadvector_core import vision
-from squadvector_core.userstore import UserStoreError, connect_for_api, list_cv_analysen
+from squadvector_core.userstore import (
+    UserStoreError,
+    connect_for_api,
+    insert_cv_analyse,
+    list_cv_analysen,
+)
 
 client = TestClient(app)
 
@@ -2233,3 +2238,166 @@ def test_positionen_ohne_ball_zeile_tragen_keine_ball_absenz(
     ]["positionen"]["data"]
     assert positionen["ball_absenz"] is None
     assert len(positionen["positionen"]) == 1
+
+
+# --- Story 8.11: Video ausliefern -------------------------------------------
+#
+# Der Range-Vertrag kommt aus Starlettes FileResponse und wird hier nur
+# nachgewiesen, nicht nachgebaut. Eigener Anteil der Story sind die 404er und
+# die MIME-Abbildung. Kein raise_for_status() auf 416: httpx wirft dort.
+
+
+def _video(analyse_id: str, headers: dict[str, str] | None = None):
+    return client.get(f"/api/vision/analyses/{analyse_id}/video", headers=headers)
+
+
+def test_video_vollabruf_ist_200_ohne_content_disposition(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    antwort = _video(analyse_id)
+    assert antwort.status_code == 200
+    assert antwort.headers["accept-ranges"] == "bytes"
+    assert antwort.headers["content-type"] == "video/mp4"
+    assert antwort.headers["content-length"] == str(len(VIDEO))
+    assert antwort.content == VIDEO
+    # Kein filename= an der FileResponse, also kein Download-Header (AC).
+    assert "content-disposition" not in antwort.headers
+
+
+def test_video_bereichsabruf_ist_206_mit_content_range(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    antwort = _video(analyse_id, {"Range": "bytes=0-3"})
+    assert antwort.status_code == 206
+    assert antwort.headers["content-range"] == f"bytes 0-3/{len(VIDEO)}"
+    assert antwort.headers["content-length"] == "4"
+    assert antwort.content == VIDEO[:4]
+
+
+def test_video_offener_bereich_laeuft_bis_zum_dateiende(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    antwort = _video(analyse_id, {"Range": "bytes=512-"})
+    assert antwort.status_code == 206
+    assert antwort.headers["content-range"] == f"bytes 512-{len(VIDEO) - 1}/{len(VIDEO)}"
+    assert antwort.content == VIDEO[512:]
+
+
+def test_video_bereich_jenseits_der_datei_ist_416(isolated_data_dir, kein_ffprobe_bedarf):
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    antwort = _video(analyse_id, {"Range": "bytes=4096-5000"})
+    assert antwort.status_code == 416
+    assert antwort.headers["content-range"] == f"bytes */{len(VIDEO)}"
+
+
+def test_video_unbekannte_analyse_ist_404_problem_json(isolated_data_dir):
+    antwort = _video("20260719T221530Z_ffffff")
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert antwort.json()["detail"]
+
+
+@pytest.mark.parametrize("boese", ["..%2F..%2Fetc", "%2Fetc%2Fpasswd", "quatsch"])
+def test_video_analyse_id_mit_pfadanteil_ist_404(isolated_data_dir, boese):
+    """Ohne Zeile im Nutzer-Store endet der Aufruf vor jedem Dateisystem-Zugriff."""
+    antwort = _video(boese)
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert _cv_verzeichnisse(isolated_data_dir) == []
+
+
+def test_video_id_guard_greift_auch_mit_zeile(isolated_data_dir):
+    """Der Nutzer-Store prueft das ID-Muster nicht. Traegt eine Zeile eine
+    unbrauchbare ID, haelt der Pfad-Guard von analyse_dir dahinter: 404, kein
+    500 und kein Pfad ausserhalb von data/cv/."""
+    con = connect_for_api(isolated_data_dir)
+    try:
+        insert_cv_analyse(
+            con,
+            analyse_id="20260719T221530Z_..",
+            dateiname="spiel.mp4",
+            groesse_bytes=len(VIDEO),
+            dauer_s=120.0,
+            container_format="mov,mp4,m4a,3gp,3g2,mj2",
+        )
+    finally:
+        con.close()
+    antwort = _video("20260719T221530Z_..")
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert "Analyse-ID" in antwort.json()["detail"]
+
+
+def test_video_ohne_datei_ist_404_mit_eigenem_grund(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Zeile ohne Datei ist ein realer Zustand (abgebrochenes Aufraeumen,
+    Eingriff in DATA_DIR): 404 mit eigenem Grund, nie 500 (AR-7)."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    eingang = vision.analyse_dir(isolated_data_dir, analyse_id) / vision.INPUT_DIRNAME
+    (eingang / "original.mp4").unlink()
+    antwort = _video(analyse_id)
+    assert antwort.status_code == 404
+    assert antwort.headers["content-type"].startswith("application/problem+json")
+    assert antwort.json()["detail"] == main._VIDEO_FEHLT_DETAIL
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root umgeht Dateirechte")
+def test_video_ohne_leserecht_ist_404_und_kein_halber_200er(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """os.stat gelingt ohne Leserecht, das Oeffnen nicht. Ohne eigene Pruefung
+    haette FileResponse die 200-Header samt content-length schon gesendet und
+    danach einen leeren Body geliefert: ein stiller Fehler statt 404 (AR-7)."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    ziel = (
+        vision.analyse_dir(isolated_data_dir, analyse_id) / vision.INPUT_DIRNAME
+    ) / "original.mp4"
+    os.chmod(ziel, 0o000)
+    try:
+        antwort = _video(analyse_id)
+    finally:
+        os.chmod(ziel, 0o644)
+    assert antwort.status_code == 404
+    assert antwort.json()["detail"] == main._VIDEO_FEHLT_DETAIL
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root umgeht Dateirechte")
+def test_video_bei_nicht_lesbarem_eingang_ist_404_und_kein_500er(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Ein nicht lesbares input/ laesst iterdir werfen. AR-7 verlangt 404."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    eingang = vision.analyse_dir(isolated_data_dir, analyse_id) / vision.INPUT_DIRNAME
+    os.chmod(eingang, 0o111)
+    try:
+        antwort = _video(analyse_id)
+    finally:
+        os.chmod(eingang, 0o755)
+    assert antwort.status_code == 404
+    assert antwort.json()["detail"] == main._VIDEO_FEHLT_DETAIL
+
+
+def test_video_mov_traegt_video_quicktime(isolated_data_dir, kein_ffprobe_bedarf):
+    """Der zweite Zweig der MIME-Abbildung. Ob der Browser den Container
+    abspielt, ist seine Sache und kein Serverfehler."""
+    analyse_id = _upload("spiel.mov", content_type="video/quicktime").json()["data"][
+        "analyse_id"
+    ]
+    antwort = _video(analyse_id)
+    assert antwort.status_code == 200
+    assert antwort.headers["content-type"] == "video/quicktime"
+
+
+def test_video_fremde_endung_traegt_octet_stream(isolated_data_dir, kein_ffprobe_bedarf):
+    """Die Allowlist kann sich in configs/domain.yaml aendern; der Serving-Pfad
+    raet dann nicht, sondern liefert den neutralen Typ."""
+    analyse_id = _upload().json()["data"]["analyse_id"]
+    eingang = vision.analyse_dir(isolated_data_dir, analyse_id) / vision.INPUT_DIRNAME
+    (eingang / "original.mp4").rename(eingang / "original.mkv")
+    antwort = _video(analyse_id)
+    assert antwort.status_code == 200
+    assert antwort.headers["content-type"] == "application/octet-stream"

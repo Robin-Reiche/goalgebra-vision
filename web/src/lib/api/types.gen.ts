@@ -363,6 +363,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vision/analyses/{analyse_id}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Das hochgeladene Video einer Analyse ausliefern (Range-fähig)
+         * @description Die rohe Datei, ohne Overlay und ohne Transkodierung (AD-6).
+         *
+         *     Range, ``accept-ranges``, 206 und 416 kommen vollstaendig aus Starlettes
+         *     ``FileResponse``. Diese Route ergaenzt genau zwei Dinge: den Pfad-Guard
+         *     (das ID-Muster in ``core_vision.analyse_dir``) und die Existenzpruefung,
+         *     die eine geloeschte Datei zu 404 macht statt zu 500 (AR-7). Kein
+         *     ``filename=``, denn nur das erzeugt ein ``content-disposition`` und damit
+         *     einen Download statt einer Wiedergabe.
+         */
+        get: operations["get_vision_analyse_video_api_vision_analyses__analyse_id__video_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2858,6 +2885,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisionAnalyseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Interner Serverfehler */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    get_vision_analyse_video_api_vision_analyses__analyse_id__video_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analyse_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Die hochgeladene Videodatei */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
+                };
+            };
+            /** @description Analyse unbekannt oder Videodatei nicht mehr vorhanden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance?: string | null;
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /**
+                         * Type
+                         * @default about:blank
+                         */
+                        type: string;
+                    };
                 };
             };
             /** @description Validation Error */

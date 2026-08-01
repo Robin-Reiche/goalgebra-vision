@@ -5792,6 +5792,141 @@
         },
         "summary": "Laufenden Voll-Lauf abbrechen (löscht nichts)"
       }
+    },
+    "/api/vision/analyses/{analyse_id}/video": {
+      "get": {
+        "description": "Die rohe Datei, ohne Overlay und ohne Transkodierung (AD-6).\n\nRange, ``accept-ranges``, 206 und 416 kommen vollstaendig aus Starlettes\n``FileResponse``. Diese Route ergaenzt genau zwei Dinge: den Pfad-Guard\n(das ID-Muster in ``core_vision.analyse_dir``) und die Existenzpruefung,\ndie eine geloeschte Datei zu 404 macht statt zu 500 (AR-7). Kein\n``filename=``, denn nur das erzeugt ein ``content-disposition`` und damit\neinen Download statt einer Wiedergabe.",
+        "operationId": "get_vision_analyse_video_api_vision_analyses__analyse_id__video_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analyse_id",
+            "required": true,
+            "schema": {
+              "title": "Analyse Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Die hochgeladene Videodatei"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Analyse unbekannt oder Videodatei nicht mehr vorhanden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC-9457-Fehlerkörper, ausgeliefert als application/problem+json.",
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Instance"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "default": "about:blank",
+                      "title": "Type",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "title": "Problem",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Interner Serverfehler"
+          }
+        },
+        "summary": "Das hochgeladene Video einer Analyse ausliefern (Range-fähig)"
+      }
     }
   }
 }

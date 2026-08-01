@@ -645,6 +645,52 @@ function Panel({
   );
 }
 
+/** Das hochgeladene Original (Story 8.11): der Beleg neben den Zahlen.
+ *
+ * Kein Query-Hook: der Browser lädt über `src` und spricht dabei den
+ * Range-Vertrag des Endpunkts. Ein `useQuery` zöge die Datei in den
+ * Query-Cache und umginge genau diesen Vertrag. Kein Selbststart, keine
+ * Schleife, kein Stummschalten: nichts bewegt sich ohne Auslösung durch die
+ * Nutzerin (UX-DR13, UX-DR17).
+ */
+function VideoPanel({ analyseId }: { analyseId: string }) {
+  // Der Player meldet einen Ladefehler nur über `error`: der Fallback-Text im
+  // Element greift ausschließlich bei Browsern ohne <video>-Unterstützung. Ohne
+  // diesen Zustand bliebe ein 404 (Datei gelöscht) oder ein unlesbarer Container
+  // ein leerer Rahmen ohne Grund, also genau die stumme Leerfläche, die UX-DR14
+  // ausschließt.
+  const [fehler, setFehler] = useState(false);
+
+  if (fehler) {
+    return (
+      <Panel titel="Video">
+        <EmptyState
+          title="Video nicht abspielbar"
+          description="Entweder liegt die Videodatei dieser Analyse nicht mehr vor, oder der Browser kann den hochgeladenen Container nicht wiedergeben."
+        />
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel titel="Video">
+      <video
+        controls
+        preload="metadata"
+        src={`/api/vision/analyses/${encodeURIComponent(analyseId)}/video`}
+        onError={() => setFehler(true)}
+        className="w-full max-w-[48rem] rounded-lg"
+      >
+        Dieser Browser kann das Video nicht wiedergeben.
+      </video>
+      <p className="mt-s3 text-meta text-text-muted">
+        Die Wiedergabe zeigt das hochgeladene Original ohne Analyse-Überlagerung.
+        Ob sich der Container abspielen lässt, entscheidet der Browser.
+      </p>
+    </Panel>
+  );
+}
+
 function ErgebnisSkeleton() {
   return (
     <div className="mt-s5 flex flex-col gap-s5">
@@ -756,12 +802,15 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
 
   if (daten.zustand !== "tracking_fertig") {
     // Kein fertiger Lauf: Status plus Neustart-Affordanz statt der Panels.
-    // Alle drei Slots tragen denselben not_covered-Text.
+    // Alle drei Slots tragen denselben not_covered-Text. Das Video liegt seit
+    // dem Upload und ist auch während des Laufs abspielbar (Story 8.11), es
+    // steht deshalb vor dem Leerzustand statt hinter diesem Ausstieg.
     const grund = daten.kennzahlen.absence?.erklaerung ?? "Der Voll-Lauf ist nicht abgeschlossen.";
     return (
       <div>
         {kopf}
-        <div className="mt-s5">
+        <div className="mt-s5 flex flex-col gap-s5">
+          <VideoPanel analyseId={analyseId} />
           <EmptyState
             title={NICHT_FERTIG_TITEL[daten.zustand] ?? "Ergebnisse noch nicht verfügbar"}
             description={grund}
@@ -780,6 +829,8 @@ export function Ergebnisansicht({ analyseId }: { analyseId: string }) {
     <div>
       {kopf}
       <div className="mt-s5 flex flex-col gap-s5">
+        <VideoPanel analyseId={analyseId} />
+
         <GuetePanel
           guete={guete}
           absence={daten.guete.absence ?? null}

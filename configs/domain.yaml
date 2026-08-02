@@ -988,3 +988,59 @@ vision:
     # einmal definiert. Wer den Matching-Radius nachzieht, verschiebt die
     # Ortsfestigkeits-Kennzahl mit, und das ist gewollt.
     treffer_radius_px: 24
+  formatspanne:
+    # Formatspanne des Detektors (Story 8.14): eine Sonde, kein Feature. Sie
+    # misst je Videoformat auf kurzen Klippen dieselbe Kette wie der Voll-Lauf
+    # und schreibt genau ein Befund-Artefakt-Paar. Kein Job, kein Gate, keine
+    # Aenderung am Auslieferungspfad.
+    #
+    # BELEGT ueber das Protokoll der 10-Venue-Sichtpruefung
+    # (planning-artifacts/sprint-change-proposal-2026-07-22.md:24-39): dort
+    # wurde je Halbzeit ein Fenster ab Minute 10 gesichtet. Dieselbe Startzeit
+    # haelt die Klippe dieser Sonde gegen jene Sichtpruefung vergleichbar und
+    # trifft laufendes Spiel statt Anpfiff, Aufstellung oder Kameraschwenk.
+    start_s: 600.0
+    # BELEGT: Schwelle "sehr kurzer Sichtbarkeits-Abschnitt" aus
+    # implementation-artifacts/overlay_flackern.py Z. 35 (KURZ_S). Dieselbe
+    # Zahl wie im veroeffentlichten Overlay-Befund, sonst waere die Spalte
+    # "unter 0,5 s" dieser Sonde eine zweite Skala statt eines Vergleichs.
+    kurz_abschnitt_s: 0.5
+    # GEMESSEN auf RTX A2000 8GB Laptop, CUDA, fp16, Kachelung 4x2,
+    # Kandidat b. Zwei Quellen, bewusst getrennt gefuehrt:
+    #
+    # (1) VORABMESSUNG T-V1 am 2026-08-01, zwei Klippe zu je 10 s ueber --klipp-s 10. Sie
+    #     hat die Werte unten festgesetzt:
+    #       4096x1080  250 Frames  41,2 s  = 4,12 s je Videosekunde
+    #       3840x1906  250 Frames  51,8 s  = 5,18 s je Videosekunde
+    #     dazu einmalig 69,8 s Modell laden je Lauf.
+    #     Hochrechnung daraus: die 20 Dateien tragen zehn Venues, je Venue
+    #     hoechstens ein Klipp, also 7 + 1 + 1 + 1 = 10 Klippe. Bei 30 s je
+    #     Klipp rund 1.300 s plus Modell-Ladezeit, also rund 23 min gegen
+    #     einen Zielkorridor von 90 min.
+    #
+    # (2) DER VOLLE LAUF selbst am 2026-08-02 (formatspanne-detektor.md, 10
+    #     Klippe zu je 750 Frames). Er bestaetigt die Hochrechnung und liegt je
+    #     Videosekunde durchweg darunter:
+    #       4096x1080  117,8 bis 119,6 s  = 3,93 bis 3,99 s je Videosekunde
+    #       4096x1084  119,2 s            = 3,97 s
+    #       3840x1504  129,1 s            = 4,30 s (die Vorabmessung hatte
+    #                                       hier mangels Messwert 155 s
+    #                                       angesetzt)
+    #       3840x1906  137,6 s            = 4,59 s
+    #     Summe der Klippe 1.216,3 s, mit 75,0 s Modell laden und der Inventur
+    #     1.293,8 s auf der monotonen Uhr, also 21,6 min. Die Systemuhr meldet
+    #     fuer denselben Lauf 1.437,2 s (Uhren-Drift unter WSL2, im Bericht
+    #     benannt).
+    #
+    # 30 s ist der Arbeitspunkt und nicht die groesste bezahlbare Laenge: der
+    # einzige Vergleichspunkt, der veroeffentlichte Overlay-Befund unter
+    # vision.overlay, steht auf 375 Frames. 30 s bei 25 fps sind 750 Frames
+    # und damit die doppelte Basis, ohne die Laufzeit an den Rand des
+    # Korridors zu schieben (AR-16, AR-22).
+    klipp_s: 30.0
+    # Deckel je Format, gesetzt auf die groesste Venue-Zahl eines Formats
+    # (4096x1080 traegt sieben Venues). Er deckelt damit heute kein Format und
+    # bleibt trotzdem die Bremse, sobald Material dazukommt: 10 Klippe sind
+    # nach der Hochrechnung oben rund 23 min, jedes weitere Venue kostet rund
+    # 2 min.
+    klippe_je_format: 7

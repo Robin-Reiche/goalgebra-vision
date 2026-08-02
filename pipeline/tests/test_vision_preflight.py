@@ -193,6 +193,15 @@ def vision_config(**overrides) -> vision.VisionConfig:
             max_seitenverhaeltnis=4.0,
             treffer_radius_px=24,
         ),
+        # Story 8.14 haengt die Werte der Formatspannen-Sonde an; gelesen
+        # werden sie nur von formatspanne.py, ohne sie liesse sich die
+        # Dataclass aber nicht bauen. Werte wie in configs/domain.yaml.
+        formatspanne=vision.FormatspanneConfig(
+            start_s=600.0,
+            klipp_s=30.0,
+            kurz_abschnitt_s=0.5,
+            klippe_je_format=7,
+        ),
     )
     werte.update(overrides)
     return vision.VisionConfig(**werte)

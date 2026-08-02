@@ -146,7 +146,7 @@ development_status:
   8-11-video-auslieferung-und-player-panel: done
   8-12-overlay-ueber-dem-video-mit-luecken-ueberbrueckung: done
   8-13-2d-matchansicht-in-videozeit-mit-ausgewiesener-skalen-grenze: done
-  8-14-formatspanne-des-detektors-als-machbarkeits-nachweis: backlog
+  8-14-formatspanne-des-detektors-als-machbarkeits-nachweis: done
   epic-8-retrospective: optional
   epic-9: backlog
   # 9.1 GESTRICHEN am 2026-07-30: mit Epic 5 gibt es kein Forecast-MVP zu verpacken.

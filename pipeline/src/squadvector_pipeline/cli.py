@@ -395,6 +395,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Stamm des Befund-Artefakts; daraus entstehen <stamm>.md und <stamm>.json",
     )
 
+    formatspanne = sub.add_parser(
+        "cv-formatspanne",
+        help=(
+            "Formatspanne des Detektors (Story 8.14): das vorhandene "
+            "Videomaterial inventarisieren und je Videoformat auf kurzen "
+            "Klippen vier GT-freie Groessen messen (kein Job, kein Server, "
+            "kein Gate)"
+        ),
+    )
+    formatspanne.add_argument(
+        "--verzeichnis",
+        required=True,
+        help="Verzeichnis mit dem Videomaterial (z. B. files)",
+    )
+    formatspanne.add_argument(
+        "--ausgabe",
+        required=True,
+        help="Stamm des Befund-Artefakts; daraus entstehen <stamm>.md und <stamm>.json",
+    )
+    formatspanne.add_argument(
+        "--klipp-s",
+        type=float,
+        default=None,
+        help=(
+            "Klipp-Laenge in Sekunden; ohne Angabe gilt vision.formatspanne."
+            "klipp_s. Ein Override macht den Lauf zum Messlauf, das Artefakt "
+            "fuehrt dann Config-Wert und wirksamen Wert nebeneinander"
+        ),
+    )
+
     cleanup = sub.add_parser(
         "jobs-cleanup",
         help="Alte Job-Verzeichnisse raeumen (die letzten N bleiben, configs/domain.yaml)",
@@ -1159,6 +1189,48 @@ def _cmd_cv_ball_sonde(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_cv_formatspanne(args: argparse.Namespace) -> int:
+    # Schwere Importe strikt lokal (Muster _cmd_cv_ball_sonde): die Sonde zieht
+    # cv2, torch, numpy, polars und supervision. Anders als die Ball-Sonde
+    # braucht sie ein data_dir: sie laedt die Gewichte des gewaehlten
+    # Kandidaten, sie schreibt aber nichts unter data/.
+    import math
+    from pathlib import Path
+
+    from squadvector_core.vision import VisionConfigError, load_vision_config
+
+    from .vision.formatspanne import run_formatspanne
+
+    # isfinite mitgeprueft: nan und inf passieren jeden Groessenvergleich und
+    # brechen erst spaeter in der Frame-Rechnung mit ValueError bzw.
+    # OverflowError, also mit Traceback statt mit deutschem Grund.
+    if args.klipp_s is not None and (
+        not math.isfinite(args.klipp_s) or args.klipp_s <= 0
+    ):
+        print(
+            f"--klipp-s muss eine endliche Zahl groesser 0 sein, angegeben war "
+            f"{args.klipp_s:g}. Ein Klipp ohne Dauer liest keinen Frame und der "
+            "Befund waere wertlos.",
+            file=sys.stderr,
+        )
+        return 2
+    data_dir = _resolve_data_dir()
+    if data_dir is None:
+        return 2
+    try:
+        vision_config = load_vision_config()
+    except VisionConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_formatspanne(
+        vision_config,
+        verzeichnis=Path(args.verzeichnis),
+        ausgabe=Path(args.ausgabe),
+        data_dir=data_dir,
+        klipp_s=args.klipp_s,
+    )
+
+
 def _cmd_cv_modelle_holen(args: argparse.Namespace) -> int:
     # Schwere Importe strikt lokal: huggingface_hub zieht requests und
     # transformers-Nachbarn, das kostet jeden anderen CLI-Aufruf Zeit.
@@ -1295,6 +1367,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_cv_nachtraining_gate(args)
     if args.command == "cv-ball-sonde":
         return _cmd_cv_ball_sonde(args)
+    if args.command == "cv-formatspanne":
+        return _cmd_cv_formatspanne(args)
     if args.command == "jobs-cleanup":
         return _cmd_jobs_cleanup(args)
     return 0

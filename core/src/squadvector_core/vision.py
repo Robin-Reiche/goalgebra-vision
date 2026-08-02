@@ -329,6 +329,21 @@ class BallSondeConfig:
 
 
 @dataclass(frozen=True)
+class FormatspanneConfig:
+    """Parameter der Formatspannen-Sonde (Story 8.14).
+
+    Kein Feld darf ``None`` sein: hier steht kein Messergebnis, sondern der
+    Parameterstand eines Messlaufs. Eine Sonde, deren Klipp-Laenge nirgends
+    steht, misst auf einer geratenen Zahl.
+    """
+
+    start_s: float
+    klipp_s: float
+    kurz_abschnitt_s: float
+    klippe_je_format: int
+
+
+@dataclass(frozen=True)
 class VisionConfig:
     """vision-Sektion aus configs/domain.yaml (AR-13, genau eine Quelle)."""
 
@@ -351,6 +366,7 @@ class VisionConfig:
     heuristik_guete: HeuristikGueteConfig
     nachtraining: NachtrainingConfig
     ball_sonde: BallSondeConfig
+    formatspanne: FormatspanneConfig
 
     @property
     def max_groesse_bytes(self) -> int:
@@ -758,6 +774,24 @@ def _load_ball_sonde(vision: dict) -> BallSondeConfig:
     )
 
 
+def _load_formatspanne(vision: dict) -> FormatspanneConfig:
+    parent = "vision.formatspanne"
+    spanne = _section(vision, "formatspanne", parent)
+    # ``_zahl`` verwirft 0 und negative Werte: ein Klipp von 0 s liest keinen
+    # Frame, und ein Kurz-Abschnitt von 0 s liesse den Anteil sehr kurzer
+    # Abschnitte per Konstruktion auf 0 fallen. Beides waere eine Sonde, die
+    # etwas berichtet, das sie nie gemessen hat.
+    return FormatspanneConfig(
+        # start_s darf nicht 0 sein: der Anfang einer Halbzeit zeigt Anpfiff,
+        # Aufstellung und Kameraschwenk statt laufendem Spiel. Der Wert ist am
+        # Protokoll der 10-Venue-Sichtpruefung verankert, siehe domain.yaml.
+        start_s=_zahl(spanne, "start_s", parent),
+        klipp_s=_zahl(spanne, "klipp_s", parent),
+        kurz_abschnitt_s=_zahl(spanne, "kurz_abschnitt_s", parent),
+        klippe_je_format=_ganzzahl(spanne, "klippe_je_format", parent, minimum=1),
+    )
+
+
 def load_vision_config() -> VisionConfig:
     """Laedt die vision-Sektion; jeder fehlende Wert ist ein harter Fehler.
 
@@ -826,6 +860,7 @@ def load_vision_config() -> VisionConfig:
         heuristik_guete=_load_heuristik_guete(vision),
         nachtraining=_load_nachtraining(vision),
         ball_sonde=_load_ball_sonde(vision),
+        formatspanne=_load_formatspanne(vision),
     )
 
 

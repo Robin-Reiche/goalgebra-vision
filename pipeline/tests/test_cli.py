@@ -291,6 +291,68 @@ def test_cv_ball_sonde_weist_ein_segment_ohne_dauer_ab(minuten, capsys):
     assert "--minuten muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
 
 
+def test_cv_formatspanne_ist_geparst_und_verdrahtet(monkeypatch):
+    """Story 8.14: das Subkommando erreicht seinen Handler mit allen Argumenten.
+
+    Ein Subparser ohne Dispatch-Zeile faellt still auf die Hilfe zurueck und
+    gibt Exit 0, ohne je gemessen zu haben.
+    """
+    from squadvector_pipeline import cli
+
+    gesehen = {}
+
+    def fake(args):
+        gesehen.update(vars(args))
+        return 0
+
+    monkeypatch.setattr(cli, "_cmd_cv_formatspanne", fake)
+    code = main(
+        [
+            "cv-formatspanne",
+            "--verzeichnis",
+            "files",
+            "--ausgabe",
+            "/tmp/formatspanne",
+            "--klipp-s",
+            "10",
+        ]
+    )
+    assert code == 0
+    assert gesehen["verzeichnis"] == "files"
+    assert gesehen["ausgabe"] == "/tmp/formatspanne"
+    assert gesehen["klipp_s"] == 10.0
+
+
+def test_cv_formatspanne_ohne_klipp_s_reicht_none_durch(monkeypatch):
+    """Ohne Override bleibt der Config-Wert wirksam, der Handler bekommt None."""
+    from squadvector_pipeline import cli
+
+    gesehen = {}
+
+    monkeypatch.setattr(cli, "_cmd_cv_formatspanne", lambda args: gesehen.update(vars(args)) or 0)
+    code = main(["cv-formatspanne", "--verzeichnis", "files", "--ausgabe", "/tmp/formatspanne"])
+    assert code == 0
+    assert gesehen["klipp_s"] is None
+
+
+@pytest.mark.parametrize("klipp_s", ["0", "-1", "nan", "inf"])
+def test_cv_formatspanne_weist_einen_klipp_ohne_dauer_ab(klipp_s, capsys):
+    """--klipp-s ohne endliche positive Dauer endet mit Exit 2 und deutschem Grund."""
+    code = main(
+        [
+            "cv-formatspanne",
+            "--verzeichnis",
+            "files",
+            "--ausgabe",
+            "/tmp/formatspanne",
+            "--klipp-s",
+            klipp_s,
+        ]
+    )
+    assert code == 2
+    assert "--klipp-s muss eine endliche Zahl groesser 0 sein" in capsys.readouterr().err
+
+
 def test_cv_nachtraining_ist_geparst_und_verdrahtet(monkeypatch):
     """Story 8.8: --video ist wiederholbar und erreicht den Handler als Liste."""
     from squadvector_pipeline import cli

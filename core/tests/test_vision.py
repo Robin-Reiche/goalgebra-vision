@@ -121,6 +121,11 @@ vision:
     max_flaeche_px: 300
     max_seitenverhaeltnis: 4.0
     treffer_radius_px: 24
+  formatspanne:
+    start_s: 600.0
+    klipp_s: 30.0
+    kurz_abschnitt_s: 0.5
+    klippe_je_format: 7
   upload:
     formate: [mp4, mov]
     max_groesse_gb: 8
@@ -459,6 +464,12 @@ _BALL_SONDE_SCHLUESSEL = (
     "max_seitenverhaeltnis",
     "treffer_radius_px",
 )
+_FORMATSPANNE_SCHLUESSEL = (
+    "start_s",
+    "klipp_s",
+    "kurz_abschnitt_s",
+    "klippe_je_format",
+)
 _QUALITAET_SCHLUESSEL = (
     "reprojektionsfehler_max_meter",
     "track_abdeckung_min",
@@ -496,7 +507,8 @@ def test_load_vision_config_reads_kalibrierung_aggregation_und_guete(tmp_path, m
     + [("heuristik_guete", k) for k in _HEURISTIK_GUETE_SCHLUESSEL]
     + [("qualitaet", k) for k in _QUALITAET_SCHLUESSEL]
     + [("nachtraining", k) for k in _NACHTRAINING_SCHLUESSEL]
-    + [("ball_sonde", k) for k in _BALL_SONDE_SCHLUESSEL],
+    + [("ball_sonde", k) for k in _BALL_SONDE_SCHLUESSEL]
+    + [("formatspanne", k) for k in _FORMATSPANNE_SCHLUESSEL],
 )
 def test_load_vision_config_rejects_missing_8_3_key(tmp_path, monkeypatch, sektion, schluessel):
     """Jeder fehlende Schluessel ist ein harter Fehler, der Sektion und Schluessel nennt."""
@@ -723,6 +735,61 @@ def test_repo_domain_yaml_carries_vision_ball_sonde():
     # Die Abtastrate ist der einzige belegte Wert der sieben und traegt zugleich
     # den Laufzeitschutz der Sonde (AC-1).
     assert sonde["abtast_fps"] == 5.0
+
+
+# --- Story 8.14: Formatspanne des Detektors ---------------------------------
+
+
+def test_load_vision_config_reads_formatspanne(tmp_path, monkeypatch):
+    """Story 8.14: die vier Werte der Sonde haengen als Dataclass am Config."""
+    _write_domain(tmp_path, monkeypatch, _GUT)
+    spanne = vision.load_vision_config().formatspanne
+    assert spanne.start_s == 600.0
+    assert spanne.klipp_s == 30.0
+    assert spanne.kurz_abschnitt_s == 0.5
+    assert spanne.klippe_je_format == 7
+
+
+def test_load_vision_config_requires_formatspanne_section(tmp_path, monkeypatch):
+    """Ohne den Block misst die Sonde auf eingebauten Zahlen (AR-13)."""
+    _geaendertes_domain(tmp_path, monkeypatch, lambda v: v.pop("formatspanne"))
+    with pytest.raises(vision.VisionConfigError, match="formatspanne"):
+        vision.load_vision_config()
+
+
+@pytest.mark.parametrize("schluessel", _FORMATSPANNE_SCHLUESSEL)
+def test_load_vision_config_rejects_null_formatspanne_wert(tmp_path, monkeypatch, schluessel):
+    """0 ist fuer keinen der vier Werte gueltig.
+
+    Ein Klipp von 0 s liest keinen Frame, eine Kurz-Schwelle von 0 s liesse den
+    Anteil sehr kurzer Abschnitte per Konstruktion auf 0 fallen, ein Deckel von
+    0 Klippen misst nichts, und eine Startzeit von 0 s trifft Anpfiff und
+    Kameraschwenk statt laufendem Spiel.
+    """
+    _geaendertes_domain(
+        tmp_path, monkeypatch, lambda v: v["formatspanne"].update({schluessel: 0})
+    )
+    with pytest.raises(vision.VisionConfigError, match=schluessel):
+        vision.load_vision_config()
+
+
+def test_repo_domain_yaml_carries_vision_formatspanne():
+    """Die versionierte configs/domain.yaml traegt die Sonden-Werte (Spec 8.14)."""
+    import yaml
+
+    repo_domain = Path(__file__).resolve().parents[2] / "configs" / "domain.yaml"
+    data = yaml.safe_load(repo_domain.read_text(encoding="utf-8"))
+    spanne = data["vision"]["formatspanne"]
+    assert set(spanne) == set(_FORMATSPANNE_SCHLUESSEL)
+    # Startzeit aus dem Protokoll der 10-Venue-Sichtpruefung (Fenster ab
+    # Minute 10), Kurz-Schwelle aus overlay_flackern.py Z. 35. Beide Zahlen
+    # halten die Sonde gegen bereits veroeffentlichte Werte vergleichbar.
+    assert spanne["start_s"] == 600.0
+    assert spanne["kurz_abschnitt_s"] == 0.5
+    # Klipp-Laenge und Deckel stammen aus der Laufzeit-Messung T-V1 dieser
+    # Story; die Hochrechnung steht als Kommentar neben den Werten.
+    assert spanne["klipp_s"] == 30.0
+    assert spanne["klippe_je_format"] == 7
 
 
 _OVERLAY_SCHLUESSEL = ("halte_fenster_s", "fenster_s")

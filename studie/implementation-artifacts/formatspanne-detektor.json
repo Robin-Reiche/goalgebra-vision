@@ -1,0 +1,1400 @@
+{
+  "lauf_utc": "2026-08-02T00:04:40.108061+00:00",
+  "fertig_utc": "2026-08-02T00:28:37.261706+00:00",
+  "laufzeit_s": 1293.8063308549972,
+  "wanduhr_s": 1437.1536724567413,
+  "modell_ladezeit_s": 74.9692939580018,
+  "hinweis_kein_recall": "Keine Zahl dieses Berichts ist ein Recall und keine eine Praezision. Fuer die gemessenen Klippe liegt keine Annotation vor, es gibt also nichts, wogegen eine einzelne Box zu halten waere. Gezaehlt wird gegen die erwartete Personenzahl und gegen die zeitliche Stabilitaet der Tracks. Ob die gezaehlten Boxen verschiedene richtige Spieler sind, sagt keine der vier Groessen.",
+  "grenzen_der_aussage": "Ein Unterschied zwischen zwei Formaten ist nie sauber dem Format zuzurechnen: die Klippe stammen von verschiedenen Venues und unterscheiden sich in Licht, Kameraabstand, Zoom, Spielerdichte und Szene. Die Sonde schliesst die Luecke 'auf diesem Material ist nichts gemessen', sie liefert keine Kausalitaet zwischen Aufloesung und Guete.",
+  "verzeichnis": "files",
+  "dateien_gesamt": 20,
+  "dateien_lesbar": 20,
+  "dateien_nicht_lesbar": 0,
+  "start_s": 600.0,
+  "klipp_s_config": 30.0,
+  "klipp_s_wirksam": 30.0,
+  "messlauf": false,
+  "hardware": {
+    "cpu": "12th Gen Intel(R) Core(TM) i9-12950HX",
+    "kerne": 12,
+    "gpu": "NVIDIA RTX A2000 8GB Laptop GPU",
+    "geraet": "cuda"
+  },
+  "parameter": {
+    "formatspanne": {
+      "start_s": 600.0,
+      "klipp_s": 30.0,
+      "kurz_abschnitt_s": 0.5,
+      "klippe_je_format": 7
+    },
+    "tracking": {
+      "kachelung": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128
+      },
+      "detektion_min_konfidenz": 0.5,
+      "seed": 20260720,
+      "batch_frames": 16,
+      "rasen_pruef_radius_px": 12,
+      "praezision": "fp16",
+      "frame_schritt": 1
+    },
+    "qualitaet": {
+      "erwartete_personen": 22
+    },
+    "overlay": {
+      "halte_fenster_s": 1.0
+    },
+    "detektor": {
+      "kandidat": "b",
+      "detector": "ustc-community/dfine-medium-coco",
+      "detector_klasse": "DFineForObjectDetection",
+      "tracker": "ocsort"
+    }
+  },
+  "detektor": {
+    "kandidat": "b",
+    "detector": "ustc-community/dfine-medium-coco",
+    "tracker": "ocsort",
+    "geraet": "cuda"
+  },
+  "formate": [
+    {
+      "format": "3840x1504",
+      "breite": 3840,
+      "hoehe": 1504,
+      "dateien": 2,
+      "venues": 1,
+      "klippe_gemessen": 1
+    },
+    {
+      "format": "3840x1906",
+      "breite": 3840,
+      "hoehe": 1906,
+      "dateien": 2,
+      "venues": 1,
+      "klippe_gemessen": 1
+    },
+    {
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "dateien": 14,
+      "venues": 7,
+      "klippe_gemessen": 7
+    },
+    {
+      "format": "4096x1084",
+      "breite": 4096,
+      "hoehe": 1084,
+      "dateien": 2,
+      "venues": 1,
+      "klippe_gemessen": 1
+    }
+  ],
+  "klippe": [
+    {
+      "datei": "132831_panorama_1st_half-009.mp4",
+      "venue": "132831",
+      "format": "3840x1504",
+      "breite": 3840,
+      "hoehe": 1504,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 7145,
+      "detektionen_vor_rasenfilter": 21463,
+      "verworfen_ausserhalb_rasen": 14318,
+      "verworfen_anteil": 0.6671015235521596,
+      "tracks": 74,
+      "laufzeit_s": 129.13046555300025,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1088,
+            880
+          ],
+          [
+            832,
+            0,
+            2048,
+            880
+          ],
+          [
+            1792,
+            0,
+            3008,
+            880
+          ],
+          [
+            2752,
+            0,
+            3840,
+            880
+          ],
+          [
+            0,
+            624,
+            1088,
+            1504
+          ],
+          [
+            832,
+            624,
+            2048,
+            1504
+          ],
+          [
+            1792,
+            624,
+            3008,
+            1504
+          ],
+          [
+            2752,
+            624,
+            3840,
+            1504
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.2363636363636363,
+        "seitenverhaeltnis_max": 1.3818181818181818
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 74,
+        "abschnitte": 186,
+        "boxen_je_frame_median": 8.0,
+        "sichtbarkeit_median_frames": 9.5,
+        "sichtbarkeit_median_s": 0.38,
+        "anteil_abschnitte_unter_kurz": 0.5699,
+        "flackern_je_frame": 0.0602
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 74,
+        "abschnitte": 76,
+        "boxen_je_frame_median": 9.0,
+        "sichtbarkeit_median_frames": 49.0,
+        "sichtbarkeit_median_s": 1.96,
+        "anteil_abschnitte_unter_kurz": 0.2763,
+        "flackern_je_frame": 0.0199
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "117092_panorama_1st_half-005.mp4",
+      "venue": "117092",
+      "format": "3840x1906",
+      "breite": 3840,
+      "hoehe": 1906,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 14921,
+      "detektionen_vor_rasenfilter": 25642,
+      "verworfen_ausserhalb_rasen": 10721,
+      "verworfen_anteil": 0.4181031120817409,
+      "tracks": 118,
+      "laufzeit_s": 137.63127863599948,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1088,
+            1081
+          ],
+          [
+            832,
+            0,
+            2048,
+            1081
+          ],
+          [
+            1792,
+            0,
+            3008,
+            1081
+          ],
+          [
+            2752,
+            0,
+            3840,
+            1081
+          ],
+          [
+            0,
+            825,
+            1088,
+            1906
+          ],
+          [
+            832,
+            825,
+            2048,
+            1906
+          ],
+          [
+            1792,
+            825,
+            3008,
+            1906
+          ],
+          [
+            2752,
+            825,
+            3840,
+            1906
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.0064754856614246,
+        "seitenverhaeltnis_max": 1.1248843663274746
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 118,
+        "abschnitte": 576,
+        "boxen_je_frame_median": 15.0,
+        "sichtbarkeit_median_frames": 7.0,
+        "sichtbarkeit_median_s": 0.28,
+        "anteil_abschnitte_unter_kurz": 0.6458,
+        "flackern_je_frame": 0.1024
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 118,
+        "abschnitte": 138,
+        "boxen_je_frame_median": 19.0,
+        "sichtbarkeit_median_frames": 60.0,
+        "sichtbarkeit_median_s": 2.4,
+        "anteil_abschnitte_unter_kurz": 0.1884,
+        "flackern_je_frame": 0.0177
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "117093_panorama_1st_half-011.mp4",
+      "venue": "117093",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 20446,
+      "detektionen_vor_rasenfilter": 25457,
+      "verworfen_ausserhalb_rasen": 5011,
+      "verworfen_anteil": 0.19684173311859213,
+      "tracks": 76,
+      "laufzeit_s": 119.60459805700157,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 76,
+        "abschnitte": 374,
+        "boxen_je_frame_median": 24.0,
+        "sichtbarkeit_median_frames": 11.0,
+        "sichtbarkeit_median_s": 0.44,
+        "anteil_abschnitte_unter_kurz": 0.516,
+        "flackern_je_frame": 0.0388
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 76,
+        "abschnitte": 80,
+        "boxen_je_frame_median": 27.0,
+        "sichtbarkeit_median_frames": 137.5,
+        "sichtbarkeit_median_s": 5.5,
+        "anteil_abschnitte_unter_kurz": 0.175,
+        "flackern_je_frame": 0.0055
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "118575_panorama_1st_half-009.mp4",
+      "venue": "118575",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 17117,
+      "detektionen_vor_rasenfilter": 20411,
+      "verworfen_ausserhalb_rasen": 3294,
+      "verworfen_anteil": 0.1613835676840919,
+      "tracks": 93,
+      "laufzeit_s": 118.70321819800301,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 93,
+        "abschnitte": 324,
+        "boxen_je_frame_median": 20.0,
+        "sichtbarkeit_median_frames": 11.0,
+        "sichtbarkeit_median_s": 0.44,
+        "anteil_abschnitte_unter_kurz": 0.5463,
+        "flackern_je_frame": 0.0404
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 93,
+        "abschnitte": 101,
+        "boxen_je_frame_median": 23.0,
+        "sichtbarkeit_median_frames": 68.0,
+        "sichtbarkeit_median_s": 2.72,
+        "anteil_abschnitte_unter_kurz": 0.2574,
+        "flackern_je_frame": 0.01
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "118576_panorama_1st_half-008.mp4",
+      "venue": "118576",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 20044,
+      "detektionen_vor_rasenfilter": 24110,
+      "verworfen_ausserhalb_rasen": 4066,
+      "verworfen_anteil": 0.16864371630029035,
+      "tracks": 82,
+      "laufzeit_s": 118.66288076099954,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 82,
+        "abschnitte": 332,
+        "boxen_je_frame_median": 23.0,
+        "sichtbarkeit_median_frames": 11.0,
+        "sichtbarkeit_median_s": 0.44,
+        "anteil_abschnitte_unter_kurz": 0.5422,
+        "flackern_je_frame": 0.0358
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 82,
+        "abschnitte": 96,
+        "boxen_je_frame_median": 25.0,
+        "sichtbarkeit_median_frames": 105.0,
+        "sichtbarkeit_median_s": 4.2,
+        "anteil_abschnitte_unter_kurz": 0.2292,
+        "flackern_je_frame": 0.0078
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "118577_panorama_1st_half-001.mp4",
+      "venue": "118577",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 17019,
+      "detektionen_vor_rasenfilter": 18833,
+      "verworfen_ausserhalb_rasen": 1814,
+      "verworfen_anteil": 0.09632028885466999,
+      "tracks": 65,
+      "laufzeit_s": 118.36824078200152,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 65,
+        "abschnitte": 213,
+        "boxen_je_frame_median": 19.0,
+        "sichtbarkeit_median_frames": 11.0,
+        "sichtbarkeit_median_s": 0.44,
+        "anteil_abschnitte_unter_kurz": 0.5211,
+        "flackern_je_frame": 0.0267
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 65,
+        "abschnitte": 72,
+        "boxen_je_frame_median": 21.0,
+        "sichtbarkeit_median_frames": 113.0,
+        "sichtbarkeit_median_s": 4.52,
+        "anteil_abschnitte_unter_kurz": 0.1528,
+        "flackern_je_frame": 0.0068
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "118578_panorama_1st_half-006.mp4",
+      "venue": "118578",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 18890,
+      "detektionen_vor_rasenfilter": 21303,
+      "verworfen_ausserhalb_rasen": 2413,
+      "verworfen_anteil": 0.11327043139463926,
+      "tracks": 89,
+      "laufzeit_s": 117.76286464899749,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 89,
+        "abschnitte": 335,
+        "boxen_je_frame_median": 20.0,
+        "sichtbarkeit_median_frames": 13.0,
+        "sichtbarkeit_median_s": 0.52,
+        "anteil_abschnitte_unter_kurz": 0.4925,
+        "flackern_je_frame": 0.0425
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 89,
+        "abschnitte": 101,
+        "boxen_je_frame_median": 23.0,
+        "sichtbarkeit_median_frames": 78.0,
+        "sichtbarkeit_median_s": 3.12,
+        "anteil_abschnitte_unter_kurz": 0.2178,
+        "flackern_je_frame": 0.0094
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "128057_panorama_1st_half-001.mp4",
+      "venue": "128057",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 18995,
+      "detektionen_vor_rasenfilter": 19268,
+      "verworfen_ausserhalb_rasen": 273,
+      "verworfen_anteil": 0.014168569649159227,
+      "tracks": 79,
+      "laufzeit_s": 118.39926566400027,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 79,
+        "abschnitte": 247,
+        "boxen_je_frame_median": 22.0,
+        "sichtbarkeit_median_frames": 12.0,
+        "sichtbarkeit_median_s": 0.48,
+        "anteil_abschnitte_unter_kurz": 0.502,
+        "flackern_je_frame": 0.0272
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 79,
+        "abschnitte": 85,
+        "boxen_je_frame_median": 24.0,
+        "sichtbarkeit_median_frames": 72.0,
+        "sichtbarkeit_median_s": 2.88,
+        "anteil_abschnitte_unter_kurz": 0.2941,
+        "flackern_je_frame": 0.0071
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "128058_panorama_1st_half-002.mp4",
+      "venue": "128058",
+      "format": "4096x1080",
+      "breite": 4096,
+      "hoehe": 1080,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 20137,
+      "detektionen_vor_rasenfilter": 21498,
+      "verworfen_ausserhalb_rasen": 1361,
+      "verworfen_anteil": 0.06330821471764815,
+      "tracks": 66,
+      "laufzeit_s": 118.79755308899985,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            668
+          ],
+          [
+            896,
+            0,
+            2176,
+            668
+          ],
+          [
+            1920,
+            0,
+            3200,
+            668
+          ],
+          [
+            2944,
+            0,
+            4096,
+            668
+          ],
+          [
+            0,
+            412,
+            1152,
+            1080
+          ],
+          [
+            896,
+            412,
+            2176,
+            1080
+          ],
+          [
+            1920,
+            412,
+            3200,
+            1080
+          ],
+          [
+            2944,
+            412,
+            4096,
+            1080
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7245508982035929,
+        "seitenverhaeltnis_max": 1.9161676646706587
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 66,
+        "abschnitte": 213,
+        "boxen_je_frame_median": 24.0,
+        "sichtbarkeit_median_frames": 13.0,
+        "sichtbarkeit_median_s": 0.52,
+        "anteil_abschnitte_unter_kurz": 0.493,
+        "flackern_je_frame": 0.0213
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 66,
+        "abschnitte": 73,
+        "boxen_je_frame_median": 25.0,
+        "sichtbarkeit_median_frames": 120.0,
+        "sichtbarkeit_median_s": 4.8,
+        "anteil_abschnitte_unter_kurz": 0.1918,
+        "flackern_je_frame": 0.0052
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    },
+    {
+      "datei": "132877_panorama_1st_half-007.mp4",
+      "venue": "132877",
+      "format": "4096x1084",
+      "breite": 4096,
+      "hoehe": 1084,
+      "fps": 25.0,
+      "start_s": 600.0,
+      "start_frame_angefordert": 15000,
+      "start_frame_gemeldet": 15000,
+      "frames_angefordert": 750,
+      "frames_gelesen": 750,
+      "frames_ohne_spieler": 0,
+      "spieler_detektionen": 20193,
+      "detektionen_vor_rasenfilter": 30988,
+      "verworfen_ausserhalb_rasen": 10795,
+      "verworfen_anteil": 0.3483606557377049,
+      "tracks": 88,
+      "laufzeit_s": 119.21167236100155,
+      "kacheln": {
+        "spalten": 4,
+        "zeilen": 2,
+        "ueberlappung_px": 128,
+        "grenzen": [
+          [
+            0,
+            0,
+            1152,
+            670
+          ],
+          [
+            896,
+            0,
+            2176,
+            670
+          ],
+          [
+            1920,
+            0,
+            3200,
+            670
+          ],
+          [
+            2944,
+            0,
+            4096,
+            670
+          ],
+          [
+            0,
+            414,
+            1152,
+            1084
+          ],
+          [
+            896,
+            414,
+            2176,
+            1084
+          ],
+          [
+            1920,
+            414,
+            3200,
+            1084
+          ],
+          [
+            2944,
+            414,
+            4096,
+            1084
+          ]
+        ],
+        "seitenverhaeltnis_min": 1.7194029850746269,
+        "seitenverhaeltnis_max": 1.9104477611940298
+      },
+      "roh": {
+        "halte_fenster_frames": 0,
+        "halte_fenster_s": 0.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 88,
+        "abschnitte": 248,
+        "boxen_je_frame_median": 24.0,
+        "sichtbarkeit_median_frames": 17.0,
+        "sichtbarkeit_median_s": 0.68,
+        "anteil_abschnitte_unter_kurz": 0.4677,
+        "flackern_je_frame": 0.0246
+      },
+      "ueberbrueckt": {
+        "halte_fenster_frames": 25,
+        "halte_fenster_s": 1.0,
+        "erwartete_personen": 22,
+        "kurz_abschnitt_s": 0.5,
+        "tracks": 88,
+        "abschnitte": 93,
+        "boxen_je_frame_median": 26.0,
+        "sichtbarkeit_median_frames": 83.0,
+        "sichtbarkeit_median_s": 3.32,
+        "anteil_abschnitte_unter_kurz": 0.2151,
+        "flackern_je_frame": 0.0071
+      },
+      "hinweis": null,
+      "grund": null,
+      "status": "gemessen"
+    }
+  ],
+  "inventur": [
+    {
+      "datei": "117092_panorama_1st_half-005.mp4",
+      "venue": "117092",
+      "breite": 3840,
+      "hoehe": 1906,
+      "format": "3840x1906",
+      "fps": 25.0,
+      "frames": 67375,
+      "dauer_s": 2695.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "117092_panorama_2nd_half-010.mp4",
+      "venue": "117092",
+      "breite": 3840,
+      "hoehe": 1906,
+      "format": "3840x1906",
+      "fps": 25.0,
+      "frames": 67550,
+      "dauer_s": 2702.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "117093_panorama_1st_half-011.mp4",
+      "venue": "117093",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 67625,
+      "dauer_s": 2705.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "117093_panorama_2nd_half-006.mp4",
+      "venue": "117093",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 70475,
+      "dauer_s": 2819.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118575_panorama_1st_half-009.mp4",
+      "venue": "118575",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 71850,
+      "dauer_s": 2874.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118575_panorama_2nd_half-002.mp4",
+      "venue": "118575",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 73425,
+      "dauer_s": 2937.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118576_panorama_1st_half-008.mp4",
+      "venue": "118576",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 72825,
+      "dauer_s": 2913.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118576_panorama_2nd_half-003.mp4",
+      "venue": "118576",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 72775,
+      "dauer_s": 2911.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118577_panorama_1st_half-001.mp4",
+      "venue": "118577",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 72425,
+      "dauer_s": 2897.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118577_panorama_2nd_half-007.mp4",
+      "venue": "118577",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 72475,
+      "dauer_s": 2899.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118578_panorama_1st_half-006.mp4",
+      "venue": "118578",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 70350,
+      "dauer_s": 2814.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "118578_panorama_2nd_half-004.mp4",
+      "venue": "118578",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 70975,
+      "dauer_s": 2839.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "128057_panorama_1st_half-001.mp4",
+      "venue": "128057",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 67625,
+      "dauer_s": 2705.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "128057_panorama_2nd_half-010.mp4",
+      "venue": "128057",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 70350,
+      "dauer_s": 2814.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "128058_panorama_1st_half-002.mp4",
+      "venue": "128058",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 68975,
+      "dauer_s": 2759.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "128058_panorama_2nd_half-003.mp4",
+      "venue": "128058",
+      "breite": 4096,
+      "hoehe": 1080,
+      "format": "4096x1080",
+      "fps": 25.0,
+      "frames": 67750,
+      "dauer_s": 2710.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "132831_panorama_1st_half-009.mp4",
+      "venue": "132831",
+      "breite": 3840,
+      "hoehe": 1504,
+      "format": "3840x1504",
+      "fps": 25.0,
+      "frames": 67775,
+      "dauer_s": 2711.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "132831_panorama_2nd_half-008.mp4",
+      "venue": "132831",
+      "breite": 3840,
+      "hoehe": 1504,
+      "format": "3840x1504",
+      "fps": 25.0,
+      "frames": 68375,
+      "dauer_s": 2735.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "132877_panorama_1st_half-007.mp4",
+      "venue": "132877",
+      "breite": 4096,
+      "hoehe": 1084,
+      "format": "4096x1084",
+      "fps": 25.0,
+      "frames": 67700,
+      "dauer_s": 2708.0,
+      "status": "lesbar",
+      "grund": null
+    },
+    {
+      "datei": "132877_panorama_2nd_half-005.mp4",
+      "venue": "132877",
+      "breite": 4096,
+      "hoehe": 1084,
+      "format": "4096x1084",
+      "fps": 25.0,
+      "frames": 69350,
+      "dauer_s": 2774.0,
+      "status": "lesbar",
+      "grund": null
+    }
+  ]
+}

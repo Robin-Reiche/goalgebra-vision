@@ -1439,8 +1439,14 @@ _TRACKS_ZEILEN = [
 _KALIBRIERUNG_QUELLEN = ("global", "global", "global")
 
 
-def _kalibrierung_json(quellen):
-    return {
+def _kalibrierung_json(quellen, out_of_sample=None):
+    """``out_of_sample`` setzt ``reprojektionsfehler_out_of_sample_meter``.
+
+    Ohne den Wert traegt das Artefakt nur das In-Sample-Residuum, und genau
+    dieser Fall ist der heutige Produktivstand: die Kalibrierung ist dann nicht
+    unabhaengig belegt und gilt als eingeschraenkt belastbar.
+    """
+    roh = {
         "segmente": [
             {
                 "x_von": index * 100.0,
@@ -1452,6 +1458,9 @@ def _kalibrierung_json(quellen):
         ],
         "ueberlappung_px": 15.0,
     }
+    if out_of_sample is not None:
+        roh["reprojektionsfehler_out_of_sample_meter"] = out_of_sample
+    return roh
 
 
 _TEAM_JSON = {
@@ -1533,6 +1542,7 @@ def _schreibe_echte_ergebnisse(
     positionen_zeilen=None,
     tracks_zeilen=None,
     kalibrierung_quellen=None,
+    kalibrierung_out_of_sample=None,
     fps=25.0,
 ):
     """Echte Ergebnis-Artefakte eines Voll-Laufs: reale Parquet mit den
@@ -1610,7 +1620,8 @@ def _schreibe_echte_ergebnisse(
                     _kalibrierung_json(
                         _KALIBRIERUNG_QUELLEN
                         if kalibrierung_quellen is None
-                        else kalibrierung_quellen
+                        else kalibrierung_quellen,
+                        kalibrierung_out_of_sample,
                     )
                 ),
                 encoding="utf-8",
@@ -1644,6 +1655,7 @@ def _echt_fertig(
     positionen_zeilen=None,
     tracks_zeilen=None,
     kalibrierung_quellen=None,
+    kalibrierung_out_of_sample=None,
     fps=25.0,
 ) -> str:
     """Analyse ueber einen Voll-Lauf mit echten Artefakten nach tracking_fertig."""
@@ -1661,6 +1673,7 @@ def _echt_fertig(
         positionen_zeilen=positionen_zeilen,
         tracks_zeilen=tracks_zeilen,
         kalibrierung_quellen=kalibrierung_quellen,
+        kalibrierung_out_of_sample=kalibrierung_out_of_sample,
         fps=fps,
     )
     zustand = client.get(f"/api/vision/analyses/{analyse_id}").json()["data"]["zustand"]
@@ -1822,18 +1835,62 @@ def test_guete_slot_data_mit_degradations_flags(isolated_data_dir, kein_ffprobe_
     assert guete["kalibrierung_degradiert"] is True
 
 
-def test_guete_ueber_schwelle_nicht_degradiert(isolated_data_dir, kein_ffprobe_bedarf):
+def test_guete_in_sample_gibt_kalibrierung_nicht_frei(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Ein kleiner Reprojektionsfehler allein gibt die Kalibrierung NICHT frei.
+
+    Der Wert ist ueber genau die Korrespondenzen gerechnet, die den Fit erzeugt
+    haben. Fuer denselben Fit-Typ sind out-of-sample 13,47 m gegen 11.880
+    unabhaengige Punkte gemessen, waehrend das In-Sample-Residuum bei 0,82 m
+    liegt (implementation-artifacts/befunde-kalibrierung-out-of-sample-
+    2026-07-28.md Abschnitt 3 und 5). Die Track-Abdeckung ist davon unberuehrt,
+    sie ist eine eigene Messung.
+    """
     analyse_id = _echt_fertig(
         isolated_data_dir,
         guete={"track_abdeckung_gesamt": 0.95, "reprojektionsfehler_meter": 1.0},
     )
     guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
     assert guete["track_abdeckung_degradiert"] is False
+    assert guete["kalibrierung_degradiert"] is True
+
+
+def test_guete_unabhaengig_belegt_unter_schwelle_nicht_degradiert(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Erst ein Fehler gegen NICHT selbst gefittete Punkte gibt sie frei."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={"track_abdeckung_gesamt": 0.95, "reprojektionsfehler_meter": 1.0},
+        kalibrierung_out_of_sample=1.2,
+    )
+    guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
     assert guete["kalibrierung_degradiert"] is False
 
 
+def test_guete_unabhaengig_belegt_ueber_schwelle_degradiert(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Auch ein unabhaengiger Beleg darf die Schwelle nicht reissen."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={"track_abdeckung_gesamt": 0.95, "reprojektionsfehler_meter": 3.5},
+        kalibrierung_out_of_sample=1.2,
+    )
+    guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
+    assert guete["kalibrierung_degradiert"] is True
+
+
 def test_guete_null_werte_sind_nie_degradiert(isolated_data_dir, kein_ffprobe_bedarf):
-    """null heisst unbekannt, nie schlecht (AR-11): keine Degradation."""
+    """null heisst unbekannt, nie schlecht (AR-11): keine Degradation.
+
+    Fuer die Kalibrierung gilt das ebenso, der null-Wert loest die Degradation
+    also nicht aus. Sie steht hier trotzdem, und zwar aus dem anderen Grund:
+    ohne unabhaengigen Beleg ist ueber die Genauigkeit der Projektion nichts
+    belegt. Der Nachweis, dass es nicht am null-Wert liegt, ist der Test
+    darunter, der bei identischem null-Wert plus Beleg nicht degradiert.
+    """
     analyse_id = _echt_fertig(
         isolated_data_dir,
         guete={"track_abdeckung_gesamt": None, "reprojektionsfehler_meter": None},
@@ -1841,12 +1898,32 @@ def test_guete_null_werte_sind_nie_degradiert(isolated_data_dir, kein_ffprobe_be
     guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
     assert guete["track_abdeckung_gesamt"] is None
     assert guete["track_abdeckung_degradiert"] is False
+    assert guete["kalibrierung_degradiert"] is True
+
+
+def test_guete_null_reprojektion_mit_beleg_nicht_degradiert(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Gegenprobe zu AR-11: derselbe null-Wert, aber mit unabhaengigem Beleg."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={"track_abdeckung_gesamt": None, "reprojektionsfehler_meter": None},
+        kalibrierung_out_of_sample=1.2,
+    )
+    guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
+    assert guete["reprojektionsfehler_meter"] is None
     assert guete["kalibrierung_degradiert"] is False
 
 
 def test_guete_nichtfinite_werte_sind_null_ohne_500(isolated_data_dir, kein_ffprobe_bedarf):
     """NaN/Infinity in guete.json (json.loads akzeptiert die Tokens) wird zu null,
-    nie degradiert, nie ein ungueltiges JSON-Token in der Response (kein 500)."""
+    daraus folgt keine Degradation, und nie ein ungueltiges JSON-Token in der
+    Response (kein 500).
+
+    ``kalibrierung_degradiert`` steht hier trotzdem, und zwar aus dem von den
+    Messwerten unabhaengigen Grund: dieser Lauf traegt keinen unabhaengigen
+    Beleg. Dass das Infinity daran nichts aendert, zeigt der Beleg-Fall
+    darunter."""
     analyse_id = _echt_fertig(
         isolated_data_dir,
         guete={
@@ -1860,6 +1937,23 @@ def test_guete_nichtfinite_werte_sind_null_ohne_500(isolated_data_dir, kein_ffpr
     assert guete["track_abdeckung_gesamt"] is None
     assert guete["reprojektionsfehler_meter"] is None
     assert guete["track_abdeckung_degradiert"] is False
+    assert guete["kalibrierung_degradiert"] is True
+
+
+def test_guete_nichtfinite_mit_beleg_nicht_degradiert(
+    isolated_data_dir, kein_ffprobe_bedarf
+):
+    """Infinity wird zu null und reisst deshalb auch mit Beleg keine Schwelle."""
+    analyse_id = _echt_fertig(
+        isolated_data_dir,
+        guete={
+            "track_abdeckung_gesamt": float("nan"),
+            "reprojektionsfehler_meter": float("inf"),
+        },
+        kalibrierung_out_of_sample=1.2,
+    )
+    guete = client.get(f"/api/vision/analyses/{analyse_id}/ergebnis").json()["data"]["guete"]["data"]
+    assert guete["reprojektionsfehler_meter"] is None
     assert guete["kalibrierung_degradiert"] is False
 
 

@@ -1,0 +1,100 @@
+{
+  "befund": "linien-fit-lokalisiert",
+  "stand": "2026-08-02",
+  "fortsetzung_von": "implementation-artifacts/befunde-kalibrierung-out-of-sample-2026-07-28.md",
+  "beantwortet": "Abschnitt 7, letzter Punkt: die Ursache im Linien-Fit selbst ist nicht lokalisiert",
+  "kurzfassung": "Die Registrierung bricht, weil sie auf dem Rauschen der Linienerkennung beruht. Schnittpunkte gerader Linien setzen sich kreuzende Geraden voraus, das gestitchte Panorama hat nur Kurven. Eine sauberere Linienerkennung laesst dieselbe Kette abbrechen statt sie zu verbessern.",
+  "messbasis": {
+    "metrisch": {
+      "video": "117092_excerpt.mp4",
+      "aufloesung": "3840x1906",
+      "minuten": 18.0,
+      "gsr": "117092_gsr_excerpt.json",
+      "frame_schritt": 50,
+      "paare": 11880,
+      "umrechnung": "x_repo = x_gsr + 52.5, y_repo = 34.0 - y_gsr"
+    },
+    "mechanismus": {
+      "video": "klipp-gut-128058-tag.mp4",
+      "aufloesung": "4096x1080",
+      "sekunden": 15.0,
+      "venue": "128058",
+      "lauf": "20260802T083820Z_eec350",
+      "frame": 374
+    }
+  },
+  "vorher_reproduziert": {
+    "linien_punkte": 7072,
+    "korrespondenzen": 22,
+    "segmente_gesamt": 3,
+    "segmente_global": 2,
+    "in_sample_m": 0.8155541781127362,
+    "paare": 11880,
+    "median_m": 13.471179243204084,
+    "p90_m": 24.213539924587383,
+    "p99_m": 30.44215622540831,
+    "stauchung_laengs": [1.531381623506932, -34.53773886861362],
+    "stauchung_quer": [2.8782916369586298, -89.54780294640489],
+    "publizierter_vergleich": {
+      "in_sample_m": 0.816,
+      "median_m": 13.472,
+      "p90_m": 24.2,
+      "p99_m": 30.42,
+      "stauchung_laengs": 1.531,
+      "stauchung_quer": 2.879
+    }
+  },
+  "decke_registrierung_an_der_wahrheit": {
+    "hinweis": "Reproduktion der 0.594 m aus Abschnitt 4 des Befunds vom 2026-07-28 mit anderer Trennung, keine neue Erkenntnis. Neu ist allein die Zahl der Streifen mit eigenem Fit.",
+    "trennung": "nach Frame, gerade fitten und ungerade messen",
+    "fit_paare": 5940,
+    "test_paare": 5940,
+    "segmente_gesamt": 3,
+    "segmente_global": 0,
+    "in_sample": {"n": 5940, "median_m": 0.6722423778653197, "p90_m": 2.1268547062684884, "p99_m": 4.495267986338918},
+    "out_of_sample": {"n": 5940, "median_m": 0.6675759274854243, "p90_m": 2.1526549301006535, "p99_m": 4.601518103710531}
+  },
+  "degeneration": {
+    "lauf": "20260802T083820Z_eec350",
+    "bild": [4096, 1080],
+    "korrespondenzen": 22,
+    "korrespondenzen_je_streifen": [10, 2, 10],
+    "streifen_quelle": ["global", "global", "global"],
+    "reprojektionsfehler_in_sample_m": 0.2179708198225482,
+    "linien_gepoolt": 12556,
+    "schnittpunkte": 19544,
+    "stichproben_frames": 24,
+    "feldecken_im_bild": [[-197, 1132], [4301, 1124], [4295, -50], [-198, -32]],
+    "modell_bildzeile_bei_x_52_5": {"ferne_seitenlinie_68m": -41, "feldmitte_34m": 543, "nahe_seitenlinie_0m": 1128},
+    "bild_nach_meter_u2048": {"v60": [52.7, 62.1], "v200": [52.7, 54.0], "v400": [52.7, 42.3], "v690": [52.7, 25.5], "v900": [52.6, 13.2]},
+    "bild_nach_meter_u400": {"v200": [14.1, 54.3], "v400": [14.1, 42.6], "v690": [14.0, 25.7]}
+  },
+  "detektor_gegenprobe": {
+    "hinweis": "Sonde, kein Patch. Die Pipeline ist unveraendert.",
+    "segmente_je_frame": {
+      "canny_heute": {"tag_128058_frame374": 562, "nacht_117092_frame8000": 90},
+      "tophat_plus_komponenten": {"tag_128058_frame374": 45, "nacht_117092_frame8000": 8}
+    },
+    "durch_die_echte_fit_kette_tag": {
+      "segmente_gepoolt": 136,
+      "segmente_nach_zusammenfassen": 25,
+      "schnittpunkte": 0,
+      "ergebnis": "KalibrierungFehlt: 0 von 8 noetigen Korrespondenzen"
+    },
+    "nacht_linien_kontrast_L_einheiten": [5, 15]
+  },
+  "geometrischer_ausschluss": {
+    "frame": 374,
+    "personen": 23,
+    "track_0_assistent_px_ausserhalb": 17.5,
+    "naechste_person_px_innerhalb": 129.5,
+    "uebrige_px_innerhalb": [154, 389],
+    "farbtrennung_k2_bis_k6": "Track 0 stets in einer grossen Gruppe, 42 Prozent bei k=2, 21 Prozent bei k=5"
+  },
+  "grenzen": [
+    "Ein Frame je Venue traegt die Detektor-Vergleiche und den Seitenlinien-Test.",
+    "Die 0.668 m sind eine Obergrenze mit Korrespondenzen aus der Annotation, keine Vorhersage fuer eine echte Registrierung.",
+    "Keine Aussage ueber die uebrigen acht Venues.",
+    "Kein Auftrag: der Befund lokalisiert, er repariert nicht."
+  ]
+}

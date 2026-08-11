@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  Blend,
-  CalendarDays,
-  Database,
-  ShieldCheck,
-  TrendingUp,
-  User,
-  Video,
-} from "lucide-react";
+import { FlaskConical, Video } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -23,16 +15,18 @@ import {
 import { PRODUCT_NAME } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
-// Die 7 Top-Level-Bereiche (IA), Web-Routen deutsch (AR-17).
+// Navigation der Abgabe: das Projekt ist eine Machbarkeitsstudie zu Goalgebra
+// Vision, und die Oberfläche zeigt genau deren Gegenstand. Sichtbar sind der
+// Befund und der Pfad, an dem er entstanden ist.
+//
+// Die übrigen fünf Bereiche aus den Epics 1, 2 und 10 (Spiele, Vorhersagen,
+// Spieler, Vergleich, Vereins-Fit, Daten) sind NICHT entfernt: Routen, Seiten
+// und Endpunkte liegen unverändert im Repo und sind über ihre URL erreichbar.
+// Sie stehen nur nicht mehr in der Navigation, weil sie zur Frage der Studie
+// nichts beitragen. Das Zurücknehmen ist genau diese Liste.
 const SECTIONS = [
-  // CalendarDays: die Spielübersicht ist eine Tagesliste.
-  { href: "/spiele", label: "Spiele", icon: CalendarDays },
-  { href: "/vorhersagen", label: "Vorhersagen", icon: TrendingUp },
-  { href: "/spieler", label: "Spieler", icon: User },
-  { href: "/vergleich", label: "Vergleich", icon: Blend },
-  { href: "/vereins-fit", label: "Vereins-Fit", icon: ShieldCheck },
+  { href: "/machbarkeitsstudie", label: "Ergebnisse", icon: FlaskConical },
   { href: "/video-analyse", label: "Video-Analyse", icon: Video },
-  { href: "/daten", label: "Daten", icon: Database },
 ] as const;
 
 /**

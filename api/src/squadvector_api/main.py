@@ -4972,12 +4972,52 @@ def _lies_guete(verzeichnis: Path, config: core_vision.VisionConfig) -> VisionGu
             track_abdeckung_degradiert=(
                 abdeckung is not None and abdeckung < config.qualitaet.track_abdeckung_min
             ),
+            # Der Reprojektionsfehler ist ein IN-SAMPLE-Residuum ueber genau die
+            # Korrespondenzen, die den Fit erzeugt haben. Er beschreibt die
+            # Passung des Fits, nicht die Genauigkeit der Projektion, und kann
+            # beliebig klein sein, ohne dass die Abbildung stimmt: derselbe
+            # Fit-Typ liegt out-of-sample bei 13,47 m gegen 11.880 unabhaengige
+            # Punkte (implementation-artifacts/befunde-kalibrierung-out-of-
+            # sample-2026-07-28.md, bestaetigt in befund-linien-fit-lokalisiert-
+            # 2026-08-02.md). Er darf die Kalibrierung deshalb nur zusaetzlich
+            # verwerfen und sie nie freigeben (jener Befund, Abschnitt 8,
+            # Schritt 2).
+            # AR-11 bleibt gewahrt: ein null-Messwert wird nicht als schlecht
+            # gelesen. Degradiert ist ein Lauf ohne unabhaengigen Beleg, weil
+            # ueber die Genauigkeit der Projektion nichts belegt IST, und das
+            # ist etwas anderes als ein schlechter Messwert.
             kalibrierung_degradiert=(
-                reproj is not None
-                and reproj > config.qualitaet.reprojektionsfehler_max_meter
+                not _kalibrierung_unabhaengig_belegt(verzeichnis)
+                or (
+                    reproj is not None
+                    and reproj > config.qualitaet.reprojektionsfehler_max_meter
+                )
             ),
         )
     )
+
+
+def _kalibrierung_unabhaengig_belegt(verzeichnis: Path) -> bool:
+    """Traegt die Kalibrierung einen Fehler gegen NICHT selbst gefittete Punkte?
+
+    Heute schreibt keine Pipeline diesen Wert, die Funktion liefert also
+    durchgehend False und jede Kalibrierung gilt als eingeschraenkt belastbar.
+    Das ist die ehrliche Vorbelegung und keine Uebergangsloesung: solange nur
+    ein In-Sample-Residuum vorliegt, ist ueber die Genauigkeit der Projektion
+    nichts belegt.
+
+    Die Funktion ist die eine Stelle, an der eine kreuzvalidierte oder gegen
+    Ground Truth gemessene Kalibrierung die Freigabe zurueckbekommt, ohne dass
+    die Regel dafuer wandert.
+    """
+    pfad = verzeichnis / core_vision.CALIBRATION_DIRNAME / core_vision.KALIBRIERUNG_FILENAME
+    try:
+        roh = json.loads(pfad.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return False
+    if not isinstance(roh, dict):
+        return False
+    return _als_zahl_oder_none(roh.get("reprojektionsfehler_out_of_sample_meter")) is not None
 
 
 def _als_zahl_oder_none(wert: Any) -> float | None:

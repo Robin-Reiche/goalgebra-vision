@@ -165,14 +165,31 @@ function verweigerungsGrundAbdeckung(
     : "Fragmente unter der Belastbarkeitsschwelle liefern keine Distanz, Geschwindigkeiten und Sprints.";
 }
 
+/** Grund der Degradation der Kalibrierung. Er nennt nicht mehr das Reißen der
+ * Schwelle als Ursache: der ausgewiesene Reprojektionsfehler ist über genau die
+ * Passpunkte gerechnet, die den Fit erzeugt haben, und kann deshalb beliebig
+ * klein sein, ohne dass die Projektion stimmt. Die Freigabe hängt seitdem an
+ * einem unabhängig gemessenen Wert, den heute kein Lauf trägt (Backend
+ * `_kalibrierung_unabhaengig_belegt`). Die quantifizierte Fassung dieses Satzes
+ * steht am Projektions-Hinweis der 2D-Ansicht und kommt von dort aus dem
+ * Backend, hier bleibt er zahlenfrei bis auf die Schwelle aus `meta.parameters`
+ * (AR-13). */
 function belastbarGrundKalibrierung(
   qualitaet: VisionQualitaetParameters | null
 ): string {
-  return qualitaet
-    ? `Der Reprojektionsfehler der Feldkalibrierung überschreitet ${meter(
+  const schwelle = qualitaet
+    ? ` Die Belastbarkeitsschwelle liegt bei ${meter(
         qualitaet.reprojektionsfehler_max_meter
-      )}. Alle positionsabgeleiteten Kennzahlen (Distanz, Geschwindigkeiten, Ballbesitz, Heatmaps) sind eingeschränkt belastbar.`
-    : "Der Reprojektionsfehler der Feldkalibrierung überschreitet die Belastbarkeitsschwelle.";
+      )}, sie allein gibt die Kalibrierung aber nicht frei.`
+    : "";
+  return (
+    "Der ausgewiesene Reprojektionsfehler ist über genau die Passpunkte gerechnet, " +
+    "die die Kalibrierung erzeugt haben. Er beschreibt die Passung des Fits und nicht " +
+    "die Genauigkeit der Projektion." +
+    schwelle +
+    " Alle positionsabgeleiteten Kennzahlen (Distanz, Geschwindigkeiten, Ballbesitz, " +
+    "Heatmaps) sind eingeschränkt belastbar."
+  );
 }
 
 // --- Kennzahlen-Tabelle (handgerollt, sortierbar) --------------------------
@@ -332,10 +349,14 @@ function KennzahlenTabelle({
         </p>
       ) : null}
       {kalibrierungDegradiert ? (
-        <p className="mb-s3 flex flex-wrap items-center gap-x-s1 gap-y-s2 text-meta text-text-secondary">
+        // `div` statt `p`: der Träger von FokusTooltip ist ein `div`, und der
+        // HTML-Parser schließt ein offenes `p` vor einem `div`. Server und
+        // Client bauen den Baum dann verschieden, das ist ein Hydrierungs-
+        // Fehler. Der Knoten ist ohnehin eine Flex-Zeile und kein Absatz.
+        <div className="mb-s3 flex flex-wrap items-center gap-x-s1 gap-y-s2 text-meta text-text-secondary">
           Positionsabgeleitete Kennzahlen (Distanz, Geschwindigkeiten, Sprints)
           <BelastbarTag grund={belastbarGrundKalibrierung(qualitaet)} />
-        </p>
+        </div>
       ) : null}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[42rem] border-collapse text-body">
@@ -481,7 +502,9 @@ function TeamPanel({
 }) {
   return (
     <div className="flex flex-col gap-s4">
-      <p className="flex flex-wrap items-center gap-x-s1 gap-y-s2 text-meta text-text-muted">
+      {/* `div` statt `p` aus demselben Grund wie in der Kennzahlen-Tabelle: die
+          Tags tragen ein `div`, und ein offenes `p` würde davor geschlossen. */}
+      <div className="flex flex-wrap items-center gap-x-s1 gap-y-s2 text-meta text-text-muted">
         Vom Ball-Tracking abgedeckt: {prozent(team.ball_abdeckung_anteil)} der Spielzeit.
         {/* Ballbesitz ist positionsabgeleitet: bei degradierter Kalibrierung
             eingeschränkt belastbar. Der „Manuell korrigiert"-Vermerk zeigt an,
@@ -490,7 +513,7 @@ function TeamPanel({
           <BelastbarTag grund={belastbarGrundKalibrierung(qualitaet)} />
         ) : null}
         {manuelleKorrektur ? <ManuellTag /> : null}
-      </p>
+      </div>
       {team.hinweis ? (
         <p className="text-meta text-text-secondary">{team.hinweis}</p>
       ) : null}
@@ -973,14 +996,51 @@ function VideoPanel({
           }`
         : null;
 
+  // Vollbild geht auf die Bühne, nie auf das <video>: der native Vollbild-Knopf
+  // hebt allein das Element in den Top-Layer und ließe das Geschwister-SVG samt
+  // Statusleiste und Legende zurück. Deshalb trägt der Player `nofullscreen` und
+  // der Knopf daneben schaltet den ganzen Panel-Inhalt. Kennt der Browser kein
+  // Container-Vollbild, erscheint der Knopf nicht und der Player bleibt, wie er ist.
+  const buehne = useRef<HTMLDivElement | null>(null);
+  const [vollbild, setVollbild] = useState(false);
+  // Erst im Effekt gelesen: `document` existiert beim Server-Rendern nicht, und
+  // ein direkt gelesener Wert wiche beim Hydrieren ab.
+  const [vollbildMoeglich, setVollbildMoeglich] = useState(false);
+  useEffect(() => {
+    setVollbildMoeglich(document.fullscreenEnabled);
+    const merke = () => setVollbild(document.fullscreenElement === buehne.current);
+    document.addEventListener("fullscreenchange", merke);
+    return () => document.removeEventListener("fullscreenchange", merke);
+  }, []);
+  // Der Browser darf den Wunsch ablehnen (Berechtigung, fehlende Nutzer-Geste).
+  // Dann bleibt alles, wie es ist: der Zustand kommt ausschließlich aus dem
+  // fullscreenchange-Ereignis und nie aus der Annahme, der Aufruf sei geglückt.
+  const schalteVollbild = () => {
+    const ziel = buehne.current;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    } else if (ziel) {
+      void ziel.requestFullscreen().catch(() => undefined);
+    }
+  };
+
   const videoKnoten = (
     <video
       controls
+      // Zwei Vollbild-Wege mit verschiedenem Ergebnis wären eine Falle: der
+      // native Knopf zeigt das Video ohne Markierungen, der eigene mit.
+      controlsList="nofullscreen"
       preload="metadata"
       ref={setPlayer}
       src={`/api/vision/analyses/${encodeURIComponent(analyseId)}/video`}
       onError={() => setFehler(true)}
-      className="w-full max-w-[48rem] rounded-lg"
+      className={cn(
+        "w-full max-w-[48rem] rounded-lg",
+        // Im Vollbild bestimmt die Höhe die Größe, die Breite folgt dem
+        // Seitenverhältnis. Der Wrapper schrumpft dadurch exakt auf das Bild,
+        // und das absolut gesetzte SVG deckt sich weiter mit ihm.
+        vollbild && "max-h-[85vh] w-auto max-w-none rounded-none"
+      )}
     >
       Dieser Browser kann das Video nicht wiedergeben.
     </video>
@@ -988,23 +1048,40 @@ function VideoPanel({
 
   return (
     <Panel titel="Video">
-      {overlayAktiv ? (
-        // `flex` statt eines reinen Blocks: als Inline-Element setzte das
-        // <video> sonst eine Grundlinien-Lücke unter sich, und das absolut
-        // gesetzte SVG wäre um genau diese Lücke höher als das Bild.
-        <div className="relative flex w-full max-w-[48rem]">
-          {videoKnoten}
-          {zeigtOverlay ? (
-            <VideoOverlay
-              breite={basis.quelle.breite}
-              hoehe={basis.quelle.hoehe}
-              boxen={boxen}
-            />
-          ) : null}
-        </div>
-      ) : (
-        videoKnoten
-      )}
+      {/* Die Bühne trägt den ganzen Panel-Inhalt und nicht nur das Bild: im
+          Vollbild müssen Statusleiste, Legende, Halte-Satz und ein etwaiger
+          Absenz-Grund mitkommen. Ohne sie stünden gestrichelte und durchgezogene
+          Boxen ohne Erklärung nebeneinander, und ein ausgefallenes Overlay wäre
+          eine stumme Leerfläche (UX-DR14). */}
+      <div
+        ref={buehne}
+        className={cn(
+          vollbild &&
+            "flex h-full w-full flex-col items-center justify-center gap-s3 overflow-auto bg-surface-1 p-s5"
+        )}
+      >
+        {overlayAktiv ? (
+          // `flex` statt eines reinen Blocks: als Inline-Element setzte das
+          // <video> sonst eine Grundlinien-Lücke unter sich, und das absolut
+          // gesetzte SVG wäre um genau diese Lücke höher als das Bild.
+          <div
+            className={cn(
+              "relative flex w-full max-w-[48rem]",
+              vollbild && "w-auto max-w-none"
+            )}
+          >
+            {videoKnoten}
+            {zeigtOverlay ? (
+              <VideoOverlay
+                breite={basis.quelle.breite}
+                hoehe={basis.quelle.hoehe}
+                boxen={boxen}
+              />
+            ) : null}
+          </div>
+        ) : (
+          videoKnoten
+        )}
 
       {zeigtOverlay ? (
         <div className="mt-s3 flex flex-col gap-s3">
@@ -1061,18 +1138,31 @@ function VideoPanel({
         </div>
       ) : null}
 
-      {overlayGrund ? (
-        <p className="mt-s3 text-meta text-text-secondary">{overlayGrund}</p>
-      ) : null}
+        {overlayGrund ? (
+          <p className="mt-s3 text-meta text-text-secondary">{overlayGrund}</p>
+        ) : null}
 
-      <p className="mt-s3 text-meta text-text-muted">
-        {zeigtOverlay
-          ? "Die Wiedergabe zeigt das hochgeladene Original mit den Markierungen des Laufs darüber. Der Vollbild-Knopf des Players hebt nur das Video heraus, dort fehlen die Markierungen."
-          : erstLaedt
-            ? "Die Wiedergabe zeigt das hochgeladene Original, die Markierungen des Laufs werden geladen."
-            : "Die Wiedergabe zeigt das hochgeladene Original ohne Analyse-Überlagerung."}{" "}
-        Ob sich der Container abspielen lässt, entscheidet der Browser.
-      </p>
+        {vollbildMoeglich ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={schalteVollbild}
+            className="mt-s3"
+          >
+            {vollbild ? "Vollbild verlassen" : "Vollbild mit Markierungen"}
+          </Button>
+        ) : null}
+
+        <p className="mt-s3 text-meta text-text-muted">
+          {zeigtOverlay
+            ? "Die Wiedergabe zeigt das hochgeladene Original mit den Markierungen des Laufs darüber. Der Knopf „Vollbild mit Markierungen“ nimmt sie mit, der Vollbild-Knopf des Players ist deshalb abgeschaltet."
+            : erstLaedt
+              ? "Die Wiedergabe zeigt das hochgeladene Original, die Markierungen des Laufs werden geladen."
+              : "Die Wiedergabe zeigt das hochgeladene Original ohne Analyse-Überlagerung."}{" "}
+          Ob sich der Container abspielen lässt, entscheidet der Browser.
+        </p>
+      </div>
     </Panel>
   );
 }
@@ -1410,7 +1500,7 @@ function GuetePanel({
           </div>
           <div className="flex items-baseline justify-between gap-s3">
             <dt className="flex flex-wrap items-center gap-x-s1 text-meta text-text-secondary">
-              Kalibrierungsgüte (Reprojektionsfehler)
+              Reprojektionsfehler auf den eigenen Passpunkten
               {guete.kalibrierung_degradiert ? (
                 <BelastbarTag grund={belastbarGrundKalibrierung(qualitaet)} />
               ) : null}

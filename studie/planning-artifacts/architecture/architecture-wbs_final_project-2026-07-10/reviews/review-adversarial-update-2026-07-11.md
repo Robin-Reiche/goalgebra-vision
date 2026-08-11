@@ -66,7 +66,7 @@ Weitere unentscheidbare Fälle, die Quell-Statusmodelle real führen: Wertung am
 - Unit A (Pipeline-Dev): liest "Forecasts" im Batch-Katalog, die Transfererfolgs-Prognose ist ein Forecast, und gegen echte Vereine (club_id, Snapshot-Entität) hängt sie nur von Snapshot-Daten ab. Der Batch-Default greift wörtlich: "Alles, was nur von Snapshot-Daten abhängt, rechnet die Pipeline vor." Unit A baut eine ml-Tabelle Spieler × Verein.
 - Unit B (API-Dev): liest Ausnahme 1, baut den On-Demand-Endpoint gegen Vereinsprofile (Story 6.4). Beide Lesarten genügen AD-5, es entstehen zwei FR-34-Implementierungen mit verschiedenen Bezugsobjekten (echter Verein vs. Nutzer-Profil) und divergierenden Ergebnissen.
 
-Abgemildert wird das durch drei Anker: Ausnahme 1 qualifiziert "gegen Vereinsprofile (alles Rechnungen mit Nutzer-Profil-Input)", die Capability Map routet FR-32 bis 35 auf "api On-Demand + Nutzer-Store" und Story 6.4 ist eindeutig. Das Loch ist der unqualifizierte Katalog-Begriff, und LLM-Dev-Agenten nehmen Kataloge wörtlich.
+Abgemildert wird das durch drei Anker: Ausnahme 1 qualifiziert "gegen Vereinsprofile (alles Rechnungen mit Nutzer-Profil-Input)", die Capability Map routet FR-32 bis 35 auf "api On-Demand + Nutzer-Store" und Story 6.4 ist eindeutig. Das Loch ist der unqualifizierte Katalog-Begriff, und wer den Katalog umsetzt, nimmt ihn wörtlich.
 
 **Fix:** Im Batch-Katalog "Forecasts" durch "Spieler-Forecasts (FR-36)" ersetzen. Optional eine Halbzeile: die FR-34-Prognose existiert nur on demand gegen Vereinsprofile, der Güte-Report (AD-12, Story 6.3) auf Held-out-Jahrgängen bleibt davon unberührt Batch.
 
@@ -81,7 +81,7 @@ Die Konvention bindet wörtlich nur die Event-Minute. Eine Pipeline-Unit darf di
 - Structural Seed: `predictions/`-Zeile nennt den `player/`-Unter-Namespace nicht.
 - ER-Diagramm: PREDICTION hängt nur an GAME, der Spieler-Forecast-Schlüssel enthält jetzt player_id.
 - AD-2 nennt den globalen Stichtag "die einzige Uhr für 'kommende Partie' und die Freeze-Grenze", der Spielstatus ist seit Amendment 3 dritter Konsument und fehlt in der Aufzählung.
-- Außerhalb des Spine: das AR-9-Restatement in epics.md (Zeile ~158) führt weiter nur den Spiel-Schlüssel, Story 7.2 verweist auf den Spine als nachzuziehen, was jetzt erledigt ist. Das Restatement sollte auf der epics-Seite nachgezogen werden, sonst liest ein Dev-Agent dort den alten Schlüssel.
+- Außerhalb des Spine: das AR-9-Restatement in epics.md (Zeile ~158) führt weiter nur den Spiel-Schlüssel, Story 7.2 verweist auf den Spine als nachzuziehen, was jetzt erledigt ist. Das Restatement sollte auf der epics-Seite nachgezogen werden, sonst liest man dort den alten Schlüssel.
 
 ---
 

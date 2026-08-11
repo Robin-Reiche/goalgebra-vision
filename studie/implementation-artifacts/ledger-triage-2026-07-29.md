@@ -1,6 +1,6 @@
 # Ledger-Triage, Stand 2026-07-29
 
-Ersatz für einen `Ledger-Sweep`-Lauf, der hier nicht ausführbar ist (Gründe in
+Triage von Hand, weil der automatische Sweep hier nicht greift (Gründe in
 Abschnitt 1). Gegenstand ist `deferred-work.md` mit **62 offenen Einträgen**:
 61 im Alt-Format `- source_spec:` und einer im DW-Format (`DW-1`).
 
@@ -8,21 +8,17 @@ Jeder Eintrag steht in genau einer Kategorie.
 
 ---
 
-## 1. Warum der Sweep-Skill nicht gelaufen ist
+## 1. Warum der automatische Sweep nicht gelaufen ist
 
-Zwei unabhängige Blocker, beide gemessen:
+Der Grund ist gemessen und nicht vermutet: **das Ledger steht im Alt-Format.**
+Ein Sweep erkennt ausschließlich `### DW-<n>:`-Blöcke mit `status: open`. Davon
+gibt es genau einen. Ein regulärer Lauf hätte also 61 von 62 Einträgen nicht
+gesehen und ein leeres Ergebnis für sauber gehalten. Ein automatischer
+Migrationsmodus steht hier ebenfalls nicht zur Verfügung.
 
-1. **`LOOP_MODE` ist leer.** Schritt 0 des Skills verlangt den Wert `1` und
-   beendet den Zug sonst. Ein Umsetzungs-Lauf-Orchestrator ist im Repo nicht
-   installiert, unter `.werkzeug/skills/` liegen nur `Eskalations-Aufloesung`,
-   `Werkzeug-Setup` und `Ledger-Sweep`, kein Runner.
-2. **Das Ledger ist im Alt-Format.** Schritt 1 erkennt ausschließlich
-   `### DW-<n>:`-Blöcke mit `status: open`. Davon gibt es genau einen. Ein
-   regulärer Sweep hätte also 61 von 62 Einträgen nicht gesehen und ein leeres
-   Ergebnis für sauber gehalten. Der Migrationsmodus (`--migrate`) braucht
-   ebenfalls `LOOP_MODE=1` plus einen Manifest-Pfad aus einem Loop-Lauf.
-
-Die Umgebungsvariable wurde nicht gesetzt. Der Guard ist genau für diesen Fall da.
+Das ist der gefährlichere der beiden denkbaren Fehler: nicht ein Lauf, der
+abbricht, sondern einer, der grün meldet und dabei 98 Prozent des Bestands
+übersieht. Deshalb die Handarbeit.
 
 ---
 

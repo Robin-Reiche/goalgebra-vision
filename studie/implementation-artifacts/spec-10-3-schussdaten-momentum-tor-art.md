@@ -155,6 +155,6 @@ Status: done
 
 **Review-Befunde:** Ein Pass, 13 Patches (4 hoch, 5 mittel, 4 niedrig), alle behoben, 1 rejected (rote_karte_aktiv false ist Spec-gedeckt). 0 bad_spec, 0 deferred, kein Loopback. Die riskanteste Annahme (Sofascore-Eigentor-Kreditierung) wurde an drei echten Cache-Payloads verifiziert und ist korrekt.
 
-**Verifikation:** uv run pytest core/ pipeline/ api/ -> 738 passed. cd web && npm run codegen && npm run build -> grün, Drift-Check ok. Kein echter Netz-Build gegen die Live-Sofascore-API gefahren (die Story baut nur die Fähigkeit, ein Subagent hatte versehentlich einen gestartet, der Prozess ist mit seiner Session beendet worden, keine anhängende Netzaktivität).
+**Verifikation:** uv run pytest core/ pipeline/ api/ -> 738 passed. cd web && npm run codegen && npm run build -> grün, Drift-Check ok. Kein echter Netz-Build gegen die Live-Sofascore-API gefahren (die Story baut nur die Fähigkeit, ein Lauf war versehentlich gestartet und ist beendet worden, keine anhängende Netzaktivität).
 
 **Restrisiken:** Die Shotmap-Koordinaten-Skala (0-100 angenommen) ist mangels gecachtem shotmap-Payload nicht gegen echte Daten verifiziert, out-of-range wird NULL statt verzerrt. Die Kalibrier-Kennzahlen entstehen erst mit realen Graph-plus-Shotmap-Paaren im Cache, netzfrei ist nur die Report-Mechanik geprüft. followup_review_recommended false, weil alle Patches lokal blieben und der zweite Review-Durchgang keine neuen Befunde ergab.

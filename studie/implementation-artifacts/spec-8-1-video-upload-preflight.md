@@ -74,7 +74,7 @@ And die Analyse verschwindet aus der Liste, ohne dass verwaiste Metadaten zurüc
 
 ## Entscheidungen, die diese Story trifft
 
-Diese Punkte sind **entschieden, nicht offen**. Der Dev-Agent setzt sie so um und diskutiert sie nicht neu.
+Diese Punkte sind **entschieden, nicht offen**. Die Umsetzung folgt ihnen und diskutiert sie nicht neu.
 
 ### E-1: Vision liest `configs/domain.yaml` zur Laufzeit, nicht über `meta.parameters` des Snapshots
 
@@ -486,7 +486,7 @@ Diese Story darf nichts davon neu bauen.
 - **`data/` liegt via `DATA_DIR` auf ext4 im WSL-Home, nie auf `/mnt/c`** (`core/src/squadvector_core/config.py:12` wirft bei `/mnt/*`). Ein 8-GB-Upload über 9p wäre sonst quälend langsam.
 - **`data/` liegt ausserhalb des Repos**, deshalb braucht `data/cv/` keinen `.gitignore`-Eintrag. Nicht "vorsorglich" einen hinzufügen.
 - **Die globale Snapshot-Invalidierung** in `web/src/app/providers.tsx:16-46` vergleicht `meta.snapshot_id` jeder Response. Vision-Responses müssen ihn mitliefern.
-- **`web/AGENTS.md` warnt ausdrücklich:** *"This is NOT the Next.js you know … Read `node_modules/next/dist/docs/` before writing any code."* Next.js 16.2 mit App Router und Turbopack. Vor der ersten Zeile Frontend-Code lesen.
+- **`web/README.md` warnt ausdrücklich:** *"This is NOT the Next.js you know … Read `node_modules/next/dist/docs/` before writing any code."* Next.js 16.2 mit App Router und Turbopack. Vor der ersten Zeile Frontend-Code lesen.
 - **Es gibt keinen Lint- und keinen Typecheck-Befehl** im Repo. Kein ruff, kein mypy, kein eslint. Der einzige automatische Gate ist `next build` (implizit `tsc`) plus `check-drift.sh`. Nicht eigenmächtig Tooling einführen.
 - **`sources` im `JobStatus` ist ein generischer Fortschritts-Kanal**, nicht auf Scraping-Quellen beschränkt. Der Preflight kann ihn nutzen, muss aber nicht — die Phasen reichen.
 
@@ -587,11 +587,7 @@ Die leeren Unterordner werden beim Upload mit angelegt, weil AC-3 die Struktur w
 
 ---
 
-## Dev Agent Record
-
-### Agent Model Used
-
-modell-4-8[1m] (Umsetzungs-Schritt, 2026-07-19)
+## Umsetzungs-Notizen
 
 ### Debug Log References
 

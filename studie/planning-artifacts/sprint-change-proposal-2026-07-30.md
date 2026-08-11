@@ -272,8 +272,7 @@ Epic 3 (Scout Basis), 4 (Scout Intelligence), 5 (Forecast MVP), 6 (Vereins-Fit),
 26 Stories. Begründung: Entscheid Robin, das Projekt ist eine Vision-Studie.
 Die Epic- und Story-Texte bleiben in `epics.md` als Beleg liegen, die Einträge
 verschwinden aus dem Rumpf von `sprint-status.yaml`, damit kein
-`Umsetzungs-Lauf`-Lauf sie aufgreift (`.Umsetzungs-Lauf/policy.toml`, `[stories]`,
-Quelle `sprint-status`).
+automatischer Lauf sie aufgreift.
 
 FR-1 bis FR-39 sowie FR-44 bis FR-48 bleiben in der PRD stehen. Sie beschreiben
 gebaute Funktion (Epics 1, 2, 10) oder gestrichenen Umfang, und beides ist für

@@ -2597,7 +2597,7 @@ So that die Aussage "das trägt nicht auf fremdem Material" auf Zahlen steht und
 
 ### Story 9.1: Forecast-MVP Quickstart und Review-Paket — GESTRICHEN 2026-07-30
 
-**GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course, Machbarkeits-Ziel).** Mit dem Vision-only-Schnitt ist Epic 5 gestrichen, es gibt kein Forecast-MVP zu verpacken. Die Streichungs-Regel des Correct Course vom 2026-07-26 greift: streichen statt verschieben. Der Story-Text bleibt als Beleg liegen, der Eintrag ist aus dem Rumpf von sprint-status.yaml entfernt, damit kein Umsetzungs-Lauf-Lauf ihn aufgreift. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
+**GESTRICHEN am 2026-07-30, Entscheid Robin (Correct Course, Machbarkeits-Ziel).** Mit dem Vision-only-Schnitt ist Epic 5 gestrichen, es gibt kein Forecast-MVP zu verpacken. Die Streichungs-Regel des Correct Course vom 2026-07-26 greift: streichen statt verschieben. Der Story-Text bleibt als Beleg liegen, der Eintrag ist aus dem Rumpf von sprint-status.yaml entfernt, damit kein automatischer Lauf ihn aufgreift. Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md.
 
 As a Betreiber (Robin),
 I want Goalgebra Forecast unmittelbar nach Epic 5 reproduzierbar starten und bewerten,

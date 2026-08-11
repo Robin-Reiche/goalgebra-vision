@@ -3439,7 +3439,7 @@ Keine Spaltentabelle: liefert keinen DataFrame mit Datenspalten (siehe Beschreib
 
 ### Hinweise
 
-- Live-Zaehlung 2026-07-10: 80 Wettbewerb/Saison-Kombinationen in 24 Wettbewerben. Vollstaendige Rohliste unter /tmp/werkzeug-1000/-mnt-c-dev-wbs-final-project/c8d9e63e-c738-4133-8b05-e8678aa90f18/scratchpad/sb_probe/competitions.json
+- Live-Zaehlung 2026-07-10: 80 Wettbewerb/Saison-Kombinationen in 24 Wettbewerben. Vollstaendige Rohliste unter dem lokalen Probe-Verzeichnis (nicht versioniert)
 - 12 Saisons haben 360-Daten: Bundesliga 23/24, AFCON 2023, WM 2022, La Liga 20/21, Ligue 1 21/22 und 22/23, MLS 2023, Euro 2020, Euro 2024, Women's Euro 2022, Women's Euro 2025, Frauen-WM 2023.
 - Abdeckungs-Falle fuer SquadVector: beide Bundesliga-Saisons enthalten NUR Bayer-Leverkusen-Spiele (je 34). Fuer eine komplette deutsche Liga-Saison gibt es KEINE Open Data. Komplette Herrenliga-Saisons: PL 15/16 (380), La Liga 15/16 (380), Serie A 15/16 (380), Ligue 1 15/16 (377), PL only-Arsenal 03/04 ausgenommen. Champions League = nur Finals.
 - Event-Datenmenge: ~3300-3900 Events pro Spiel, JSON ~5-8 MB pro Spiel unkomprimiert. Ganzes Open-Data-Repo ~5 GB. Fuer Bulk-Arbeit Repo klonen statt HTTP.
@@ -3461,7 +3461,7 @@ Keine Spaltentabelle: liefert keinen DataFrame mit Datenspalten (siehe Beschreib
 - https://github.com/statsbomb/open-data/tree/master/doc
 - https://statsbomb.com/what-we-do/hub/free-data/
 - lokal: /mnt/c/dev/wbs_final_project/.venv/lib/python3.11/site-packages/statsbombpy/ (sb.py, public.py, api_client.py, helpers.py, config.py, entities.py)
-- Probe-Artefakte: /tmp/werkzeug-1000/-mnt-c-dev-wbs-final-project/c8d9e63e-c738-4133-8b05-e8678aa90f18/scratchpad/sb_probe/
+- Probe-Artefakte: lokal, nicht versioniert
 
 ## 10. transfermarkt-datasets (dcaribou) + transfermarkt-api (felipeall)
 
@@ -4466,7 +4466,7 @@ Keine Spaltentabelle: liefert keinen DataFrame mit Datenspalten (siehe Beschreib
 - Dual-Rollen-Design beachten: bei Joins ueber key_fbref/key_transfermarkt vorher auf type=='player' filtern, sonst doppelte Matches durch Coach-Records (12.116 fbref-Paare)
 - Empfohlener Lade-Code: pd.read_csv(..., dtype=str, keep_default_na=False), da IDs fuehrende Nullen/Slug-Formate haben und leere Strings statt NaN gewollt sind
 - Vorbild ist das Chadwick Baseball Bureau Register: self-minted stabile IDs als Backbone, Wikidata-QID nur als eine Provider-Referenz
-- Analyse-Rohdaten: /tmp/werkzeug-1000/-mnt-c-dev-wbs-final-project/c8d9e63e-c738-4133-8b05-e8678aa90f18/scratchpad/datenkatalog/reep-download/ (alle CSVs + analysis.json mit Coverage je Spalte)
+- Analyse-Rohdaten: lokal, nicht versioniert (alle CSVs + analysis.json mit Coverage je Spalte)
 
 ### Quellen
 

@@ -130,6 +130,6 @@ Plus last_updated auf "2026-07-19 (Vision-first Kurskorrektur freigegeben)".
 
 Scope-Klassifikation: **Moderate** (Backlog-Reorganisation, keine Neuplanung). Ausfuehrung der Edits direkt nach Freigabe in dieser Session. Danach:
 1. Vor-Loop-Blocker Epic 8 mit Robin einfrieren (Auswahl-Gate-Kandidaten und Schwellen, Auszug-Versionierung, Upload-Grenzen).
-2. create-story fuer Story 8.1 in frischem Kontext, dann Umsetzungs-Lauf.
+2. create-story fuer Story 8.1 in frischem Kontext, dann Umsetzung.
 
 Erfolgskriterien: executionOrder, Reihenfolge-Absatz, PRD 8.1 und sprint-status.yaml sind konsistent Vision-first, kein Epic-Inhalt veraendert, Entscheidungsvorlage Epic 5 bleibt geparkt referenziert.

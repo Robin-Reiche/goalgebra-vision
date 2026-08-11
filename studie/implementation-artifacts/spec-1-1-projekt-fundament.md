@@ -57,7 +57,7 @@ warnings: [oversized]
 
 ## Code Map
 
-Greenfield — Projekt-Root `/mnt/c/dev/wbs_final_project/` enthält nur Planungsartefakte (`_werkzeug*`, `docs/`, `design-artifacts/`, `downloaded_files/` — nicht anfassen). Alles Folgende wird neu angelegt:
+Greenfield — Projekt-Root `/mnt/c/dev/wbs_final_project/` enthält nur Planungsartefakte (`studie/`, `docs/`, `design-artifacts/`, `downloaded_files/` — nicht anfassen). Alles Folgende wird neu angelegt:
 
 - `pyproject.toml` — uv-Workspace-Root, members core/pipeline/api, Python `>=3.11,<3.12`
 - `core/` — Paket `squadvector_core`: Schema-Versions-Konstante (`SNAPSHOT_SCHEMA_VERSION = 1`), Config-Loader-Stub für `DATA_DIR`
@@ -152,6 +152,6 @@ Status: done
 
 **Restrisiken:**
 - Browser-Checks (Theme-Flash-Freiheit, Light-Vollständigkeit) nur statisch/per curl verifiziert, nicht in echtem Browser — SSR-Attribut `data-theme="dark"` plus synchrones Head-Script machen einen Flash unwahrscheinlich.
-- Kein Commit ausgeführt (Projektregel: committen macht Robin). Der gesamte Stand ist untracked, `git add` steht aus, ebenso die Entscheidung über gitignore-Status der Bestandsverzeichnisse (`_werkzeug*`, `docs/`, `.werkzeug/`, `downloaded_files/`).
+- Kein Commit ausgeführt (Projektregel: committen macht Robin). Der gesamte Stand ist untracked, `git add` steht aus, ebenso die Entscheidung über gitignore-Status der Bestandsverzeichnisse (`studie/`, `docs/`, `downloaded_files/`).
 - `uv sync` hat die alten Explorations-Pakete (soccerdata etc.) aus dem bestehenden `.venv` entfernt — der Workspace besitzt das venv jetzt, der gepinnte soccerdata-Fork kommt mit den Daten-Stories (1.3+) zurück.
 - Follow-up-Review empfohlen (`followup_review_recommended: true`): die Review-Patches waren breit (12+ Dateien, API-Vertrag, Theme-Fundament, Start-Script-Verhalten).

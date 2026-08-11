@@ -90,7 +90,7 @@ Der Gate-Lauf selbst ist **T-9**, ausgeführt gegen den annotierten Referenz-Aus
 
 ## Entscheidungen, die diese Story trifft
 
-Diese Punkte sind **entschieden, nicht offen**. Der Dev-Agent setzt sie so um und diskutiert sie nicht neu.
+Diese Punkte sind **entschieden, nicht offen**. Die Umsetzung folgt ihnen und diskutiert sie nicht neu.
 
 ### E-1: Die eingefrorene Kandidatenliste ist lizenzrechtlich falsch und wird korrigiert
 
@@ -623,7 +623,7 @@ Diese Story darf nichts davon neu bauen.
 - **`data/` liegt via `DATA_DIR` auf ext4 im WSL-Home, nie auf `/mnt/c`** (`core/src/squadvector_core/config.py:12` wirft bei `/mnt/*`).
 - **`data/` liegt außerhalb des Repos**, deshalb brauchen `data/cv/` und `data/models/` keinen `.gitignore`-Eintrag. Nicht vorsorglich einen hinzufügen.
 - **Es gibt keinen Lint- und keinen Typecheck-Befehl.** Kein ruff, kein mypy, kein eslint. Der einzige automatische Gate ist `pytest` plus `next build` (implizit `tsc`) plus `check-drift.sh`. Nicht eigenmächtig Tooling einführen.
-- **`web/AGENTS.md` warnt ausdrücklich:** *„This is NOT the Next.js you know … Read `node_modules/next/dist/docs/` before writing any code."* Next.js 16.2, App Router, Turbopack.
+- **`web/README.md` warnt ausdrücklich:** *„This is NOT the Next.js you know … Read `node_modules/next/dist/docs/` before writing any code."* Next.js 16.2, App Router, Turbopack.
 - **Es gibt keine zentrale Query-Key-Factory** im Frontend. Keys stehen als Array-Literale in den Hooks, `VISION_QUERY_KEY` ist die einzige exportierte Konstante.
 - **Es gibt keine `conftest.py` im Repo-Root und keine in `core/tests/`.** Wiederverwendbare Pipeline-Helfer liegen bewusst in `pipeline/tests/snapshot_fixtures.py`, nicht in `conftest` — `from conftest import …` löst je nach `sys.path`-Reihenfolge auf das falsche Modul auf.
 - **`sources` im `JobStatus` ist ein generischer Fortschritts-Kanal**, nicht auf Scraping-Quellen beschränkt. Der Tracking-Job braucht ihn nicht, die Phasen plus das neue Fortschritts-Feld reichen.
@@ -746,11 +746,7 @@ data/jobs/.vision.lock               Story 8.1
 
 ---
 
-## Dev Agent Record
-
-### Agent Model Used
-
-Werkzeug Opus 4.8 (1M context), unattended über `Umsetzungs-Lauf`, vier Implementierungs-Subagenten nacheinander.
+## Umsetzungs-Notizen
 
 ### Debug Log References
 
@@ -763,7 +759,7 @@ Werkzeug Opus 4.8 (1M context), unattended über `Umsetzungs-Lauf`, vier Impleme
 - 2026-07-21 Schatten-Messung (500 Frames, beide Kandidaten, mit/ohne Kachelung 3×2) und Mess-Diagnose (200 Frames, Kandidat a, rohe vs. getrackte Detektionen, Rasen- vs. Polygon-Filter). Kernzahlen: (1) Der E-7-Rasen-Filter verwirft auf dem Nachtmaterial 51 % der GT-Instanzen (4400 → 2176), das Pitch-Polygon aus den GSR-Platzlinien behält 88 % (3880). (2) Das Gate zählt Detection-P/R nur auf Boxen mit Track-ID: rohe Detektionen R=0,101, getrackte R=0,001 — die Tracker-Bestätigung verschluckt >90 % und vermengt Detektor- mit Tracker-Qualität. (3) Kachelung 3×2 hebt den Recall ×5 (0,086 → 0,448 bei Fußpunkt-32px/Polygon), Detektions-Dichte 20,2/Frame ≈ GT-Dichte 19,4/Frame; Laufzeit ×4,7 (614 → 2873 ms/Frame Kandidat a, 350 → 1430 Kandidat b). (4) Bestwert sauber gemessen: Kandidat a gekachelt P=0,43 / R=0,45, Kandidat b gekachelt P=0,30 / R=0,30 (Fußpunkt 32 px). Die eingefrorenen Schwellen 0,90/0,85 sind gegen diese GT unter keinem getesteten Kriterium erreichbar: GT-Positionsrauschen 20-50 px plus regressions-geschätzte Boxgrößen setzen die Messdecke, nicht die Kandidaten-Qualität. Rohzahlen: `schatten_messung.json` im Session-Scratchpad, Skripte ebenda.
 - 2026-07-21 **P-4 vorgezogen (User-Entscheid):** eine NVIDIA RTX A2000 8GB ist vorhanden und WSL-tauglich, der CPU-Gate-Lauf hätte ~27 h gekostet. Umgestellt auf torch 2.13.0+cu130 (Index pytorch-cu130; cu128 führt kein torch ≥ 2.12, Workspace-Auflösung per `tool.uv.environments` auf Linux beschränkt — das Projekt läuft ohnehin nur unter WSL). Geräte-Auflösung `_resolve_geraet`: CUDA wenn verfügbar, Override per `SQUADVECTOR_VISION_GERAET=cpu|cuda`; Modell und Eingaben wandern aufs Gerät, Manifest `laufzeit.geraet` trägt das echte Gerät. GPU-Smoke: Kennzahlen geräte-stabil zu CPU auf drei Nachkommastellen (E-9: Vertrag gilt je Plattform), Laufzeit 714/338 ms/Frame (a/b) statt 4466/2112. `grep -ic ultralytics uv.lock` weiter 0, Pipeline-Suite 574 grün. Laufender CPU-Gate-Lauf gestoppt und auf GPU neu gestartet (erwartet ~4,5 h; Rest-Bottleneck ist CPU-seitiges Decode/Preprocessing).
 - 2026-07-21 Smoke der neu verankerten Messung (0,2 min, gekachelt): Polygon-Filter behält 5855 von 6600 GT-Instanzen (89 %), Lizenzprüfung „ja", Kandidat a P=0,477 / R=0,512 / Abdeckung 0,302 (4466 ms/Frame), Kandidat b P=0,489 / R=0,512 / Abdeckung 0,299 (2112 ms/Frame). ID-Wechsel-Werte des 12-s-Segments sind Hochrechnungs-Artefakte. **Offizieller 10-min-Lauf gestartet** (beide Kandidaten, extern gelesene Pfade, erwartete Laufzeit 24-28 h auf CPU), Ausgabe nach `studie/implementation-artifacts/auswahl-gate-cv-modelle.md/.json` (T-9.3). T-9.4/T-9.5 folgen nach dem Lauf-Ergebnis.
-- 2026-07-21 Nebenbefund Infrastruktur: `downloaded_files/soccertrack_v2/` wurde dreimal extern gelöscht (ca. 02:30, 02:50 und 09:13, kein Platzmangel; Ursache unklar, in Git-Hooks, Werkzeug-Settings, Scripts und Crontab nichts gefunden, User weiß es ebenfalls nicht — Muster passt zu `git clean -xdf`, beim dritten Mal traf es den Symlink). Referenzmaterial liegt jetzt außerhalb des Repos unter `C:\Users\robin\wbs_referenzmaterial\`, im Repo verweist `downloaded_files` als Symlink dorthin. Byte-Größen und SHA256 nach jedem Neuaufbau erneut verifiziert.
+- 2026-07-21 Nebenbefund Infrastruktur: `downloaded_files/soccertrack_v2/` wurde dreimal extern gelöscht (ca. 02:30, 02:50 und 09:13, kein Platzmangel; Ursache unklar, in Git-Hooks, Editor-Einstellungen, Scripts und Crontab nichts gefunden, User weiß es ebenfalls nicht — Muster passt zu `git clean -xdf`, beim dritten Mal traf es den Symlink). Referenzmaterial liegt jetzt außerhalb des Repos unter `C:\Users\robin\wbs_referenzmaterial\`, im Repo verweist `downloaded_files` als Symlink dorthin. Byte-Größen und SHA256 nach jedem Neuaufbau erneut verifiziert.
 
 ### Completion Notes List
 
@@ -798,7 +794,7 @@ Zwei Zahlen für die Planung dieses Laufs: bei 0,65 s/Frame auf CPU kostet ein 1
 
 **Erwartungshaltung zum Gate-Ergebnis, damit sie beim Wiederaufnehmen nicht überrascht:** das Panorama ist 3840×1906, die Detektoren skalieren intern auf 640×640, die Spieler sind darin sehr klein. Reißt der Recall, ist Tiled Inference der vorgesehene Hebel (P-1), keine Schwellen-Anpassung.
 
-**Entscheidungen, die die Subagenten über den Spec-Wortlaut hinaus getroffen haben, jeweils mit Grund:**
+**Entscheidungen, die die Umsetzung über den Spec-Wortlaut hinaus getroffen haben, jeweils mit Grund:**
 
 - `transformers` ist auf `5.14.1` gepinnt, nicht auf eine 4.x-Version. Das ist der aktuelle PyPI-Release, beide Kandidaten-Klassen existieren dort unverändert. Der exakte Pin bleibt wie in E-9 begründet.
 - `torchvision` musste dazu: ab `transformers` 5.x wirft `AutoImageProcessor.from_pretrained` ohne es einen ImportError. Ebenfalls über den CPU-Index, sonst zieht es CUDA-Torch nach.

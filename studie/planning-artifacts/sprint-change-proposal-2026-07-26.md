@@ -339,7 +339,7 @@ Backlog-Reorganisation mit fünf neuen Stories, zwei PRD-Wortlautänderungen und
 | Rolle | Aufgabe |
 |---|---|
 | **Robin (Entscheider)** | Freigabe dieses Proposals, Entscheidung über 8.2/8.3-Status, Entscheidung über den Gate-Boden in 8.8 |
-| **Developer (`Umsetzungs-Schritt`)** | Umsetzung 8.6 bis 8.10 in der genannten Reihenfolge, je Story ein lauffähiger Zwischenstand |
+| **Developer** | Umsetzung 8.6 bis 8.10 in der genannten Reihenfolge, je Story ein lauffähiger Zwischenstand |
 | **Developer (gekoppeltes Bündel)** | PRD-Edits, AR-15- und AR-21-Neufassung in `epics.md`, `configs/domain.yaml` plus `core/vision.py`-Loader. **Achtung: Config- und Loader-Edit sind gekoppelt, Config allein bricht das Laden.** |
 
 ### Reihenfolge mit Zwischenständen

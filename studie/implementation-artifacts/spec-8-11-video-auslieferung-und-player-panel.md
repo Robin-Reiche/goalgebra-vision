@@ -84,7 +84,7 @@ context:
 - `web/src/lib/api/use-vision.ts` -- `useVisionErgebnis` (Z. 77), `VISION_QUERY_KEY` (Z. 49), `fetchApi` (`use-data.ts` Z. 31). Für das Video ist **kein** Hook nötig, das `<video src>` lädt der Browser selbst.
 - `web/next.config.ts` -- Rewrite `/api/:path*` auf `SQUADVECTOR_API_BASE` (Default `http://localhost:8000`), kein `proxyClientMaxBodySize`. `web/src/app/api/vision/upload/route.ts` ist der dokumentierte Präzedenzfall dafür, dass ein Next-Route-Handler den Rewrite für genau einen Pfad ersetzen darf, samt Begründung und Messwerten.
 - `web/scripts/{codegen.sh,check-drift.sh}` -- `npm run codegen` regeneriert Schema plus Typen, `npm run build` bricht bei Drift.
-- `web/AGENTS.md` -- „This is NOT the Next.js you know". Vor jeder Next-Änderung den passenden Guide unter `web/node_modules/next/dist/docs/` lesen.
+- `web/README.md` -- „This is NOT the Next.js you know". Vor jeder Next-Änderung den passenden Guide unter `web/node_modules/next/dist/docs/` lesen.
 
 ## Tasks & Acceptance
 

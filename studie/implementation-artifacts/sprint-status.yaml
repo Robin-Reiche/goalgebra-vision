@@ -37,7 +37,7 @@
 # - Epic transitions to 'in-progress' automatically when first story is created
 # - Stories can be worked in parallel if team capacity allows
 # - Developer typically creates next story after previous one is 'done' to incorporate learnings
-# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Dev moves story to 'review', then runs code-review (fresh context recommended)
 # - Retrospective appends its action items to action_items; sprint-status surfaces open ones
 
 generated: 2026-07-11
@@ -53,7 +53,7 @@ generated: 2026-07-11
 # 1.01 im domain.yaml-Kachelungs-Kommentar; ergaenzt sind die Ball-Genauigkeits-Bedingung in
 # FR-42 und FR-43. 1277 Tests gruen. Beleg:
 # planning-artifacts/sprint-change-proposal-2026-07-29.md
-# Ledger-Triage statt Ledger-Sweep (Skill nicht ausfuehrbar, Gruende im Dokument):
+# Ledger-Triage statt eines automatischen Sweeps (nicht ausfuehrbar, Gruende im Dokument):
 # implementation-artifacts/ledger-triage-2026-07-29.md
 # 2026-07-30 Correct Course, Scope MAJOR: das Projektziel ist eine MACHBARKEITSSTUDIE zu
 # Goalgebra Vision, kein Produkt. Die belegte Antwort ist nein, die Abgabe zeigt wo die
@@ -109,7 +109,7 @@ development_status:
   # Das Projekt ist eine Machbarkeitsstudie zu Goalgebra Vision. Der Scout-, Forecast- und
   # Kontext-Umfang leistet dazu keinen Beitrag und ist gestrichen, nicht verschoben. Die
   # Epic-Texte bleiben in epics.md als Beleg liegen, die Eintraege sind hier entfernt, damit
-  # kein Umsetzungs-Lauf-Lauf sie aufgreift (.Umsetzungs-Lauf/policy.toml, stories.source=sprint-status).
+  # kein automatischer Lauf sie aufgreift.
   # Beleg: planning-artifacts/sprint-change-proposal-2026-07-30.md
   epic-8: in-progress
   # Correct Course 2026-07-26 (sprint-change-proposal-2026-07-26.md, Belege in

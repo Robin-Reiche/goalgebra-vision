@@ -277,7 +277,7 @@ Kein kritischer Blocker in keiner der vier Richtungen. UX deckt alle 12 PRD-Feat
 
 **UX ↔ PRD (3 Warnings):**
 
-1. **FR-35 Kandidaten-Ranking, Mechanik-Widerspruch (PO-Entscheidung nötig):** PRD beschreibt ein systemgeneriertes Ranking ("liefert SquadVector eine sortierte Kandidatenliste", Fit-Score × Verfügbarkeits-Heuristik), die UX ein manuell kuratiertes Shortlist-Werkzeug ("Ins Kandidaten-Ranking aufnehmen"-Button im Profil), ohne ASSUMPTION-Marker. Story 6.4 folgt dem PRD (on-demand-Berechnung über die Positionsgruppe). Dev-Agenten sehen zwei verschiedene Features.
+1. **FR-35 Kandidaten-Ranking, Mechanik-Widerspruch (PO-Entscheidung nötig):** PRD beschreibt ein systemgeneriertes Ranking ("liefert SquadVector eine sortierte Kandidatenliste", Fit-Score × Verfügbarkeits-Heuristik), die UX ein manuell kuratiertes Shortlist-Werkzeug ("Ins Kandidaten-Ranking aufnehmen"-Button im Profil), ohne ASSUMPTION-Marker. Story 6.4 folgt dem PRD (on-demand-Berechnung über die Positionsgruppe). Die Umsetzung sieht zwei verschiedene Features.
 2. **Spieldetail-Tab-Set:** PRD §4.2 "Übersicht, Statistiken, Aufstellungen, H2H" vs. UX/Stories "Details, Statistiken, Aufstellungen, Vorhersage" (H2H im Details-Tab, per ASSUMPTION offengelegt, aber als "entschieden" behauptet). Inhalte vollständig, Wortlaute inkonsistent.
 3. **Globale Suche als Scope-Zuwachs:** UX führt die Topbar-Suche über Spieler, Vereine UND Spiele (Strg K, Command-Palette) ein, PRD kennt nur die Spieler-Suche (FR-17). Aufwandsrelevant (Suchindex/Endpoints für 3 Entitätstypen), in Story 3.2 bereits als AC übernommen. Faktisch entschieden, aber ohne PRD-Anker.
 
@@ -369,7 +369,7 @@ Keine.
 
 Nichts blockiert hart, aber diese Punkte kosten bei Ignorieren am meisten:
 
-1. **PO-Entscheidung FR-35:** PRD/Story 6.4 bauen ein systemgeneriertes Kandidaten-Ranking, die UX ein manuell kuratiertes Shortlist-Werkzeug. Zwei verschiedene Features, ein Dev-Agent wird eines davon falsch bauen. Entscheiden und in UX bzw. Story 6.4 nachziehen.
+1. **PO-Entscheidung FR-35:** PRD/Story 6.4 bauen ein systemgeneriertes Kandidaten-Ranking, die UX ein manuell kuratiertes Shortlist-Werkzeug. Zwei verschiedene Features, eines davon wird falsch gebaut. Entscheiden und in UX bzw. Story 6.4 nachziehen.
 2. **Epic-8-Sequencing:** Quickstart (8.6) und Demo-Video (8.7) hängen hinter fünf CV-Stories mit dem höchsten technischen Risiko. Ohne Timebox-Schutz degradieren genau die Artefakte, die laut PRD nie degradieren dürfen.
 3. **Beispiel-Snapshot vs. Lizenz-Filter:** Die UJ-1-Kern-Flows (Spielübersicht "heute", Timeline, Momentum) sind im weitergabefähigen Beispiel-Snapshot mit den erlaubten Quellen möglicherweise leer. Vor Baustufe 2 klären, wie der Gutachter-Pfad im gefilterten Bestand gefüllt funktioniert (Story 2.6 um diesen Nachweis ergänzen).
 4. **Vier fehlende Daten-/Rechen-Zulieferungen:** Wettquoten-Ingest (5.4), Referenz-Rating-Ingest (4.2), Saison-Statistik-Build-AC (3.4), CV-Qualitätskennzahlen-Persistenz (8.3). Jeweils setzt eine Story Daten voraus, die niemand anlegt.
@@ -383,11 +383,11 @@ Nichts blockiert hart, aber diese Punkte kosten bei Ignorieren am meisten:
 2. **epics.md nacharbeiten (der Großteil):** die 18 Major-Fixes und 5 prioritären Coverage-Fixes als AC-Ergänzungen einarbeiten, dabei die Empfehlungen aus diesem Report als Vorlage nutzen. Die 42 Minors bei Gelegenheit, viele davon sind Einzeiler (Parameter nach domain.yaml verorten, Randfall-AC ergänzen).
 3. **Architecture Spine punktuell ergänzen (3 Stellen):** FR-34 explizit in AD-5-Ausnahme 1 aufnehmen, Ledger-Schlüssel für Spieler-Forecasts definieren, Spielstatus-Ableitung (anstehend/live/beendet + Spielminute) verorten. Optional: status.json um ein Fehlergrund-Feld, Absenz-Semantik unterhalb der Panel-Ebene, CV-Cancel-Granularität.
 4. **Story 1.1 und 6.3 teilen** (oder bewusst als Marathon-Stories akzeptieren und je einen abnahmefähigen Kern markieren).
-5. **Danach direkt starten:** Sprint-Planning (`Sprint-Planning`) und Story-Erstellung. Eine erneute Voll-Prüfung ist nicht nötig, die Fixes sind lokal und die Struktur steht.
+5. **Danach direkt starten:** Sprint-Planning und Story-Erstellung. Eine erneute Voll-Prüfung ist nicht nötig, die Fixes sind lokal und die Struktur steht.
 
 ### Final Note
 
 Diese Prüfung fand **0 Critical, 18 Major und 42 Minor Story-Befunde, 11 partielle FR-Abdeckungen (5 prioritär), 10 Alignment-Warnings und 1 offene Produkt-Entscheidung** über 6 Prüfkategorien (Dokumente, PRD-Extraktion, FR-Coverage, UX/Architektur-Alignment, Epic-Qualität, Gesamtbewertung), verifiziert durch 22 unabhängige adversariale Prüf-Agenten in drei Workflow-Läufen. Die Befunde können zur Verbesserung der Artefakte genutzt werden, ein Start as-is ist möglich, verlagert die offenen Entscheidungen aber in die Dev-Sessions, wo sie teurer sind.
 
-**Assessor:** Implementation-Readiness-Workflow (Werkzeug), ausgeführt von Werkzeug für Robinreiche
+**Assessor:** Implementation-Readiness-Workflow
 **Datum:** 2026-07-11

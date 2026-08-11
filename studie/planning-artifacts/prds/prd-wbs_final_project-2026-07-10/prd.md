@@ -9,7 +9,7 @@ updated: 2026-07-15
 
 ## 0. Zweck dieses Dokuments
 
-Diese PRD übersetzt den Product Brief in konkrete, testbare Anforderungen. Leser sind Robin als Product Owner und die nachgelagerten Werkzeug-Workflows (UX-Design, Architektur, Epics und Stories). Sie baut auf vorhandenen Dokumenten auf und dupliziert sie nicht: Product Brief samt Addendum (`studie/planning-artifacts/briefs/brief-wbs_final_project-2026-07-10/`), Datenquellen-Katalog (`docs/daten-katalog.md`, empirisch verifiziert am 2026-07-10), Datenquellen-Recherche (`docs/datenquellen-recherche.md`) und Rechts-/CV-Grundlage (`docs/datengrundlage-und-rechtslage.md`). Vokabular ist im Glossar verankert, Features sind gruppiert mit global nummerierten FRs, Annahmen sind inline mit `[ANNAHME]` markiert und am Ende indexiert. Technologie-Entscheidungen stehen im Addendum, nicht hier.
+Diese PRD übersetzt den Product Brief in konkrete, testbare Anforderungen. Leser sind Robin als Product Owner und die nachgelagerten Workflows (UX-Design, Architektur, Epics und Stories). Sie baut auf vorhandenen Dokumenten auf und dupliziert sie nicht: Product Brief samt Addendum (`studie/planning-artifacts/briefs/brief-wbs_final_project-2026-07-10/`), Datenquellen-Katalog (`docs/daten-katalog.md`, empirisch verifiziert am 2026-07-10), Datenquellen-Recherche (`docs/datenquellen-recherche.md`) und Rechts-/CV-Grundlage (`docs/datengrundlage-und-rechtslage.md`). Vokabular ist im Glossar verankert, Features sind gruppiert mit global nummerierten FRs, Annahmen sind inline mit `[ANNAHME]` markiert und am Ende indexiert. Technologie-Entscheidungen stehen im Addendum, nicht hier.
 
 ## 1. Vision
 

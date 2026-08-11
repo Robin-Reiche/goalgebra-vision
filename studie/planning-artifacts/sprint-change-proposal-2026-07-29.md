@@ -216,7 +216,7 @@ widersprechen sich nur, weil die Bedingung fehlt.
 
 ## 5. Implementation Handoff
 
-**Scope-Klassifikation: Minor.** Direkt vom Developer-Agent umsetzbar.
+**Scope-Klassifikation: Minor.** Direkt vom Developer umsetzbar.
 
 **Reihenfolge:** beliebig, die fünf Edits sind voneinander unabhängig.
 

@@ -40,7 +40,7 @@ context:
 - Unbekannte Analyse-ID → 404 problem+json, unlesbarer Nutzer-Store → 409, fehlendes oder kaputtes Artefakt → typisierte Absenz im 200er, nie 500 (AR-7).
 - Nach der Modell- und Routen-Änderung `npm run codegen` in `web/` laufen lassen und `api/openapi.json` plus `web/src/lib/api/types.gen.ts` committen, sonst bricht `web/scripts/check-drift.sh` den `npm run build`.
 - Alle sichtbaren Texte deutsch, nüchtern, ohne Ausrufezeichen und Emoji. Fachliche Erklärtexte (Absenzen) kommen aus dem Backend (UX-DR15, AD-7).
-- Vor jeder Änderung in `web/` den passenden Guide unter `web/node_modules/next/dist/docs/` lesen (`web/AGENTS.md`).
+- Vor jeder Änderung in `web/` den passenden Guide unter `web/node_modules/next/dist/docs/` lesen (`web/README.md`).
 
 **Block If:**
 - Die gemessene Quellgeometrie eines Videos passt nicht zu den Boxen im Artefakt (Boxen liegen außerhalb `0..breite` / `0..hoehe`). Das wäre ein Befund über die Pipeline und keine Rate-Entscheidung im Frontend.

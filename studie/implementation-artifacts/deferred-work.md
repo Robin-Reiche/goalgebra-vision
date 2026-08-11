@@ -13,8 +13,8 @@
   evidence: Nachgerechnet ueber `tracking.kachel_grenzen` am 2026-07-29. Seitenverhaeltnisse je Material: 4096x1080 traegt bei 4x2 1,725 bis 1,916 und bei 8x2 0,958 bis 1,150, das Referenzvideo 3840x1906 dagegen bei 4x2 1,006 bis 1,125 und bei 8x2 0,562 bis 0,681. Eine Umstellung auf 8x2 fuehrt die 14 Hauptdateien nahe an quadratisch und das Referenzvideo aus dem Optimum heraus. Damit ist jede auf dem Referenzvideo gemessene Gate-Zahl nach einer Umstellung nicht mehr vergleichbar. Faellig, sobald die Kachelung angefasst wird: dann die Kachelung aus dem gemessenen Seitenverhaeltnis je Datei ableiten statt sie global zu setzen, und das Auswahl-Gate auf demselben Material fahren wie den Job.
 
 - source_spec: `{project-root}/studie/implementation-artifacts/ledger-triage-2026-07-29.md`
-  summary: Das Ledger steht im Alt-Format. Von 62 Eintraegen traegt genau einer das `### DW-<n>:`-Format, das `Ledger-Sweep` als einziges erkennt. Jeder kuenftige Sweep sieht 61 Eintraege nicht und haelt ein leeres Ergebnis fuer sauber.
-  evidence: `grep -c "^### DW-"` liefert 1, `grep -c "^- source_spec:"` liefert 61. Schritt 1 des Sweep-Skills liest ausschliesslich `### DW-<n>:`-Bloecke mit `status: open`. Der Migrationsmodus (`--migrate`) des Skills setzt `LOOP_MODE=1` und einen Manifest-Pfad aus einem Loop-Lauf voraus, beides liegt nicht vor, und ein Umsetzungs-Lauf-Orchestrator ist im Repo nicht installiert. Die Umformung ist mechanisch und betrifft 61 Eintraege. Faellig nach der Abgabe, nicht in dieser Timebox: bis dahin ersetzt `ledger-triage-2026-07-29.md` den Sweep.
+  summary: Das Ledger steht im Alt-Format. Von 62 Eintraegen traegt genau einer das `### DW-<n>:`-Format, das ein automatischer Sweep als einziges erkennt. Jeder kuenftige Sweep sieht 61 Eintraege nicht und haelt ein leeres Ergebnis fuer sauber.
+  evidence: `grep -c "^### DW-"` liefert 1, `grep -c "^- source_spec:"` liefert 61. Schritt 1 des Sweep-Skills liest ausschliesslich `### DW-<n>:`-Bloecke mit `status: open`. Ein automatischer Migrationsmodus steht hier nicht zur Verfuegung. Die Umformung ist mechanisch und betrifft 61 Eintraege. Faellig nach der Abgabe, nicht in dieser Timebox: bis dahin ersetzt `ledger-triage-2026-07-29.md` den Sweep.
 
 - source_spec: `{project-root}/studie/implementation-artifacts/spec-1-1-projekt-fundament.md`
   summary: Das Projekt-Fundament hat außer Drift-Check und pytest kein Qualitäts-Gate — kein Lint (ruff/ESLint), kein Typecheck-Script (mypy/tsc standalone) auf beiden Sprachseiten.
@@ -220,7 +220,7 @@
 origin: review-budget-followup
 source_spec: `spec-8-10-ball-sonde-auf-den-bestehenden-kacheln.md`
 severity: low
-reason: The follow-up-review damping cap (limits.max_followup_reviews = 1) was spent with the story finalized (status: done, verify green) while the review pass still recommended an independent follow-up. The work was committed by Umsetzungs-Lauf run 20260728-121448-b360; this entry preserves the lingering recommendation for a deliberate later review.
+reason: The follow-up-review damping cap (limits.max_followup_reviews = 1) was spent with the story finalized (status: done, verify green) while the review pass still recommended an independent follow-up. The work was committed in run 20260728-121448-b360; this entry preserves the lingering recommendation for a deliberate later review.
 status: open
 
 - source_spec: `{project-root}/studie/implementation-artifacts/befunde-kalibrierung-out-of-sample-2026-07-28.md`
@@ -388,5 +388,5 @@ status: open
 origin: review-budget-followup
 source_spec: `spec-8-14-formatspanne-des-detektors-als-machbarkeits-nachweis.md`
 severity: low
-reason: The follow-up-review damping cap (limits.max_followup_reviews = 1) was spent with the story finalized (status: done, verify green) while the review pass still recommended an independent follow-up. The work was committed by Umsetzungs-Lauf run 20260801-094846-8e35; this entry preserves the lingering recommendation for a deliberate later review.
+reason: The follow-up-review damping cap (limits.max_followup_reviews = 1) was spent with the story finalized (status: done, verify green) while the review pass still recommended an independent follow-up. The work was committed in run 20260801-094846-8e35; this entry preserves the lingering recommendation for a deliberate later review.
 status: open

@@ -21,7 +21,7 @@ context:
 
 **Always:** Next.js importiert `PRODUCT_NAME` aus `@/lib/brand`; Python leitet sichtbare Strings aus `PRODUCT_NAME` in `squadvector_core` ab; Sidebar-Wordmark und Next-Titelschema verwenden Goalgebra; FastAPI heißt `Goalgebra API`; die Pipeline-Hilfe beschreibt `Goalgebra Daten-Pipeline`, behält aber `prog="squadvector-pipeline"`; Pipeline-spezifische Brand-Strings besitzen innerhalb des Pipeline-Packages eine gemeinsame Quelle; externe Pipeline-Requests senden `Goalgebra-Pipeline`, Inventur-Requests `Goalgebra-Inventur` mit bestehendem Browser-Präfix, wo vorhanden; die vier `pyproject.toml`-Beschreibungen nennen Goalgebra, während alle `name`-, Dependency- und Script-Felder unverändert bleiben; `api/openapi.json` wird ausschließlich aus der App regeneriert; bestehende Testmuster und UTF-8 erhalten.
 
-**Ask First:** Neue CLI- oder Env-Aliase, Migration von Paket-/Modulnamen, Default-Datenpfad oder Snapshot-Datei; Änderungen am Logo, Design-System oder an Modulnamen; Ausweitung auf README, Werkzeug-Planungsartefakte oder historische Dokumente.
+**Ask First:** Neue CLI- oder Env-Aliase, Migration von Paket-/Modulnamen, Default-Datenpfad oder Snapshot-Datei; Änderungen am Logo, Design-System oder an Modulnamen; Ausweitung auf README, Planungsartefakte oder historische Dokumente.
 
 **Never:** Kein globales Suchen-und-Ersetzen; keine Änderung an `squadvector_core`, `squadvector_pipeline`, `squadvector_api`, `squadvector-pipeline`, `SQUADVECTOR_*`, `$HOME/squadvector-data`, `squadvector.duckdb` oder Logger-Namensräumen; `uv.lock` und generierte Artefakte nie manuell editieren; die bereits lokal veränderten Dateien `scripts/dev.sh`, `web/scripts/codegen.sh` und `web/scripts/check-drift.sh` weder bearbeiten noch committen.
 

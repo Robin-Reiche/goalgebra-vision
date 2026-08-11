@@ -114,7 +114,7 @@ Im Abschnitt „Auto Run Result" den Neuverankerungs-Entscheid ergänzen (Gate-V
 
 ## 5. Implementation Handoff
 
-Scope: Moderate. Route an Developer (Umsetzungs-Schritt) für die Umsetzung von 4.1 bis 4.4, danach Gate-Neulauf.
+Scope: Moderate. Route an Developer für die Umsetzung von 4.1 bis 4.4, danach Gate-Neulauf.
 
 Verantwortlichkeiten:
 - Developer: Config- und Code-Änderungen, Loader- und Gate-Tests, Story-Spec-Update, Gate-Neulauf, sprint-status und deferred-work pflegen.

@@ -79,7 +79,7 @@ Als die Ressource noch ein systemgeneriertes Ranking war, war der Key exakt rich
 
 **Stelle:** Capability Map, Zeile "Transfer-Fit (FR-32 bis 35) | api On-Demand + Nutzer-Store | AD-4, AD-5 (Ausnahme 1), AD-9".
 
-AD-5 sagt seit heute explizit, dass FR-35 keine Ausnahme und kein Modell ist. Die Map sagt für dieselbe FR weiter "On-Demand" und "Ausnahme 1". Ein Dev-Agent, der (wie üblich) über die Map einsteigt, baut die Kandidatenliste als On-Demand-Rechnung, ein Dev-Agent auf AD-5 baut die reguläre Nutzer-Store-Query. **Fix:** Zeile präzisieren, etwa "api On-Demand (FR-33/34) + Nutzer-Store-Query (FR-35) | AD-4, AD-5 (Ausnahme 1 nur FR-33/34), AD-9".
+AD-5 sagt seit heute explizit, dass FR-35 keine Ausnahme und kein Modell ist. Die Map sagt für dieselbe FR weiter "On-Demand" und "Ausnahme 1". Wer über die Map einsteigt, baut die Kandidatenliste als On-Demand-Rechnung, wer auf AD-5 einsteigt, baut die reguläre Nutzer-Store-Query. **Fix:** Zeile präzisieren, etwa "api On-Demand (FR-33/34) + Nutzer-Store-Query (FR-35) | AD-4, AD-5 (Ausnahme 1 nur FR-33/34), AD-9".
 
 ### F7 (medium): "Beispiel-Snapshot nie löschbar" hat kein Erkennungsmerkmal mehr
 
@@ -91,7 +91,7 @@ Vor der Kippung war der Beispiel-Snapshot ein unterscheidbares Artefakt (Filter-
 
 **Stelle:** epics.md AR-4 ("Beispiel-Snapshot ist ein regulärer Build **mit Quellen-Filter-Profil (nur weitergabefähige Lizenzen)**") und Epic-1-Hinweis ("Beispiel-Snapshot-Mechanik (Quellen-Filter-Profil, AR-4) gehört zu FR-45").
 
-Beides widerspricht dem geänderten AD-2 (Voll-Build ohne Lizenz-Filter, Filter-Profil deferred). Ein Dev-Agent auf Story 2.6 (Fixture-Erzeugung) liest AR-4 und baut die gefilterte Variante, die Test-Erwartungen gegen den Spine (volle Coverage aller Quellen im Manifest) divergieren. Außerhalb des Spine, aber von den Änderungsbündeln direkt verursacht und derselbe Drift-Typ, den die Vorrunde bei AR-9 fand. **Fix:** AR-4 und den Epic-1-Hinweis auf den neuen AD-2-Stand nachziehen.
+Beides widerspricht dem geänderten AD-2 (Voll-Build ohne Lizenz-Filter, Filter-Profil deferred). Wer Story 2.6 (Fixture-Erzeugung) umsetzt, liest AR-4 und baut die gefilterte Variante, die Test-Erwartungen gegen den Spine (volle Coverage aller Quellen im Manifest) divergieren. Außerhalb des Spine, aber von den Änderungsbündeln direkt verursacht und derselbe Drift-Typ, den die Vorrunde bei AR-9 fand. **Fix:** AR-4 und den Epic-1-Hinweis auf den neuen AD-2-Stand nachziehen.
 
 ### F9 (low): Reihenfolge der Kandidatenliste nur negativ definiert
 

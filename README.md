@@ -17,8 +17,10 @@ The application takes a video, detects the people in it, tracks them over time a
 | What | Result | Measured against |
 |---|---|---|
 | Person detection per frame | precision **0.69**, recall **0.66** | 317,865 annotated instances |
-| How long one identity survives | **0.16 s** median | 8,431 fragments that 23 annotated players decay into |
+| Identity over time | 23 annotated players decay into **8,431 fragments** over 10 minutes | 15,000 frames at 25 fps |
 | Position error on the pitch | **13.47 m** median | 11,880 independently annotated points |
+
+The median fragment lasts 0.16 s, but that number is a floor and not the holding time. A fragment breaks on an ID switch, on a frame with no detection **and** on a gap in the frame numbering, so it mixes identity loss with detection dropout. Roughly 2,697 of the 8,431 boundaries are gapless ID switches, and 62 % of the gap boundaries return to the same predicted ID. Separating the two causes needs a per-boundary reason that this measurement does not record. The caveat is stated where the number is produced, in [`messbasis-fragmentlaengen.md`](studie/implementation-artifacts/messbasis-fragmentlaengen.md) and in [`deferred-work.md`](studie/implementation-artifacts/deferred-work.md).
 
 The pitch is 68 m wide and the penalty area is 40 m deep. A median error of 13.47 m means every distance, every speed and every heatmap derived from those positions is without meaning.
 

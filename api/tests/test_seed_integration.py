@@ -20,9 +20,23 @@ from fastapi.testclient import TestClient
 
 from squadvector_api import main, snapshot
 from squadvector_api.main import app
-from squadvector_pipeline.snapshot.seed import default_seed_dir, seed_import
+from squadvector_pipeline.snapshot.seed import (
+    default_seed_dir,
+    find_seed_snapshot,
+    seed_import,
+)
 
 client = TestClient(app)
+
+# Die Repo-Kopie traegt einen ungefilterten Voll-Build und liegt deshalb nicht
+# im oeffentlichen Repo (Lizenz-Grenze, ARCHITECTURE-SPINE.md "Attribution &
+# Redistribution"). Ohne Kopie fehlt die Fixture, nicht die Funktion: die
+# Strecke ist dann unbelegt, nicht kaputt, und ein Fehlschlag waere die falsche
+# Aussage. Auf einer Arbeitskopie mit seed/ laufen die Tests unveraendert.
+pytestmark = pytest.mark.skipif(
+    find_seed_snapshot(default_seed_dir()) is None,
+    reason="Keine seed/-Kopie im Repo, Snapshot lokal bauen (siehe seed/README.md)",
+)
 
 _LOKALE_HOSTS = ("localhost", "127.0.0.1", "::1")
 

@@ -1,5 +1,21 @@
 # seed/ — Repo-Kopie des Beispiel-Snapshots
 
+## Warum hier keine Datenbank liegt
+
+`squadvector.duckdb` ist nicht versioniert. Der Beispiel-Snapshot ist ein
+Voll-Build ohne Lizenz-Filter und trägt damit Bestände, die nicht
+weitergegeben werden dürfen: Sofascore- und ESPN-Abrufe sowie rund 8.000 real
+benannte Spieler mit Staatsangehörigkeit und Marktwert. Die Lizenz-Grenze
+dafür steht in `ARCHITECTURE-SPINE.md` unter „Attribution & Redistribution",
+das dort vorgesehene Quellen-Filter-Profil ist deferred und nie gebaut worden.
+
+Wer das Repo klont, baut sich die Kopie deshalb selbst (Abschnitt
+*Aktualisieren* unten) oder startet ohne Snapshot: `scripts/dev.sh` fängt die
+fehlende Kopie ab, und `api/tests/test_seed_integration.py` überspringt sich
+dann, statt rot zu laufen.
+
+## Rolle im Projekt
+
 Versionierte Kopie des per `example.json` markierten Beispiel-Snapshots
 (AD-2, Konvention Daten-Ownership). Nie Build- oder Lese-Quelle zur
 Laufzeit: bei leerem `DATA_DIR` importiert `scripts/dev.sh` die Kopie über
@@ -36,5 +52,5 @@ mark-example <version>` ausführen und das Snapshot-Verzeichnis aus
 `$DATA_DIR/snapshots/` hierher kopieren (alte Kopie ersetzen, nur
 `manifest.json`, `squadvector.duckdb` und `models/`). Im leeren `models/`
 liegt ein `.gitkeep`, damit der Ordner git-trackbar bleibt — beim Ersetzen
-wieder anlegen. Die Kopie muss deutlich unter 100 MB bleiben
-(Repo-Tauglichkeit, aktuell ~17 MB).
+wieder anlegen. Die Kopie bleibt lokal: `manifest.json` und `models/` sind
+versioniert, `squadvector.duckdb` deckt `.gitignore` ab.

@@ -4,8 +4,8 @@ Lauf gestartet: 2026-07-28T12:40:15.482069+00:00, fertig: 2026-07-28T13:53:30.57
 
 ## Messbasis
 
-- Video: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
-- GSR-Ground-Truth: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
+- Video: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
+- GSR-Ground-Truth: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
 - Segment: 10.0 min angefordert, gemessen 15000 Frames bei 25.0 fps (600.0 s)
 - Video-Auflösung: 3840x1906, GSR-Auflösung: 3840x1906
 - Angleichung der Auflösung: identisch (3840x1906), keine Angleichung noetig
@@ -95,7 +95,7 @@ Für diese Sonde gilt damit: ungemessen ist kein Nachweis und kein Erfolg. Sie k
 - Trainingsmaterial: kein Training
 - Label-Verfahren: kein Label-Verfahren, es entstehen keine Labels
 - Fremde Annotationen: keine, kein fremder Datensatz im Verfahren, die Ground-Truth-Quelle steht unter auswertungsmaterial
-- Auswertungsmaterial: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4` und `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`, Lizenz-Datei `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/LICENSE-DATA`, Namensnennung `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/ATTRIBUTION.md`
+- Auswertungsmaterial: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4` und `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`, Lizenz-Datei `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/LICENSE-DATA`, Namensnennung `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/ATTRIBUTION.md`
 - Allowlist geprüft: entfaellt, kein Gewichts-Artefakt
 - Auslieferung: nein — Diese Sonde ist ein Messwerkzeug. Sie erzeugt kein Gewicht, keinen Manifest-Eintrag und keine Ergebniszeile, und sie laeuft nie im Job-Pfad. Die Verweigerung von Ballbesitz, Paessen und Schuessen aus Story 8.7 bleibt unberuehrt.
 

@@ -6,7 +6,7 @@ Technische Tiefe und Entscheidungskontext, die nicht in die PRD gehören, aber f
 
 - Backend: FastAPI (Python). Scraper, Datenbereinigung, ID-Mapping, Feature Engineering, ML-Modelle, alles als API.
 - Frontend: React mit Next.js, TypeScript, Tailwind CSS, shadcn/ui. Interaktive Charts: Radar, Linien und Balken über Recharts; Heatmaps und Pitch über D3-Scales plus Canvas; kein statisches mplsoccer im Frontend.
-- Umgebung: WSL2, venv unter `/mnt/c/dev/wbs_final_project/.venv` (Python 3.11), soccerdata als git-Install (Fix #944), Chrome unter `/usr/bin/google-chrome`. Achtung: /mnt/c ist ein langsames 9p-Dateisystem, parallele Paket-Installationen brechen Imports.
+- Umgebung: WSL2, venv unter `<repo>/.venv` (Python 3.11), soccerdata als git-Install (Fix #944), Chrome unter `/usr/bin/google-chrome`. Achtung: /mnt/c ist ein langsames 9p-Dateisystem, parallele Paket-Installationen brechen Imports.
 - SPADL-Konvertierung (socceraction) ist inkompatibel mit numpy 2/pandas 3 und braucht ein Zweit-venv, falls genutzt.
 
 ## Datenpfade je Feature (Kurzreferenz, kanonisch: docs/daten-katalog.md)

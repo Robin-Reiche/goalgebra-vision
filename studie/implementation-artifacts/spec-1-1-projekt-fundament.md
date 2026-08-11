@@ -57,7 +57,7 @@ warnings: [oversized]
 
 ## Code Map
 
-Greenfield — Projekt-Root `/mnt/c/dev/wbs_final_project/` enthält nur Planungsartefakte (`studie/`, `docs/`, `design-artifacts/`, `downloaded_files/` — nicht anfassen). Alles Folgende wird neu angelegt:
+Greenfield — Projekt-Root `<repo>/` enthält nur Planungsartefakte (`studie/`, `docs/`, `design-artifacts/`, `downloaded_files/` — nicht anfassen). Alles Folgende wird neu angelegt:
 
 - `pyproject.toml` — uv-Workspace-Root, members core/pipeline/api, Python `>=3.11,<3.12`
 - `core/` — Paket `squadvector_core`: Schema-Versions-Konstante (`SNAPSHOT_SCHEMA_VERSION = 1`), Config-Loader-Stub für `DATA_DIR`

@@ -40,7 +40,7 @@ from squadvector_pipeline.vision.ball_sonde import abtast_schritt, kandidaten_im
 from squadvector_pipeline.vision.tracking import kachel_grenzen
 
 VIDEO_VORGABE = Path(
-    "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4"
+    "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4"
 )
 # Der konfigurierte Treffer-Radius (24 px) ist am Ball verankert, die
 # Ground-Truth traegt aber selbst rund 1 m Unsicherheit: sie ist der Fusspunkt

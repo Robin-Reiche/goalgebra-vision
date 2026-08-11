@@ -29,7 +29,7 @@ from squadvector_pipeline.vision.kalibrierung import (
 )
 
 VIDEO = Path(
-    "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4"
+    "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4"
 )
 
 

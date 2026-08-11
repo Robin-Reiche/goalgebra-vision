@@ -48,7 +48,7 @@ Der Spine sagt kein Wort zu Tests, obwohl das PRD jede FR mit testbaren Konseque
 
 ### F5 (MEDIUM, stumme Dimension): Physischer Ablageort von `data/` ignoriert den eigenen 9p-Constraint
 
-Der Spine-Memlog hält als Umgebungs-Constraint fest, dass `/mnt/c` ein langsames 9p-Dateisystem ist. Das Repo liegt unter `/mnt/c/dev/wbs_final_project` und der Seed legt `data/` (Snapshots-DuckDB, `app.db`, `raw/`, CV-Videos) in den Repo-Baum. Das gefährdet NFR-6 (Kernansichten unter 2 Sekunden aus dem lokalen Snapshot) und ist für SQLite besonders heikel: File-Locking über 9p ist notorisch unzuverlässig, was den einzigen mutablen Store (AD-4) trifft. Der Constraint wurde erhoben und dann im Spine nicht verarbeitet, die Betriebs-Dimension ist hier stumm geblieben.
+Der Spine-Memlog hält als Umgebungs-Constraint fest, dass `/mnt/c` ein langsames 9p-Dateisystem ist. Das Repo liegt unter `<repo>` und der Seed legt `data/` (Snapshots-DuckDB, `app.db`, `raw/`, CV-Videos) in den Repo-Baum. Das gefährdet NFR-6 (Kernansichten unter 2 Sekunden aus dem lokalen Snapshot) und ist für SQLite besonders heikel: File-Locking über 9p ist notorisch unzuverlässig, was den einzigen mutablen Store (AD-4) trifft. Der Constraint wurde erhoben und dann im Spine nicht verarbeitet, die Betriebs-Dimension ist hier stumm geblieben.
 
 **Fix:** Konvention ergänzen: `data/` liegt auf ext4 im WSL-Home, Pfad via `.env` (`DATA_DIR`), im Repo bleibt nur der eingecheckte Beispiel-Snapshot. Alternativ Repo-Umzug nach ext4, dann reicht ein Satz im Structural Seed.
 

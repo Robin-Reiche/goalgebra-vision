@@ -1,7 +1,7 @@
 # UX-Extraktion aus PRD und Addendum: SquadVector
 
 Quellen: `prd.md` (status: final, 2026-07-10) und `addendum.md` im Ordner
-`/mnt/c/dev/wbs_final_project/studie/planning-artifacts/prds/prd-wbs_final_project-2026-07-10/`.
+`<repo>/studie/planning-artifacts/prds/prd-wbs_final_project-2026-07-10/`.
 Bei Widerspruch gewinnt die PRD. Nichts erfunden: Was die Dokumente nicht beantworten, steht unten unter "Offene UX-Fragen".
 
 ---

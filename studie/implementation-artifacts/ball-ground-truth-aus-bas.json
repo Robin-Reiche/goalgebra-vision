@@ -1,8 +1,8 @@
 {
  "beschreibung": "Ball-Ground-Truth aus dem Join von BAS-Ereignis und GSR-Spielerbox. Zum Kontaktzeitpunkt liegt der Ball am Fusspunkt des handelnden Spielers.",
  "quelle": {
-  "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
-  "bas": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_bas_excerpt.json",
+  "gsr": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+  "bas": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_bas_excerpt.json",
   "frame_offset": 30000,
   "fps": 25.0
  },

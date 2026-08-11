@@ -1,6 +1,6 @@
 # UX-Extraktion: brief.md + addendum.md (SquadVector)
 
-Quelle: `/mnt/c/dev/wbs_final_project/studie/planning-artifacts/briefs/brief-wbs_final_project-2026-07-10/brief.md` und `addendum.md` (Status: final, erstellt 2026-07-10).
+Quelle: `<repo>/studie/planning-artifacts/briefs/brief-wbs_final_project-2026-07-10/brief.md` und `addendum.md` (Status: final, erstellt 2026-07-10).
 
 Regel dieser Extraktion: nur, was in den beiden Dokumenten steht. Wörtliche Zitate in Anführungszeichen. Alles, was fehlt, steht unten in den offenen UX-Fragen.
 

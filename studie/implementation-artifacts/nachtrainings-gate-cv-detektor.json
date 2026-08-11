@@ -25,8 +25,8 @@
     "tracker": "ocsort"
   },
   "segment": {
-    "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
-    "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+    "video": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+    "gsr": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
     "minuten": 10.0,
     "frames": 15000,
     "fps": 25.0,

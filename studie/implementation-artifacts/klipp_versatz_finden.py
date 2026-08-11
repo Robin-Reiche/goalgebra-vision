@@ -28,10 +28,10 @@ import numpy as np
 import polars as pl
 
 GSR = Path(
-    "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min"
+    "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min"
     "/117092_gsr_excerpt.json"
 )
-LAUF = Path("/home/robinreiche/squadvector-data/cv/20260725T164213Z_d6683c")
+LAUF = Path("<data-dir>/cv/20260725T164213Z_d6683c")
 FRAME_OFFSET = 30000
 # Klipp-Frames, gegen die gesucht wird. Mehrere, damit ein Zufallstreffer
 # auffliegt: der Versatz muss fuer alle derselbe sein.

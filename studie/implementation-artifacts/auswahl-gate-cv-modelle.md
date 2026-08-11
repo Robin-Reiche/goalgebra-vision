@@ -4,8 +4,8 @@ Erzeugt: 2026-07-21T13:16:34.547229+00:00 · `squadvector-pipeline cv-auswahl-ga
 
 ## Messbasis
 
-- Video: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
-- GSR-Ground-Truth: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
+- Video: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
+- GSR-Ground-Truth: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
 - Segment: 10.0 min, 15000 Frames bei 25.0 fps (beide Kandidaten laufen ueber dasselbe Segment)
 - Matching: Fusspunkt-Distanz <= 48 px (Mess-Neuverankerung 2026-07-21, T-9.5: die GT-Boxgroessen sind regressions-geschaetzt, IoU misst dagegen die GT-Konvention statt der Kandidaten; Begruendung in spec-8-2)
 - Feld-Akteur-Filter: pitch-polygon aus GSR-Seitenlinien, auf Ground-Truth UND Detektionen (317865 von 329978 GT-Instanzen im Feld)

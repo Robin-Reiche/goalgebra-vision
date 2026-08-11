@@ -34,7 +34,7 @@ from squadvector_pipeline.vision.ball_sonde import abtast_schritt, kandidaten_im
 from squadvector_pipeline.vision.tracking import kachel_grenzen
 
 VIDEO_VORGABE = Path(
-    "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4"
+    "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4"
 )
 SPALTEN = 6
 

@@ -3,8 +3,8 @@
   "fertig_utc": "2026-07-28T13:53:30.570446+00:00",
   "laufzeit_s": 4236.95720874102,
   "segment": {
-    "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
-    "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+    "video": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+    "gsr": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
     "minuten": 10.0,
     "frames": 15000,
     "fps": 25.0,
@@ -175,10 +175,10 @@
     "label_verfahren_hinweis": "kein Label-Verfahren, es entstehen keine Labels",
     "fremde_annotationen": "keine, kein fremder Datensatz im Verfahren, die Ground-Truth-Quelle steht unter auswertungsmaterial",
     "auswertungsmaterial": {
-      "video": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
-      "gsr": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
-      "lizenz_datei": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/LICENSE-DATA",
-      "attribution_datei": "/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/ATTRIBUTION.md",
+      "video": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4",
+      "gsr": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json",
+      "lizenz_datei": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/LICENSE-DATA",
+      "attribution_datei": "<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/ATTRIBUTION.md",
       "hinweis": "Ground-Truth-Quelle der Guete-Auswertung. Lizenz und Namensnennung stehen unveraendert in lizenz_datei und attribution_datei neben dem Material."
     },
     "allowlist_geprueft": "entfaellt, kein Gewichts-Artefakt",

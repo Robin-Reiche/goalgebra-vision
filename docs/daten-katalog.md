@@ -14,11 +14,11 @@ Zusaetzlich traegt jeder einzelne Reader ein Probe-Feld (ok, nicht getestet oder
 
 ## Setup
 
-- venv: `/mnt/c/dev/wbs_final_project/.venv` (Python 3.11)
+- venv: `<repo>/.venv` (Python 3.11)
 - soccerdata 1.9.0 ist von git main installiert und enthaelt den Fix fuer Issue #940 (PR #944, WhoScored read_schedule JSONDecodeError). Installations-Kommando:
 
 ```bash
-source /mnt/c/dev/wbs_final_project/.venv/bin/activate
+source <repo>/.venv/bin/activate
 pip install "soccerdata @ git+https://github.com/Robin-Reiche/soccerdata@1e62271"  # eigener Fork: upstream b9143f3 plus body-Wrapper-Fallback (#940, PR #956) plus MatchHistory ueber plain requests (WAF blockt den tls_requests-Fingerprint)
 ```
 
@@ -2621,7 +2621,7 @@ Keine. Frei zugaengliche CSV-Downloads ohne Registrierung oder API-Key.
 **Versionen der Probe**
 
 - **soccerdata:** 1.9.0
-- **python_venv:** /mnt/c/dev/wbs_final_project/.venv (Python 3.11)
+- **python_venv:** <repo>/.venv (Python 3.11)
 
 ### Rate Limits
 
@@ -2941,7 +2941,7 @@ Probe: ok (live ausgefuehrt bzw. gegen echte Daten verifiziert). Detail: Direkte
 - https://soccerdata.readthedocs.io/en/latest/datasources/MatchHistory.html
 - https://github.com/probberechts/soccerdata
 - https://github.com/probberechts/soccerdata/issues/927
-- /mnt/c/dev/wbs_final_project/.venv/lib/python3.11/site-packages/soccerdata/match_history.py
+- <repo>/.venv/lib/python3.11/site-packages/soccerdata/match_history.py
 
 ## 9. StatsBomb Open Data (via statsbombpy 1.21.0)
 
@@ -3460,7 +3460,7 @@ Keine Spaltentabelle: liefert keinen DataFrame mit Datenspalten (siehe Beschreib
 - https://raw.githubusercontent.com/statsbomb/open-data/master/data/competitions.json
 - https://github.com/statsbomb/open-data/tree/master/doc
 - https://statsbomb.com/what-we-do/hub/free-data/
-- lokal: /mnt/c/dev/wbs_final_project/.venv/lib/python3.11/site-packages/statsbombpy/ (sb.py, public.py, api_client.py, helpers.py, config.py, entities.py)
+- lokal: <repo>/.venv/lib/python3.11/site-packages/statsbombpy/ (sb.py, public.py, api_client.py, helpers.py, config.py, entities.py)
 - Probe-Artefakte: lokal, nicht versioniert
 
 ## 10. transfermarkt-datasets (dcaribou) + transfermarkt-api (felipeall)
@@ -3479,7 +3479,7 @@ Daten live verifiziert (Kaggle-Download Version 671 via kagglehub anonym, 12 CSV
 - **r2_direkt:** https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.duckdb (eine DuckDB-Datei mit allen 12 Tabellen, ~209 MB, HTTP 200 verifiziert) oder .../data/<tabelle>.csv.gz einzeln (auch remote via DuckDB httpfs lesbar), .../data/transfermarkt-datasets.zip als Komplett-Zip. Last-Modified 2026-06-28
 - **dataworld:** https://data.world/dcereijo/player-scores (Account noetig)
 - **github_repo:** https://github.com/dcaribou/transfermarkt-datasets (Pipeline-Code, dbt-Modelle, Schemas; Rohdaten via DVC auf S3)
-- **lokal_bereits_vorhanden:** /home/robinreiche/.cache/kagglehub/datasets/davidcariboo/player-scores/versions/671/ (12 CSVs, entpackt)
+- **lokal_bereits_vorhanden:** <kagglehub-cache>/datasets/davidcariboo/player-scores/versions/671/ (12 CSVs, entpackt)
 
 **Auth**
 
@@ -4159,14 +4159,14 @@ Probe: nicht getestet. Detail: Aus live abgerufener OpenAPI-Spec.
 - **Problem:** transfers enthaelt Zukunfts-Transfers bis 2030-06-30 (angekuendigte Wechsel)
   - **Fix:** Bei historischen Analysen transfer_date <= heute filtern.
 - **Problem:** pandas ist im Projekt-venv defekt (leeres Namespace-Package, kein read_csv). Betrifft nur die lokale Umgebung, nicht die Datenquelle.
-  - **Fix:** uv pip install --python /mnt/c/dev/wbs_final_project/.venv/bin/python --reinstall pandas
+  - **Fix:** uv pip install --python <repo>/.venv/bin/python --reinstall pandas
 
 ### Hinweise
 
 - 12 Tabellen, 163 Spalten gesamt im Dataset, alle Header live aus den CSVs gelesen (Kaggle Version 671 vom 2026-06-28). Dazu 13 REST-Endpoints der transfermarkt-api mit ~180 Feldern.
 - Zeilenzahlen live: appearances 1.889.406, game_lineups 3.153.622, game_events 1.274.242, player_valuations 656.301, transfers 175.043, club_games 177.886, games 88.943, players 48.380, clubs 796, competitions 65, countries 124, national_teams 124.
 - Groessen: Kaggle-Archiv ~218 MB, entpackt ~756 MB, DuckDB-Datei ~209 MB. Groesste Einzeldatei game_lineups.csv mit ~350 MB.
-- Die Daten liegen bereits lokal entpackt unter /home/robinreiche/.cache/kagglehub/datasets/davidcariboo/player-scores/versions/671/.
+- Die Daten liegen bereits lokal entpackt unter <kagglehub-cache>/datasets/davidcariboo/player-scores/versions/671/.
 - Live-CSV-Header weichen vom Repo-Asset-Schema ab: players hat 3 Zusatzspalten (international_caps, international_goals, current_national_team_id), countries hat average_age, national_teams hat 7 Zusatzspalten (team_code, country_code, team_image_url, average_age, foreigners_number, foreigners_percentage, last_season). Die CSVs sind die Wahrheit, nicht die Python-Asset-Klassen.
 - Update-Rhythmus normalerweise woechentlich (3x pro Woche Acquire, Build+Sync danach). Aktuell wegen Scraper-Bruch pausiert, Datenstand eingefroren auf 2026-06-28.
 - WM 2026 ist live im Dataset (competition_id FIWC), inkl. Gruppenphase. Nationalteams erscheinen als 'clubs' in games (home/away_club_id = national_team_id).

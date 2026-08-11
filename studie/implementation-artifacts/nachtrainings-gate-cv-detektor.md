@@ -16,8 +16,8 @@ Zero-shot-Referenz ueber dasselbe Segment: Precision 0.693, Recall 0.658 (Quelle
 
 ## Messbasis
 
-- Video: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
-- GSR-Ground-Truth: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
+- Video: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
+- GSR-Ground-Truth: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
 - Segment: 10.0 min, 15000 Frames bei 25.0 fps
 - Matching: Fusspunkt-Distanz <= 48 px, Feld-Filter pitch-polygon aus GSR-Seitenlinien (317865 von 329978 GT-Instanzen im Feld)
 - Tracker unveraendert: ocsort, Kachelung 4x2 mit 128 px Ueberlappung

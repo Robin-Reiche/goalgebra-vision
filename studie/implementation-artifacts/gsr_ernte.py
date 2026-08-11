@@ -20,7 +20,7 @@ from pathlib import Path
 
 import ijson
 
-BASIS = Path("/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min")
+BASIS = Path("<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min")
 GSR = BASIS / "117092_gsr_excerpt.json"
 BAS = BASIS / "117092_bas_excerpt.json"
 ZIEL = Path(sys.argv[1])

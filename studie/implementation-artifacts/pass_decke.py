@@ -27,7 +27,7 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, "/mnt/c/dev/wbs_final_project/core/src")
+sys.path.insert(0, "<repo>/core/src")
 from squadvector_core.vision import load_vision_config
 
 PITCH_LAENGE_M, PITCH_BREITE_M = 105.0, 68.0

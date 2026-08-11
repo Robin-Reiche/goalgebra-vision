@@ -4,8 +4,8 @@ Lauf gestartet: 2026-07-26T20:15:12.660902+00:00, dieser Befund fertig: 2026-07-
 
 ## Messbasis
 
-- Video: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
-- GSR-Ground-Truth: `/mnt/c/Users/robin/wbs_referenzmaterial/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
+- Video: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_excerpt.mp4`
+- GSR-Ground-Truth: `<referenzmaterial>/soccertrack_v2/excerpt_20m00s_18min/117092_gsr_excerpt.json`
 - Segment: 10.0 min, 15000 Frames bei 25.0 fps
 - Video-Auflösung: 3840x1906, GSR-Auflösung: 3840x1906
 - Angleichung der Auflösung: identisch (3840x1906), keine Angleichung noetig

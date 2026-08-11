@@ -2,7 +2,7 @@
 
 Stand 2026-07-29. Beantwortet die Frage, ob Feature B (Overlay-Video) angesichts
 der gemessenen Detektionsgüte sinnvoll baubar ist. Gemessen auf dem einzigen
-echten CV-Lauf, `/home/robinreiche/squadvector-data/cv/20260725T164213Z_d6683c`,
+echten CV-Lauf, `<data-dir>/cv/20260725T164213Z_d6683c`,
 15 s, 375 Frames, 3840x1906. Reproduzierbar über `overlay_flackern.py`.
 
 ---

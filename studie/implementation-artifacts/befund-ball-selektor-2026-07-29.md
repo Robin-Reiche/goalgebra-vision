@@ -186,5 +186,5 @@ Provisorium.
 
 Der Dump reproduziert die Recall-Messung exakt (8.484.062 Kandidaten, Median
 969,0 je Frame) und belegt damit, dass die Kette dieselbe ist. Er liegt unter
-`/mnt/c/Users/robin/wbs_referenzmaterial/ball_selektor/` und nicht im Repo,
+`<referenzmaterial>/ball_selektor/` und nicht im Repo,
 203 MB. Wer den Selektor erneut anfasst, braucht den Dump nicht neu zu bauen.

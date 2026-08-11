@@ -37,3 +37,10 @@ downloaded_files/soccertrack_v2/
 # der werkzeugloop-Merkzettel, beides maschinen-lokal
 files
 helper.txt
+
+# --- Portfolio-Public-Grenze (siehe ARCHITECTURE-SPINE.md, Attribution und
+# Redistribution): der Voll-Build traegt gescrapte Sofascore- und
+# ESPN-Bestaende plus real benannte Spieler und darf nicht oeffentlich stehen.
+# Die Kopie bleibt lokal, seed/README.md beschreibt, wie sie entsteht.
+seed/**/*.duckdb
+

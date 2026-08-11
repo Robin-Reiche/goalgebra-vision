@@ -14,7 +14,7 @@ in der Rahmung, fünf Epics in der Streichung, `sprint-status.yaml`.
 ## 1. Issue Summary
 
 Das Projekt ist eine **Machbarkeitsstudie**: kann ein CV-Analysepfad für
-Partnerfirma so gebaut werden, dass er auf der Plattform von Scouts und Trainern
+die Partnerfirma so gebaut werden, dass er auf der Plattform von Scouts und Trainern
 mit deren eigenem Bildmaterial läuft? Die Antwort des Projekts ist **nein**, und
 die WBS-Abgabe soll belegen, **was geht, was nicht geht und wo die Grenze
 verläuft**, gezeigt an einem Showcase auf dem eigenen Videomaterial.

@@ -44,3 +44,6 @@ helper.txt
 # Die Kopie bleibt lokal, seed/README.md beschreibt, wie sie entsteht.
 seed/**/*.duckdb
 
+
+# Der Beispiel-Snapshot bleibt lokal, siehe seed/README.md.
+/seed/0*/
